@@ -1,0 +1,75 @@
+<?php
+// modules/login/controller/UsuarioController.php
+// Rutas e inclusión usando BASE_URL y __DIR__ (config.php debe cargar antes de session_start()
+// para que las cookies de sesión seguras se apliquen correctamente)
+require_once __DIR__ . '/../../../config/config.php';
+session_start();
+require_once __DIR__ . '/../../../config/login_rate_limit.php';
+require_once __DIR__ . '/../model/UsuarioModel.php';
+
+registrarRendimientoAutomatico($conexion);
+
+$usuarioModel = new UsuarioModel($pdo);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    validarCSRF();
+
+    $ip = obtenerIpCliente();
+    $bloqueo = verificarBloqueoLogin($pdo, $ip);
+
+    if ($bloqueo['bloqueado']) {
+        header("Location: " . BASE_URL . "/modules/login/auth.php?error=demasiados_intentos&minutos=" . $bloqueo['minutos_restantes']);
+        exit();
+    }
+
+    $cedula = trim($_POST['cedula_usuario'] ?? '');
+    $contrasena = trim($_POST['contrasena_usuario'] ?? '');
+
+    if (empty($cedula) || empty($contrasena)) {
+        header("Location: " . BASE_URL . "/modules/login/auth.php?error=campos_vacios");
+        exit();
+    }
+
+    $usuarioModel = new UsuarioModel($pdo);
+    $usuario = $usuarioModel->obtenerPorCedula($cedula);
+
+    if ($usuario) {
+        if (password_verify($contrasena, $usuario['contrasena_usuario'])) {
+
+            if ($usuario['estado'] !== 'Activo') {
+                header("Location: " . BASE_URL . "/modules/login/auth.php?error=usuario_inactivo");
+                exit();
+            }
+
+            resetearIntentosLogin($pdo, $ip);
+            session_regenerate_id(true);
+
+            $_SESSION['usuario_id']     = $usuario['id_usuario'];
+            $_SESSION['usuario_nombre'] = $usuario['nombreCompleto'] ?? $usuario['nombre_usuario'];
+            $_SESSION['usuario_rol']    = $usuario['id_rol'];
+            $_SESSION['nombre_rol']     = $usuario['nombre_rol'];
+            $_SESSION['usuario_imagen'] = $usuario['imagen_url_Usuario'] ?? $usuario['imagen_url_usuario'] ?? null;
+
+            $usuarioModel->actualizarUltimoAcceso($usuario['id_usuario']);
+
+            if ($usuario['id_rol'] == 1 || $usuario['id_rol'] == 2) {
+                header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
+            } else if ($usuario['id_rol'] == 3) {
+                header("Location: " . BASE_URL . "/modules/inicio/elevador/elevador_dashboard.php");
+            } else if ($usuario['id_rol'] == 4) {
+                header("Location: " . BASE_URL . "/modules/inicio/despacho/despacho_dashboard.php");
+            } else {
+                header("Location: " . BASE_URL . "/modules/login/auth.php?error=rol_no_permitido");
+            }
+            exit();
+        }
+    }
+
+    registrarIntentoFallidoLogin($pdo, $ip);
+    header("Location: " . BASE_URL . "/modules/login/auth.php?error=credenciales_incorrectas");
+    exit();
+} else {
+    header("Location: " . BASE_URL . "/modules/login/auth.php");
+    exit();
+}
+?>

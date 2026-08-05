@@ -1,0 +1,81 @@
+<?php
+// Cargar la configuración para tener acceso a BASE_URL (asumiendo que este archivo está dentro de la carpeta /public/)
+require_once __DIR__ . '/../config/config.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Cabeceras Anti-Caché
+header("Cache-Control: no-cache, no-store, must-revalidate");
+header("Pragma: no-cache");
+header("Expires: 0");
+
+// EFECTO REBOTE: Si el usuario ya está logueado y llega aquí, lo devolvemos a su Dashboard
+if (isset($_SESSION['usuario_id'])) {
+    if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2) {
+        header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
+        exit();
+    } else if ($_SESSION['usuario_rol'] == 3) {
+        header("Location: " . BASE_URL . "/modules/inicio/elevador/elevador_dashboard.php");
+        exit();
+    } else if ($_SESSION['usuario_rol'] == 4) {
+        header("Location: " . BASE_URL . "/modules/inicio/despacho/despacho_dashboard.php");
+        exit();
+    }
+}
+?>  
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Selección de Rol - Sistema de Bodegas</title>
+    
+    <!-- Enlace al archivo de estilos externo usando BASE_URL -->
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+</head>
+<body>
+
+    <div class="main-container">
+        <!-- Título superior centrado -->
+        <h1>Bienvenido al sistema de bodegas</h1>
+        
+        <!-- Contenedor que alinea los botones uno al lado del otro -->
+        <div class="buttons-container">
+            
+            <!-- Grupo del botón Administrativo -->
+            <div class="role-group">
+                <!-- Se agrega el evento onclick con BASE_URL para redirigir al formulario -->
+                <button class="role-btn" onclick="window.location.href='<?php echo BASE_URL; ?>/modules/login/auth.php'">
+                    Entrar
+                </button>
+
+                
+                <p class="role-label">Administrativo</p>
+            </div>
+
+            <!-- Grupo del botón Elevador -->
+            <div class="role-group">
+                <!-- Se agrega el evento onclick con BASE_URL para redirigir al formulario -->
+                <button class="role-btn" onclick="window.location.href='<?php echo BASE_URL; ?>/modules/login/auth.php'">
+                    Entrar
+                </button>
+                <p class="role-label">Control De Almacenamiento</p>
+            </div>
+
+            <!-- Grupo del botón Despacho -->
+            <div class="role-group">
+                <!-- Se agrega el evento onclick con BASE_URL para redirigir al formulario -->
+                <button class="role-btn" onclick="window.location.href='<?php echo BASE_URL; ?>/modules/login/auth.php'">
+                    Entrar
+                </button>
+                <p class="role-label">Despacho</p>
+            </div>
+
+        </div>
+    </div>
+
+</body>
+</html>

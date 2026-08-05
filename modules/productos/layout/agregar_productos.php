@@ -1,0 +1,63 @@
+<div id="modalCrearProducto" class="modal-overlay">
+    <div class="modal-card">
+        
+        <div class="modal-header">
+            <h3>Agregar Nuevo Producto</h3>
+            <button type="button" class="btn-close-modal" onclick="cerrarModalCrear()" title="Cerrar">&times;</button>
+        </div>
+
+        <form action="<?php echo BASE_URL; ?>/modules/productos/controller_productos.php" method="POST" class="modal-form">
+            <?php campoCSRF(); ?>
+            <input type="hidden" name="accion" value="crear">
+
+            <div class="form-grid">
+                <!-- SKU (Cambiado a minúscula 'sku') -->
+                <div class="form-group">
+                    <label for="crear_sku">SKU: <span class="required">*</span></label>
+                    <input type="text" id="crear_sku" name="sku" required placeholder="Ej: PROD-001" autocomplete="off">
+                </div>
+
+                <!-- Nombre del Producto -->
+                <div class="form-group">
+                    <label for="crear_nombre">Nombre del Producto: <span class="required">*</span></label>
+                    <input type="text" id="crear_nombre" name="nombre_producto" required placeholder="Ej: Leche Entera 1L" autocomplete="off">
+                </div>
+
+                <!-- Lote -->
+                <div class="form-group">
+                    <label for="crear_lote">Lote:</label>
+                    <input type="text" id="crear_lote" name="lote" placeholder="Ej: L-202607">
+                </div>
+
+                <!-- Fecha de Vencimiento -->
+                <div class="form-group">
+                    <label for="crear_fecha_vencimiento">Fecha de Vencimiento:</label>
+                    <input type="date" id="crear_fecha_vencimiento" name="fecha_vencimiento">
+                </div>
+
+                <!-- Contenido Neto -->
+                <div class="form-group">
+                    <label for="crear_cont_neto">Contenido Neto:</label>
+                    <input type="text" id="crear_cont_neto" name="cont_neto" placeholder="Ej: 1000 ml / 500 g">
+                </div>
+
+                <!-- Estado -->
+                <div class="form-group">
+                    <label for="crear_estado">Estado: <span class="required">*</span></label>
+                    <select id="crear_estado" name="estado" required>
+                        <option value="" selected disabled hidden>Estado Del Producto</option>
+                        <option value="Disponible">Liberado</option>
+                        <option value="Agotado">Bloqueado</option>
+                        <option value="Reservado">En Control De Calidad</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-cancelar-modal" onclick="cerrarModalCrear()">Cerrar</button>
+                <button type="submit" class="btn-guardar-modal">Agregar Producto</button>
+            </div>
+        </form>
+
+    </div>
+</div>
