@@ -1,0 +1,80 @@
+    <div class="asignaciones-container">
+
+        <!-- FORMULARIO NUEVA ASIGNACIÓN -->
+        <form method="POST" action="controller_conteo_inventario.php?accion=asignar" class="form-nueva-asignacion">
+            <?php campoCSRF(); ?>
+            <div class="form-group">
+                <label for="asig_pasillo">Pasillo</label>
+                <input type="text" id="asig_pasillo" name="pasillo" placeholder="Ej: 5" required>
+            </div>
+            <div class="form-group">
+                <label for="asig_seccion">Sección</label>
+                <input type="text" id="asig_seccion" name="seccion_fisica" placeholder="Ej: H" required>
+            </div>
+            <div class="form-group">
+                <label for="asig_numero">Conteo</label>
+                <select id="asig_numero" name="numero_conteo" required>
+                    <option value="1">Conteo #1</option>
+                    <option value="2">Conteo #2</option>
+                </select>
+            </div>
+            <div class="form-group" style="flex: 2;">
+                <label for="asig_colaborador">Colaborador</label>
+                <select id="asig_colaborador" name="id_colaborador" required>
+                    <option value="" disabled selected>Selecciona colaborador</option>
+                    <?php foreach ($colaboradores as $c): ?>
+                        <option value="<?php echo $c['id_colaborador']; ?>"><?php echo htmlspecialchars($c['nombre']); ?> (<?php echo htmlspecialchars($c['cargo'] ?? ''); ?>)</option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <button type="submit" class="btn-crear-posicion">
+                <i class="fa-solid fa-plus"></i> Asignar
+            </button>
+        </form>
+
+        <!-- TABLA DE ASIGNACIONES -->
+        <div class="table-container">
+            <table class="styled-table">
+                <thead>
+                    <tr>
+                        <th>Pasillo</th>
+                        <th>Sección</th>
+                        <th>Conteo</th>
+                        <th>Colaborador</th>
+                        <th>Cargo</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (!empty($asignaciones)): ?>
+                        <?php foreach ($asignaciones as $a): ?>
+                            <tr>
+                                <td><?php echo htmlspecialchars($a['pasillo']); ?></td>
+                                <td><?php echo htmlspecialchars($a['seccion_fisica']); ?></td>
+                                <td>Conteo #<?php echo (int) $a['numero_conteo']; ?></td>
+                                <td><?php echo htmlspecialchars($a['colaborador_nombre'] ?? 'N/A'); ?></td>
+                                <td><?php echo htmlspecialchars($a['colaborador_cargo'] ?? ''); ?></td>
+                                <td>
+                                    <label class="checkbox-estiba" style="display:inline-flex;">
+                                        <input type="checkbox" onchange="toggleAsignacionCompletada(<?php echo $a['id']; ?>, this.checked)" <?php echo $a['completado'] ? 'checked' : ''; ?>>
+                                        <span class="custom-checkbox"></span>
+                                        <span style="margin-left:6px;"><?php echo $a['completado'] ? 'Completado' : 'Pendiente'; ?></span>
+                                    </label>
+                                </td>
+                                <td>
+                                    <a href="controller_conteo_inventario.php?accion=eliminar_asignacion&id=<?php echo $a['id']; ?>&csrf_token=<?php echo urlencode(generarTokenCSRF()); ?>"
+                                       class="btn-action btn-delete"
+                                       onclick="return confirm('¿Eliminar esta asignación?');">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr><td colspan="7" style="text-align:center; padding:20px;">No hay asignaciones registradas todavía.</td></tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>

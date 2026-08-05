@@ -1,0 +1,209 @@
+<?php
+require_once __DIR__ . '/../../config/config.php';
+require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/model_usuarios.php';
+
+$idActividad = registrarRendimientoAutomatico($conexion);
+
+// Solo Administrador (1) y Empleado (2) pueden gestionar usuarios
+if (($_SESSION['usuario_rol'] ?? null) != 1 && ($_SESSION['usuario_rol'] ?? null) != 2) {
+    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
+    exit();
+}
+
+$usuarioModel = new UsuarioModel($pdo);
+$accion = $_GET['accion'] ?? $_POST['accion'] ?? '';
+
+// Protección CSRF: toda petición que modifique datos (POST, o el enlace GET de eliminar) debe traer el token
+if ($_SERVER['REQUEST_METHOD'] === 'POST' || $accion === 'eliminar') {
+    validarCSRF();
+}
+
+// Resuelve el nombre del rol a partir de su ID, para mostrarlo en la trazabilidad
+function obtenerNombreRol($pdo, $id_rol) {
+    if (empty($id_rol)) {
+        return 'sin rol asignado';
+    }
+    $stmt = $pdo->prepare("SELECT nombre_rol FROM roles WHERE id_rol = ?");
+    $stmt->execute([$id_rol]);
+    return $stmt->fetchColumn() ?: 'rol desconocido';
+}
+
+// Arma una descripción humana y completa de un usuario, para el registro de trazabilidad
+function describirUsuario($nombreCompleto, $nombreUsuario, $cedula, $telefono, $nombreRol, $estado) {
+    $partes = ["\"{$nombreCompleto}\"", "usuario {$nombreUsuario}", "cédula {$cedula}"];
+    if (!empty($telefono)) $partes[] = "tel. {$telefono}";
+    $partes[] = "rol {$nombreRol}";
+    $partes[] = "estado {$estado}";
+    return implode(', ', $partes);
+}
+
+switch ($accion) {
+    case 'crear':
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $nombreCompleto   = $_POST['nombreCompleto'] ?? '';
+            $nombre_usuario   = $_POST['nombre_usuario'] ?? '';
+            $cedula_usuario   = $_POST['cedula_usuario'] ?? '';
+            $telefono_usuario = $_POST['telefono_usuario'] ?? '';
+            $estado           = $_POST['estado'] ?? 'Activo';
+            $id_rol           = !empty($_POST['id_rol']) ? $_POST['id_rol'] : null;
+            
+            $contrasena       = !empty($_POST['contrasena_usuario']) ? password_hash($_POST['contrasena_usuario'], PASSWORD_DEFAULT) : '';
+
+            $imagen_url = 'assets/img/default.png';
+            $archivoSubido = null;
+            if (isset($_FILES['Imagen_url_Usuario']) && $_FILES['Imagen_url_Usuario']['error'] === UPLOAD_ERR_OK) {
+                $archivoSubido = $_FILES['Imagen_url_Usuario'];
+            } elseif (isset($_FILES['imagen_url_usuario']) && $_FILES['imagen_url_usuario']['error'] === UPLOAD_ERR_OK) {
+                $archivoSubido = $_FILES['imagen_url_usuario'];
+            }
+
+            if ($archivoSubido) {
+                $extension = strtolower(pathinfo($archivoSubido['name'], PATHINFO_EXTENSION));
+                $extensionesPermitidas = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+                if (in_array($extension, $extensionesPermitidas, true)) {
+                    $nombreArchivo = time() . '_' . uniqid() . '.' . $extension;
+                    $dirDestino = __DIR__ . '/../../assets/img/uploads/';
+                    if (!is_dir($dirDestino)) {
+                        mkdir($dirDestino, 0755, true);
+                    }
+                    $rutaDestino = $dirDestino . $nombreArchivo;
+                    if (move_uploaded_file($archivoSubido['tmp_name'], $rutaDestino)) {
+                        $imagen_url = 'assets/img/uploads/' . $nombreArchivo;
+                    }
+                }
+            }
+
+            $resultado = $usuarioModel->crear(
+                $nombre_usuario, 
+                $cedula_usuario, 
+                $contrasena, 
+                $estado, 
+                $id_rol, 
+                $imagen_url, 
+                $nombreCompleto, 
+                $telefono_usuario
+            );
+
+            if ($resultado) {
+                $nombreRol = obtenerNombreRol($pdo, $id_rol);
+                $detalle = "Registró al usuario: " . describirUsuario($nombreCompleto, $nombre_usuario, $cedula_usuario, $telefono_usuario, $nombreRol, $estado);
+                actualizarDetalleActividad($pdo, $idActividad, $detalle);
+                header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?exito=creado");
+            } else {
+                header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?error=error_bd");
+            }
+            exit();
+        }
+        break;
+
+    case 'actualizar':
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $id_usuario       = $_POST['id_usuario'] ?? '';
+            $nombreCompleto   = $_POST['nombreCompleto'] ?? '';
+            $nombre_usuario   = $_POST['nombre_usuario'] ?? '';
+            $cedula_usuario   = $_POST['cedula_usuario'] ?? '';
+            $telefono_usuario = $_POST['telefono_usuario'] ?? '';
+            $estado           = $_POST['estado'] ?? 'Activo';
+            $id_rol           = !empty($_POST['id_rol']) ? $_POST['id_rol'] : null;
+            $imagen_url       = $_POST['imagen_actual'] ?? '';
+
+            if (isset($_FILES['imagen_url_usuario']) && $_FILES['imagen_url_usuario']['error'] === UPLOAD_ERR_OK) {
+                $extension = strtolower(pathinfo($_FILES['imagen_url_usuario']['name'], PATHINFO_EXTENSION));
+                $extensionesPermitidas = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+                if (in_array($extension, $extensionesPermitidas, true)) {
+                    $nombreArchivo = time() . '_' . uniqid() . '.' . $extension;
+                    $dirDestino = __DIR__ . '/../../assets/img/uploads/';
+                    if (!is_dir($dirDestino)) {
+                        mkdir($dirDestino, 0755, true);
+                    }
+                    $rutaDestino = $dirDestino . $nombreArchivo;
+                    if (move_uploaded_file($_FILES['imagen_url_usuario']['tmp_name'], $rutaDestino)) {
+                        $imagen_url = 'assets/img/uploads/' . $nombreArchivo;
+                    }
+                }
+            }
+
+            $contrasena = null;
+            if (!empty($_POST['contrasena_usuario'])) {
+                $contrasena = password_hash($_POST['contrasena_usuario'], PASSWORD_DEFAULT);
+            }
+
+            $resultado = $usuarioModel->actualizar(
+                $id_usuario, 
+                $nombre_usuario, 
+                $cedula_usuario, 
+                $estado, 
+                $id_rol, 
+                $imagen_url, 
+                $nombreCompleto, 
+                $telefono_usuario, 
+                $contrasena
+            );
+
+            if ($resultado) {
+                $nombreRol = obtenerNombreRol($pdo, $id_rol);
+                $detalle = "Actualizó al usuario: " . describirUsuario($nombreCompleto, $nombre_usuario, $cedula_usuario, $telefono_usuario, $nombreRol, $estado);
+                actualizarDetalleActividad($pdo, $idActividad, $detalle);
+                header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?exito=actualizado");
+            } else {
+                header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?error=error_actualizar");
+            }
+            exit();
+        }
+        break;
+
+    case 'eliminar':
+        $id_usuario = $_GET['id'] ?? '';
+        if (!empty($id_usuario)) {
+            // Se consulta el usuario ANTES de borrarlo para poder describirlo en la trazabilidad
+            $usuarioAEliminar = $usuarioModel->obtenerPorId($id_usuario);
+            $resultado = $usuarioModel->eliminar($id_usuario);
+            if ($resultado) {
+                if ($usuarioAEliminar) {
+                    $nombreRol = obtenerNombreRol($pdo, $usuarioAEliminar['id_rol']);
+                    $detalle = "Eliminó al usuario: " . describirUsuario(
+                        $usuarioAEliminar['nombreCompleto'] ?? '',
+                        $usuarioAEliminar['nombre_usuario'] ?? '',
+                        $usuarioAEliminar['cedula_usuario'] ?? '',
+                        $usuarioAEliminar['telefono_usuario'] ?? '',
+                        $nombreRol,
+                        $usuarioAEliminar['estado'] ?? ''
+                    );
+                    actualizarDetalleActividad($pdo, $idActividad, $detalle);
+                }
+                header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?exito=eliminado");
+            } else {
+                header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?error=error_eliminar");
+            }
+            exit();
+        }
+        break;
+
+    case 'ver_rendimiento':
+        header('Content-Type: application/json');
+        $id_usuario = $_GET['id_usuario'] ?? 0;
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT DATE_FORMAT(fecha_hora, '%d/%m/%Y %H:%i') as fecha_formateada, modulo, accion
+                 FROM historial_actividades
+                 WHERE id_usuario = ?
+                 ORDER BY fecha_hora DESC
+                 LIMIT 50"
+            );
+            $stmt->execute([$id_usuario]);
+            $registros = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            echo json_encode(['success' => true, 'data' => $registros]);
+        } catch (Exception $e) {
+            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        }
+        exit();
+        break;
+
+    default:
+        header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php");
+        exit();
+}
+?>
