@@ -18,4 +18,6 @@ if (!isset($_SESSION['usuario_id'])) {
     header("Location: " . BASE_URL . "/public/login.php?error=no_session");
     exit();
 }
+
+//Si
 ?>
