@@ -60,14 +60,6 @@ if ($esElevador) {
                 </a>
             <?php endif; ?>
 
-            <!-- Módulo Despacho: Administrador y Despacho -->
-            <?php if ($esAdministrador || $esDespacho): ?>
-                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/despacho.php" class="nav-link">
-                    <i class="fa-solid fa-truck-fast"></i>
-                    <span>Despacho</span>
-                </a>
-            <?php endif; ?>
-
             <!-- Opción exclusiva para el rol Administrador -->
             <?php if ($esAdministrador): ?>
                 <a href="<?php echo BASE_URL; ?>/modules/tienda/views/tienda.php" class="nav-link">

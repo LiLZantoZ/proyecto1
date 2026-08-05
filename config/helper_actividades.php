@@ -43,10 +43,6 @@ function describirAccionHumana($modulo, $accionSolicitada) {
             'obtener_detalle'    => 'Consultó el detalle de una posición en Administrar Tienda',
             'estadisticas'       => 'Consultó las estadísticas de ocupación de Administrar Tienda',
         ],
-        'Despacho' => [
-            'importar'      => 'Importó una semana de traslados en Despacho',
-            'eliminar_lote' => 'Eliminó una semana de traslados en Despacho',
-        ],
         'Inventario' => [
             'registrar_conteo'    => 'Registró un conteo de una posición',
             'eliminar_registro'   => 'Eliminó un conteo de una posición',

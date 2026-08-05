@@ -2167,15 +2167,6 @@ input[type="checkbox"]:disabled {
     font-style: italic;
 }
 
-/* Fila con diferencia negativa (posible agotado) — módulo Despacho */
-.fila-agotado {
-    background-color: #fdecea;
-}
-
-.fila-agotado:hover {
-    background-color: #fbd7d3;
-}
-
 /* =========================================================
    MODAL ESTILO LIMPIO (TIPO USUARIOS)
    ========================================================= */
