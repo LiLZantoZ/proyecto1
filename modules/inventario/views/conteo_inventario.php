@@ -16,6 +16,7 @@ $model = new ConteoInventarioModel();
 $conteo = $model->obtenerOCrearConteoActual();
 $infoConteo = $model->obtenerInfoConteo($conteo);
 $colaboradores = $model->obtenerColaboradores();
+$usuarios = $model->obtenerUsuariosActivos();
 
 $tabActiva = $_GET['tab'] ?? 'conteo';
 if (!in_array($tabActiva, ['conteo', 'asignaciones', 'stock-sap', 'reconciliacion'], true)) {
@@ -58,7 +59,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Confirmación De Inventario - Nutrium</title>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -117,7 +118,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
         const BASE_URL = '<?php echo BASE_URL; ?>';
         const CSRF_TOKEN = '<?php echo generarTokenCSRF(); ?>';
     </script>
-    <script src="<?php echo BASE_URL; ?>/modules/inventario/layouts/scripts_conteo_inventario.js"></script>
+    <script src="<?php echo BASE_URL; ?>/modules/inventario/layouts/scripts_conteo_inventario.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/inventario/layouts/scripts_conteo_inventario.js'); ?>"></script>
 
 </body>
 </html>

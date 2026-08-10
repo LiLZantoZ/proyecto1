@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
 require_once __DIR__ . '/../../config/helper_xlsx.php';
 require_once __DIR__ . '/model_conteo_inventario.php';
+require_once __DIR__ . '/../notificaciones/model_notificaciones.php';
 require_once __DIR__ . '/../../vendor/autoload.php';
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -108,23 +109,32 @@ switch ($accion) {
             $pasillo = trim($_POST['pasillo'] ?? '');
             $seccion = trim($_POST['seccion_fisica'] ?? '');
             $numero_conteo = (int) ($_POST['numero_conteo'] ?? 0);
-            $id_colaborador = $_POST['id_colaborador'] ?? null;
+            $id_usuario_asignado = $_POST['id_usuario'] ?? null;
 
-            if (empty($pasillo) || empty($seccion) || !in_array($numero_conteo, [1, 2]) || empty($id_colaborador)) {
+            if (empty($pasillo) || empty($seccion) || !in_array($numero_conteo, [1, 2]) || empty($id_usuario_asignado)) {
                 header("Location: {$redirectUrl}?tab=asignaciones&error=vacio");
                 exit();
             }
 
             $conteo = $model->obtenerOCrearConteoActual();
-            $resultado = $model->crearAsignacion($conteo['id_conteo'], $pasillo, $seccion, $numero_conteo, $id_colaborador);
+            $resultado = $model->crearAsignacion($conteo['id_conteo'], $pasillo, $seccion, $numero_conteo, $id_usuario_asignado);
 
             if ($resultado) {
-                $colaboradores = $model->obtenerColaboradores();
-                $nombreColaborador = '';
-                foreach ($colaboradores as $c) {
-                    if ($c['id_colaborador'] == $id_colaborador) { $nombreColaborador = $c['nombre']; break; }
+                $usuarios = $model->obtenerUsuariosActivos();
+                $nombreUsuarioAsignado = '';
+                foreach ($usuarios as $u) {
+                    if ($u['id_usuario'] == $id_usuario_asignado) { $nombreUsuarioAsignado = $u['nombreCompleto']; break; }
                 }
-                actualizarDetalleActividad($pdo, $idActividad, "Asignó a {$nombreColaborador} el Conteo #{$numero_conteo} del pasillo {$pasillo}, sección {$seccion}");
+                actualizarDetalleActividad($pdo, $idActividad, "Asignó a {$nombreUsuarioAsignado} el Conteo #{$numero_conteo} del pasillo {$pasillo}, sección {$seccion}");
+
+                crearNotificacion(
+                    $pdo,
+                    $_SESSION['usuario_id'] ?? null,
+                    $id_usuario_asignado,
+                    "Te asignaron el Conteo #{$numero_conteo} — Pasillo {$pasillo}, Sección {$seccion}",
+                    'asignacion'
+                );
+
                 header("Location: {$redirectUrl}?tab=asignaciones&exito=asignado");
             } else {
                 header("Location: {$redirectUrl}?tab=asignaciones&error=bd");

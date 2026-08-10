@@ -10,7 +10,7 @@
             <?php endif; ?>
         </div>
 
-        <form method="POST" action="controller_conteo_inventario.php?accion=cargar_stock_sap" enctype="multipart/form-data" class="form-nueva-asignacion">
+        <form method="POST" action="<?php echo BASE_URL; ?>/modules/inventario/controller_conteo_inventario.php?accion=cargar_stock_sap" enctype="multipart/form-data" class="form-nueva-asignacion">
             <?php campoCSRF(); ?>
             <div class="form-group" style="flex: 2;">
                 <label for="archivo_sap">Archivo Excel de stock (descargado de SAP)</label>

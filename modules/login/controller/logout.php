@@ -7,35 +7,22 @@ require_once __DIR__ . '/../../../config/config.php';
 // 1. Iniciar o reanudar la sesión actual
 session_start();
 
-// 1. Vaciar todas las variables almacenadas en $_SESSION
-$_SESSION = array();
+// 1. Destruir la sesión por completo (variables, cookie y datos en el servidor)
+destruirSesionActual();
 
-// 2. Borrar la cookie de la sesión del navegador
-if (ini_get("session.use_cookies")) {
-    $params = session_get_cookie_params();
-    setcookie(
-        session_name(),
-        '',
-        time() - 42000,
-        $params["path"],
-        $params["domain"],
-        $params["secure"],
-        $params["httponly"]
-    );
-}
-// 2. Liberar todas las variables de sesión registradas (limpia los datos)
-session_unset();
-
-// 3. Destruir la sesión por completo en el servidor
-session_destroy();
-
-// 4. Cabeceras anti-caché
+// 2. Cabeceras anti-caché
 header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 header("Expires: 0");
 
-// 5. Redirigir al login usando BASE_URL
-header("Location: " . BASE_URL . "/public/login.php");
+// 3. Redirigir al login usando BASE_URL. Si el cierre lo disparó el temporizador de
+// inactividad del navegador, se manda directo al formulario de credenciales con el
+// mensaje explicativo, en vez de la pantalla de selección de rol.
+if (($_GET['motivo'] ?? '') === 'inactividad') {
+    header("Location: " . BASE_URL . "/modules/login/auth.php?error=inactividad");
+} else {
+    header("Location: " . BASE_URL . "/public/login.php");
+}
 exit();
 
 ?>

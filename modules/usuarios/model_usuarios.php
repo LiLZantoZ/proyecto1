@@ -8,10 +8,15 @@ class UsuarioModel {
         $this->pdo = $pdo;
     }
 
-    // LEER: Obtener todos los usuarios con su rol correspondiente
+    // LEER: Obtener todos los usuarios con su rol correspondiente.
+    // Lista explícita de columnas (nunca "SELECT u.*"): esta consulta alimenta
+    // json_encode() en la vista para el modal de editar, y contrasena_usuario/
+    // token_recuperacion no deben terminar nunca en el HTML enviado al navegador.
     public function obtenerTodos() {
-        $sql = "SELECT u.*, r.nombre_rol 
-                FROM usuarios u 
+        $sql = "SELECT u.id_usuario, u.nombre_usuario, u.cedula_usuario, u.estado, u.id_rol,
+                       u.imagen_url_Usuario, u.nombreCompleto, u.telefono_usuario,
+                       u.fecha_creacion, u.fecha_ultimo_acceso, r.nombre_rol
+                FROM usuarios u
                 LEFT JOIN roles r ON u.id_rol = r.id_rol";
         $stmt = $this->pdo->query($sql);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);

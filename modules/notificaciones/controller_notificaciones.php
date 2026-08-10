@@ -13,6 +13,29 @@ switch ($accion) {
         echo json_encode(obtenerNotificacionesVencimiento($pdo));
         exit();
 
+    // Notificaciones dirigidas al usuario logueado (ej. asignaciones), a diferencia de las
+    // de vencimiento de arriba, que son ambientales y no tienen un destinatario específico
+    case 'obtener_notificaciones_personales':
+        header('Content-Type: application/json');
+        echo json_encode(obtenerNotificacionesPersonales($pdo, $_SESSION['usuario_id'] ?? 0));
+        exit();
+
+    case 'marcar_leida':
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            validarCSRF();
+            header('Content-Type: application/json');
+            $idNotificacion = $_POST['id_notificacion'] ?? null;
+            if (empty($idNotificacion)) {
+                echo json_encode(['exito' => false]);
+                exit();
+            }
+            $resultado = marcarNotificacionLeida($pdo, $idNotificacion, $_SESSION['usuario_id'] ?? 0);
+            echo json_encode(['exito' => (bool) $resultado]);
+            exit();
+        }
+        http_response_code(405);
+        exit();
+
     default:
         http_response_code(404);
         exit();

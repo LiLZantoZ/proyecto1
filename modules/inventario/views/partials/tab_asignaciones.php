@@ -1,7 +1,7 @@
     <div class="asignaciones-container">
 
         <!-- FORMULARIO NUEVA ASIGNACIÓN -->
-        <form method="POST" action="controller_conteo_inventario.php?accion=asignar" class="form-nueva-asignacion">
+        <form method="POST" action="<?php echo BASE_URL; ?>/modules/inventario/controller_conteo_inventario.php?accion=asignar" class="form-nueva-asignacion">
             <?php campoCSRF(); ?>
             <div class="form-group">
                 <label for="asig_pasillo">Pasillo</label>
@@ -19,11 +19,11 @@
                 </select>
             </div>
             <div class="form-group" style="flex: 2;">
-                <label for="asig_colaborador">Colaborador</label>
-                <select id="asig_colaborador" name="id_colaborador" required>
-                    <option value="" disabled selected>Selecciona colaborador</option>
-                    <?php foreach ($colaboradores as $c): ?>
-                        <option value="<?php echo $c['id_colaborador']; ?>"><?php echo htmlspecialchars($c['nombre']); ?> (<?php echo htmlspecialchars($c['cargo'] ?? ''); ?>)</option>
+                <label for="asig_usuario">Persona</label>
+                <select id="asig_usuario" name="id_usuario" required>
+                    <option value="" disabled selected>Selecciona persona</option>
+                    <?php foreach ($usuarios as $u): ?>
+                        <option value="<?php echo $u['id_usuario']; ?>"><?php echo htmlspecialchars($u['nombreCompleto']); ?> (<?php echo htmlspecialchars($u['nombre_rol'] ?? ''); ?>)</option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -40,8 +40,8 @@
                         <th>Pasillo</th>
                         <th>Sección</th>
                         <th>Conteo</th>
-                        <th>Colaborador</th>
-                        <th>Cargo</th>
+                        <th>Persona</th>
+                        <th>Rol</th>
                         <th>Estado</th>
                         <th>Acciones</th>
                     </tr>
@@ -53,8 +53,8 @@
                                 <td><?php echo htmlspecialchars($a['pasillo']); ?></td>
                                 <td><?php echo htmlspecialchars($a['seccion_fisica']); ?></td>
                                 <td>Conteo #<?php echo (int) $a['numero_conteo']; ?></td>
-                                <td><?php echo htmlspecialchars($a['colaborador_nombre'] ?? 'N/A'); ?></td>
-                                <td><?php echo htmlspecialchars($a['colaborador_cargo'] ?? ''); ?></td>
+                                <td><?php echo htmlspecialchars($a['usuario_nombre'] ?? 'N/A'); ?></td>
+                                <td><?php echo htmlspecialchars($a['usuario_rol'] ?? ''); ?></td>
                                 <td>
                                     <label class="checkbox-estiba" style="display:inline-flex;">
                                         <input type="checkbox" onchange="toggleAsignacionCompletada(<?php echo $a['id']; ?>, this.checked)" <?php echo $a['completado'] ? 'checked' : ''; ?>>
@@ -63,7 +63,7 @@
                                     </label>
                                 </td>
                                 <td>
-                                    <a href="controller_conteo_inventario.php?accion=eliminar_asignacion&id=<?php echo $a['id']; ?>&csrf_token=<?php echo urlencode(generarTokenCSRF()); ?>"
+                                    <a href="<?php echo BASE_URL; ?>/modules/inventario/controller_conteo_inventario.php?accion=eliminar_asignacion&id=<?php echo $a['id']; ?>&csrf_token=<?php echo urlencode(generarTokenCSRF()); ?>"
                                        class="btn-action btn-delete"
                                        onclick="return confirm('¿Eliminar esta asignación?');">
                                         <i class="fa-solid fa-trash"></i>

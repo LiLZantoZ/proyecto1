@@ -30,6 +30,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit();
     }
 
+    // Segunda capa de bloqueo: por cuenta, además de por IP (protege contra fuerza bruta
+    // dirigida a una sola cédula desde IPs rotativas, que el bloqueo por IP no detendría)
+    $bloqueoCuenta = verificarBloqueoLoginCuenta($pdo, $cedula);
+    if ($bloqueoCuenta['bloqueado']) {
+        header("Location: " . BASE_URL . "/modules/login/auth.php?error=demasiados_intentos&minutos=" . $bloqueoCuenta['minutos_restantes']);
+        exit();
+    }
+
     $usuarioModel = new UsuarioModel($pdo);
     $usuario = $usuarioModel->obtenerPorCedula($cedula);
 
@@ -42,6 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             resetearIntentosLogin($pdo, $ip);
+            resetearIntentosLoginCuenta($pdo, $cedula);
             session_regenerate_id(true);
 
             $_SESSION['usuario_id']     = $usuario['id_usuario'];
@@ -49,8 +58,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['usuario_rol']    = $usuario['id_rol'];
             $_SESSION['nombre_rol']     = $usuario['nombre_rol'];
             $_SESSION['usuario_imagen'] = $usuario['imagen_url_Usuario'] ?? $usuario['imagen_url_usuario'] ?? null;
+            $_SESSION['ultima_actividad'] = time();
 
             $usuarioModel->actualizarUltimoAcceso($usuario['id_usuario']);
+
+            // Registrar el inicio de sesión en historial_actividades (modulo='Login'). No se
+            // puede usar registrarRendimientoAutomatico() para esto porque ese helper lee
+            // $_SESSION['usuario_id'] y en este punto del flujo de login ya está seteado, pero
+            // detecta el módulo por la URL (UsuarioController.php -> "Login" igual, coincide,
+            // pero también traduciría accion='crear' de forma incorrecta) — se registra directo.
+            require_once __DIR__ . '/../../../config/helper_actividades.php';
+            registrarActividad($pdo, $usuario['id_usuario'], 'Login', 'Inició sesión');
 
             if ($usuario['id_rol'] == 1 || $usuario['id_rol'] == 2) {
                 header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
@@ -66,6 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     registrarIntentoFallidoLogin($pdo, $ip);
+    registrarIntentoFallidoLoginCuenta($pdo, $cedula);
     header("Location: " . BASE_URL . "/modules/login/auth.php?error=credenciales_incorrectas");
     exit();
 } else {

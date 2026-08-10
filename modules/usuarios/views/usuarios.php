@@ -6,8 +6,8 @@ require_once __DIR__ . '/../../../config/auth_guard.php';
 // 2. Cargar el modelo de usuarios para interactuar con la base de datos
 require_once __DIR__ . '/../model_usuarios.php';
 
-// 3. Validar si el rol actual tiene acceso (Administrador o Gestor)
-if (($_SESSION['usuario_rol'] ?? null) != 1 && ($_SESSION['usuario_rol'] ?? null) != 2) {
+// 3. Exclusivo del rol Administrador
+if (($_SESSION['usuario_rol'] ?? null) != 1) {
     header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
     exit();
 }
@@ -44,7 +44,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestión de Usuarios - Proyecto Bodega</title>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -52,12 +52,17 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <!-- Área principal del CRUD -->
     <div class="content-area-crud">
         
-        <!-- Cabecera con título y botón de agregar (Abre el modal) -->
+        <!-- Cabecera con título y botones de agregar / backup -->
         <div class="crud-header">
             <h2>Gestión de Usuarios</h2>
-            <button type="button" id="btn-abrir-modal" class="btn-agregar">
-                Agregar Nuevo Usuario
-            </button>
+            <div class="crud-header-acciones">
+                <a href="../backup_controller.php?csrf_token=<?php echo urlencode(generarTokenCSRF()); ?>" class="btn-agregar btn-secundario-tienda">
+                    <i class="fa-solid fa-database"></i> Descargar Backup Ahora
+                </a>
+                <button type="button" id="btn-abrir-modal" class="btn-agregar">
+                    Agregar Nuevo Usuario
+                </button>
+            </div>
         </div>
 
         <!-- Barra de Búsqueda -->
@@ -116,7 +121,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                     </button>
                                 </td>
                                 <td class="actions-cell">
-                                    <a href="#" class="btn-action" onclick='abrirModalEditar(<?php echo json_encode($usu); ?>); return false;'>
+                                    <a href="#" class="btn-action" onclick='abrirModalEditar(<?php echo htmlspecialchars(json_encode($usu), ENT_QUOTES, "UTF-8"); ?>); return false;'>
                                         <i class="fa-solid fa-pen-to-square"></i>
                                     </a>
                                     <span class="separator">|</span>

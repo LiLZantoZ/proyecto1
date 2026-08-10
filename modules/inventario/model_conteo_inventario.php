@@ -95,6 +95,25 @@ class ConteoInventarioModel {
         }
     }
 
+    // Usuarios con cuenta real en el sistema, para "Asignación De Personal" (a diferencia de
+    // obtenerColaboradores(), que sigue usándose para registrar quién hizo físicamente un
+    // conteo en modal_conteo.php — son dos listas distintas a propósito).
+    public function obtenerUsuariosActivos() {
+        try {
+            $stmt = $this->db->query(
+                "SELECT u.id_usuario, u.nombreCompleto, r.nombre_rol
+                 FROM usuarios u
+                 JOIN roles r ON u.id_rol = r.id_rol
+                 WHERE u.estado = 'Activo'
+                 ORDER BY u.nombreCompleto ASC"
+            );
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log("Error en obtenerUsuariosActivos: " . $e->getMessage());
+            return [];
+        }
+    }
+
     // ============================================================
     // POSICIONES + REGISTROS DE CONTEO (doble conteo)
     // ============================================================
@@ -274,9 +293,10 @@ class ConteoInventarioModel {
 
     public function obtenerAsignaciones($idConteo) {
         try {
-            $sql = "SELECT a.*, col.nombre AS colaborador_nombre, col.cargo AS colaborador_cargo
+            $sql = "SELECT a.*, u.nombreCompleto AS usuario_nombre, r.nombre_rol AS usuario_rol
                     FROM asignaciones_conteo a
-                    LEFT JOIN colaboradores col ON a.id_colaborador = col.id_colaborador
+                    LEFT JOIN usuarios u ON a.id_usuario = u.id_usuario
+                    LEFT JOIN roles r ON u.id_rol = r.id_rol
                     WHERE a.id_conteo = :id_conteo
                     ORDER BY a.pasillo ASC, a.seccion_fisica ASC, a.numero_conteo ASC";
             $stmt = $this->db->prepare($sql);
@@ -288,18 +308,18 @@ class ConteoInventarioModel {
         }
     }
 
-    public function crearAsignacion($idConteo, $pasillo, $seccionFisica, $numeroConteo, $idColaborador) {
+    public function crearAsignacion($idConteo, $pasillo, $seccionFisica, $numeroConteo, $idUsuario) {
         try {
-            $sql = "INSERT INTO asignaciones_conteo (id_conteo, pasillo, seccion_fisica, numero_conteo, id_colaborador)
-                    VALUES (:id_conteo, :pasillo, :seccion, :numero_conteo, :id_colaborador)
-                    ON DUPLICATE KEY UPDATE id_colaborador = VALUES(id_colaborador)";
+            $sql = "INSERT INTO asignaciones_conteo (id_conteo, pasillo, seccion_fisica, numero_conteo, id_usuario)
+                    VALUES (:id_conteo, :pasillo, :seccion, :numero_conteo, :id_usuario)
+                    ON DUPLICATE KEY UPDATE id_usuario = VALUES(id_usuario)";
             $stmt = $this->db->prepare($sql);
             return $stmt->execute([
-                ':id_conteo'      => $idConteo,
-                ':pasillo'        => $pasillo,
-                ':seccion'        => $seccionFisica,
-                ':numero_conteo'  => $numeroConteo,
-                ':id_colaborador' => $idColaborador,
+                ':id_conteo'     => $idConteo,
+                ':pasillo'       => $pasillo,
+                ':seccion'       => $seccionFisica,
+                ':numero_conteo' => $numeroConteo,
+                ':id_usuario'    => $idUsuario,
             ]);
         } catch (PDOException $e) {
             error_log("Error en crearAsignacion: " . $e->getMessage());

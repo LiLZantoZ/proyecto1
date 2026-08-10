@@ -1,8 +1,9 @@
-<link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+<link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
 
 <?php 
 // Identificar el rol por ID (no por el nombre del rol, que puede cambiar)
 $esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
+$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
 ?>
 
 <!-- MODAL DETALLES DE POSICIÓN -->
@@ -81,13 +82,16 @@ $esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
             <div class="modal-footer-detalles">
                 <button type="button" class="btn-modal-cerrar" onclick="cerrarModalDetalles()">Cerrar</button>
                 
-                <!-- BOTÓN EDITAR: OCULTO PARA EL ROL ELEVADOR -->
-                <?php if (!$esElevador): ?>
+                <!-- BOTÓN EDITAR: OCULTO PARA ELEVADOR Y EMPLEADO (solo lectura) -->
+                <?php if (!$esElevador && !$esEmpleado): ?>
                     <button type="button" class="btn-modal-editar" onclick="habilitarEdicionDetalle()">Editar</button>
                 <?php endif; ?>
 
-                <button type="button" class="btn-modal-eliminar-detalle" onclick="confirmarEliminarDetalle()" style="display: none; background-color: #d32f2f; color: white;">Sacar Estiba</button>                
-                <button type="button" class="btn-modal-agregar" onclick="enviarFormularioAgregar()" style="display: inline-block;">Agregar Estiba</button>           
+                <!-- SACAR/AGREGAR ESTIBA: OCULTOS PARA EMPLEADO (solo lectura); Elevador sí puede -->
+                <?php if (!$esEmpleado): ?>
+                    <button type="button" class="btn-modal-eliminar-detalle" onclick="confirmarEliminarDetalle()" style="display: none; background-color: #d32f2f; color: white;">Sacar Estiba</button>
+                    <button type="button" class="btn-modal-agregar" onclick="enviarFormularioAgregar()" style="display: inline-block;">Agregar Estiba</button>
+                <?php endif; ?>
             </div>
         </form>
 

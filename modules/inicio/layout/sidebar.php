@@ -3,6 +3,7 @@
 $esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
 $esAdministrador = (($_SESSION['usuario_rol'] ?? 0) == 1);
 $esDespacho = (($_SESSION['usuario_rol'] ?? 0) == 4);
+$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
 
 // Definir dinámicamente la ruta de Inicio según el rol
 if ($esElevador) {
@@ -38,8 +39,8 @@ if ($esElevador) {
                 <span>Inicio</span>
             </a>
 
-            <!-- Opción oculta para los roles Elevador y Despacho -->
-            <?php if (!$esElevador && !$esDespacho): ?>
+            <!-- Opción oculta para los roles Elevador, Despacho y Empleado (solo Administrador) -->
+            <?php if (!$esElevador && !$esDespacho && !$esEmpleado): ?>
                 <a href="<?php echo BASE_URL; ?>/modules/usuarios/views/usuarios.php" class="nav-link">
                     <!-- Cambiado por un ícono coherente para usuarios -->
                     <i class="fa-solid fa-users"></i>
@@ -78,11 +79,19 @@ if ($esElevador) {
                 <span>Notificaciones</span>
             </a>
 
-            <!-- Opción oculta para los roles Control De Almacenamiento y Despacho -->
-            <?php if (!$esElevador && !$esDespacho): ?>
+            <!-- Opción oculta para los roles Control De Almacenamiento, Despacho y Empleado (solo Administrador) -->
+            <?php if (!$esElevador && !$esDespacho && !$esEmpleado): ?>
                 <a href="<?php echo BASE_URL; ?>/modules/trazabilidad/views/trazabilidad.php" class="nav-link">
                     <i class="fa-solid fa-clock-rotate-left"></i>
                     <span>Trazabilidad</span>
+                </a>
+            <?php endif; ?>
+
+            <!-- Estadísticas de rendimiento: exclusivo Administrador -->
+            <?php if ($esAdministrador): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/rendimiento/views/rendimiento.php" class="nav-link">
+                    <i class="fa-solid fa-chart-line"></i>
+                    <span>Rendimiento</span>
                 </a>
             <?php endif; ?>
 
@@ -112,3 +121,27 @@ if ($esElevador) {
         </div>
     </aside>
 </main>
+
+<!-- Cierre de sesión automático por inactividad (respaldado también por el servidor en config/auth_guard.php) -->
+<script>
+    (function () {
+        var URL_LOGOUT_INACTIVIDAD = '<?php echo BASE_URL; ?>/modules/login/controller/logout.php?motivo=inactividad';
+        var LIMITE_INACTIVIDAD_MS = <?php echo TIEMPO_INACTIVIDAD_SEGUNDOS * 1000; ?>;
+        var temporizadorInactividad;
+
+        function cerrarSesionPorInactividad() {
+            window.location.href = URL_LOGOUT_INACTIVIDAD;
+        }
+
+        function reiniciarTemporizadorInactividad() {
+            clearTimeout(temporizadorInactividad);
+            temporizadorInactividad = setTimeout(cerrarSesionPorInactividad, LIMITE_INACTIVIDAD_MS);
+        }
+
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(function (evento) {
+            document.addEventListener(evento, reiniciarTemporizadorInactividad, { passive: true });
+        });
+
+        reiniciarTemporizadorInactividad();
+    })();
+</script>

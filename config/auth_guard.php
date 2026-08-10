@@ -19,5 +19,10 @@ if (!isset($_SESSION['usuario_id'])) {
     exit();
 }
 
-//Si
+// 3. Si la sesión existe pero lleva más de TIEMPO_INACTIVIDAD_SEGUNDOS sin actividad,
+// se destruye por completo y se expulsa al login con un mensaje explicativo
+if (!sesionUsuarioActiva()) {
+    header("Location: " . BASE_URL . "/modules/login/auth.php?error=inactividad");
+    exit();
+}
 ?>

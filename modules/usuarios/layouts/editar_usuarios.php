@@ -65,7 +65,7 @@
 
                     <div class="form-group">
                         <label for="edit_contrasena_usuario">Contraseña (Opcional):</label>
-                        <input type="password" id="edit_contrasena_usuario" name="contrasena_usuario" placeholder="Dejar en blanco para mantener la actual">
+                        <input type="password" id="edit_contrasena_usuario" name="contrasena_usuario" placeholder="Dejar en blanco para mantener la actual" minlength="8">
                         <small class="form-text">Solo llena este campo si deseas cambiar la contraseña.</small>
                     </div>
 

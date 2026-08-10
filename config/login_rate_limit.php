@@ -93,4 +93,87 @@ function resetearIntentosLogin($pdo, $ip) {
         error_log("Error en resetearIntentosLogin: " . $e->getMessage());
     }
 }
+
+// --- Segunda capa de bloqueo: por cuenta (cédula), no solo por IP ---
+// Sin esto, un atacante con IPs rotativas podría intentar fuerza bruta indefinida
+// contra UNA cédula específica sin activar nunca el bloqueo por IP.
+// Mismos umbrales y misma lógica que las funciones de arriba, solo que la clave es la cédula.
+
+// Devuelve ['bloqueado' => bool, 'minutos_restantes' => int]
+function verificarBloqueoLoginCuenta($pdo, $cedula) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT
+                (bloqueado_hasta IS NOT NULL AND bloqueado_hasta > NOW()) AS esta_bloqueado,
+                TIMESTAMPDIFF(SECOND, NOW(), bloqueado_hasta) AS segundos_restantes
+             FROM intentos_login_cuenta WHERE cedula_usuario = :cedula LIMIT 1"
+        );
+        $stmt->execute([':cedula' => $cedula]);
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$fila || !$fila['esta_bloqueado']) {
+            return ['bloqueado' => false, 'minutos_restantes' => 0];
+        }
+
+        $minutosRestantes = max(1, (int) ceil($fila['segundos_restantes'] / 60));
+        return ['bloqueado' => true, 'minutos_restantes' => $minutosRestantes];
+    } catch (PDOException $e) {
+        error_log("Error en verificarBloqueoLoginCuenta: " . $e->getMessage());
+        return ['bloqueado' => false, 'minutos_restantes' => 0];
+    }
+}
+
+// Registra un intento fallido; si supera el máximo, bloquea la cuenta por LOGIN_MINUTOS_BLOQUEO
+function registrarIntentoFallidoLoginCuenta($pdo, $cedula) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT intentos,
+                    (ultimo_intento < NOW() - INTERVAL " . LOGIN_MINUTOS_VENTANA . " MINUTE) AS ventana_expirada
+             FROM intentos_login_cuenta WHERE cedula_usuario = :cedula LIMIT 1"
+        );
+        $stmt->execute([':cedula' => $cedula]);
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$fila) {
+            $ins = $pdo->prepare("INSERT INTO intentos_login_cuenta (cedula_usuario, intentos, primer_intento, ultimo_intento) VALUES (:cedula, 1, NOW(), NOW())");
+            $ins->execute([':cedula' => $cedula]);
+            return;
+        }
+
+        if ($fila['ventana_expirada']) {
+            $upd = $pdo->prepare("UPDATE intentos_login_cuenta SET intentos = 1, primer_intento = NOW(), ultimo_intento = NOW(), bloqueado_hasta = NULL WHERE cedula_usuario = :cedula");
+            $upd->execute([':cedula' => $cedula]);
+            return;
+        }
+
+        $nuevosIntentos = (int) $fila['intentos'] + 1;
+
+        if ($nuevosIntentos >= LOGIN_MAX_INTENTOS) {
+            $upd = $pdo->prepare(
+                "UPDATE intentos_login_cuenta
+                 SET intentos = :intentos, ultimo_intento = NOW(), bloqueado_hasta = NOW() + INTERVAL " . LOGIN_MINUTOS_BLOQUEO . " MINUTE
+                 WHERE cedula_usuario = :cedula"
+            );
+        } else {
+            $upd = $pdo->prepare(
+                "UPDATE intentos_login_cuenta
+                 SET intentos = :intentos, ultimo_intento = NOW()
+                 WHERE cedula_usuario = :cedula"
+            );
+        }
+        $upd->execute([':intentos' => $nuevosIntentos, ':cedula' => $cedula]);
+    } catch (PDOException $e) {
+        error_log("Error en registrarIntentoFallidoLoginCuenta: " . $e->getMessage());
+    }
+}
+
+// Se llama cuando el login es exitoso, para limpiar el contador de esa cuenta
+function resetearIntentosLoginCuenta($pdo, $cedula) {
+    try {
+        $stmt = $pdo->prepare("DELETE FROM intentos_login_cuenta WHERE cedula_usuario = :cedula");
+        $stmt->execute([':cedula' => $cedula]);
+    } catch (PDOException $e) {
+        error_log("Error en resetearIntentosLoginCuenta: " . $e->getMessage());
+    }
+}
 ?>

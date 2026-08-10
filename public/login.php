@@ -11,8 +11,10 @@ header("Cache-Control: no-cache, no-store, must-revalidate");
 header("Pragma: no-cache");
 header("Expires: 0");
 
-// EFECTO REBOTE: Si el usuario ya está logueado y llega aquí, lo devolvemos a su Dashboard
-if (isset($_SESSION['usuario_id'])) {
+// EFECTO REBOTE: Si el usuario ya está logueado (y esa sesión sigue vigente) y llega aquí,
+// lo devolvemos a su Dashboard. Si la sesión ya venció por inactividad, sesionUsuarioActiva()
+// la destruye y aquí simplemente se muestra la pantalla normal de selección de rol.
+if (sesionUsuarioActiva()) {
     if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2) {
         header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
         exit();
@@ -34,7 +36,7 @@ if (isset($_SESSION['usuario_id'])) {
     <title>Selección de Rol - Sistema de Bodegas</title>
     
     <!-- Enlace al archivo de estilos externo usando BASE_URL -->
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
 </head>
 <body>
 

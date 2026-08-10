@@ -43,6 +43,15 @@ function describirAccionHumana($modulo, $accionSolicitada) {
             'obtener_detalle'    => 'Consultó el detalle de una posición en Administrar Tienda',
             'estadisticas'       => 'Consultó las estadísticas de ocupación de Administrar Tienda',
         ],
+        'Catalogo_sku' => [
+            'crear'    => 'Registró un nuevo SKU en el catálogo',
+            'editar'   => 'Editó un SKU del catálogo',
+            'importar' => 'Importó el catálogo de SKU desde Excel',
+        ],
+        'Rendimiento' => [
+            'estadisticas_usuario' => 'Consultó las estadísticas de rendimiento de un usuario',
+            'exportar_excel'       => 'Exportó el rendimiento de un usuario a Excel',
+        ],
         'Inventario' => [
             'registrar_conteo'    => 'Registró un conteo de una posición',
             'eliminar_registro'   => 'Eliminó un conteo de una posición',
