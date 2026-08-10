@@ -3,6 +3,8 @@
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
 require_once __DIR__ . '/model_productos.php';
+require_once __DIR__ . '/../catalogo_sku/model_catalogo_sku.php';
+require_once __DIR__ . '/model_kardex.php';
 
 $idActividad = registrarRendimientoAutomatico($conexion);
 
@@ -19,11 +21,13 @@ function describirProducto($sku, $nombre, $lote, $fechaVencimiento, $estado, $co
 $accion = $_GET['accion'] ?? $_POST['accion'] ?? '';
 // Identificar rol del usuario actual (por ID, no por el nombre del rol que puede cambiar)
 $esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
+$esDespacho = (($_SESSION['usuario_rol'] ?? 0) == 4);
+$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
 
-// ACCIONES RESTRINGIDAS PARA EL ELEVADOR (Solo Administrador)
+// ACCIONES RESTRINGIDAS PARA EL ELEVADOR, DESPACHO Y EMPLEADO (Solo Administrador) — Empleado tiene solo lectura
 $accionesRestringidasElevador = ['crear', 'guardar', 'editar', 'actualizar', 'eliminar'];
 
-if ($esElevador && in_array($accion, $accionesRestringidasElevador)) {
+if (($esElevador || $esDespacho || $esEmpleado) && in_array($accion, $accionesRestringidasElevador)) {
     header("Location: " . BASE_URL . "/modules/productos/views/productos.php?error=acceso_denegado");
     exit();
 }
@@ -44,19 +48,28 @@ switch ($accion) {
     case 'crear':
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $sku               = trim($_POST['sku'] ?? $_POST['Sku'] ?? '');
-            $nombre_producto   = trim($_POST['nombre_producto'] ?? '');
             $lote              = trim($_POST['lote'] ?? '');
             $fecha_vencimiento = trim($_POST['fecha_vencimiento'] ?? '');
             $estado            = trim($_POST['estado'] ?? '');
-            $cont_neto         = trim($_POST['cont_neto'] ?? '');
 
             $fecha_vencimiento = !empty($fecha_vencimiento) ? $fecha_vencimiento : null;
 
             // Validación obligatoria
-            if (empty($sku) || empty($nombre_producto) || empty($estado)) {
+            if (empty($sku) || empty($estado)) {
                 header("Location: {$redirectUrl}?error=vacio");
                 exit;
             }
+
+            // Nombre y contenido neto YA NO se toman del formulario: se derivan del catálogo de
+            // SKU (única fuente de esos datos), tanto para que el navegador los autocomplete como
+            // para que el servidor no confíe en un valor que pudo manipularse en el HTML.
+            $skuCatalogo = obtenerSkuPorCodigo($pdo, $sku);
+            if (!$skuCatalogo) {
+                header("Location: {$redirectUrl}?error=sku_no_catalogado");
+                exit;
+            }
+            $nombre_producto = $skuCatalogo['nombre_producto'];
+            $cont_neto       = $skuCatalogo['cont_neto'];
 
             // Insertar en base de datos (Sin validar duplicidad de SKU para permitir múltiples registros)
             $resultado = crearProducto($pdo, $sku, $nombre_producto, $lote, $fecha_vencimiento, $estado, $cont_neto);
@@ -159,6 +172,29 @@ switch ($accion) {
     case 'posiciones_asignadas':
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(obtenerPosicionesAsignadasPorProducto($pdo));
+        exit;
+
+    // -------------------------------------------------------------
+    // KARDEX DE MOVIMIENTOS POR SKU (solo lectura, sin restricción de rol)
+    // -------------------------------------------------------------
+    case 'kardex_por_sku':
+        header('Content-Type: application/json; charset=utf-8');
+        $sku = trim($_GET['sku'] ?? '');
+        $fechaInicio = trim($_GET['fecha_inicio'] ?? '');
+        $fechaFin = trim($_GET['fecha_fin'] ?? '');
+
+        if (empty($sku)) {
+            echo json_encode(['success' => false, 'message' => 'SKU no especificado']);
+            exit;
+        }
+
+        try {
+            $kardex = obtenerKardexPorSku($pdo, $sku, $fechaInicio ?: null, $fechaFin ?: null);
+            echo json_encode(['success' => true] + $kardex);
+        } catch (Exception $e) {
+            error_log("Error en kardex_por_sku: " . $e->getMessage());
+            echo json_encode(['success' => false, 'message' => 'No se pudo cargar el kardex del producto.']);
+        }
         exit;
 
     default:

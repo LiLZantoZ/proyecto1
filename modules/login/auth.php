@@ -2,6 +2,33 @@
 // modules/login/auth.php
 require_once __DIR__ . '/../../config/config.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Cabeceras Anti-Caché (evita que el botón atrás/adelante del navegador muestre
+// una versión guardada de este formulario en vez de volver a consultar el servidor)
+header("Cache-Control: no-cache, no-store, must-revalidate");
+header("Pragma: no-cache");
+header("Expires: 0");
+
+// EFECTO REBOTE: Si el usuario ya está logueado (y esa sesión sigue vigente) y llega
+// aquí (p.ej. con el botón atrás), lo devolvemos a su Dashboard en vez de mostrarle el
+// formulario de login otra vez. sesionUsuarioActiva() ya descarta sesiones vencidas
+// por inactividad, así que en ese caso simplemente se muestra el formulario normal.
+if (sesionUsuarioActiva()) {
+    if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2) {
+        header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
+        exit();
+    } else if ($_SESSION['usuario_rol'] == 3) {
+        header("Location: " . BASE_URL . "/modules/inicio/elevador/elevador_dashboard.php");
+        exit();
+    } else if ($_SESSION['usuario_rol'] == 4) {
+        header("Location: " . BASE_URL . "/modules/inicio/despacho/despacho_dashboard.php");
+        exit();
+    }
+}
+
 $error = $_GET['error'] ?? '';
 $mensajeError = '';
 switch ($error) {
@@ -21,6 +48,9 @@ switch ($error) {
         $minutos = (int) ($_GET['minutos'] ?? 15);
         $mensajeError = "Demasiados intentos fallidos. Intenta de nuevo en {$minutos} minuto(s).";
         break;
+    case 'inactividad':
+        $mensajeError = 'Tu sesión se cerró automáticamente por inactividad. Vuelve a iniciar sesión.';
+        break;
 }
 ?>
 <!DOCTYPE html>
@@ -31,7 +61,7 @@ switch ($error) {
     <title>Sistema De Bodega</title>
     
     <!-- Enlace al archivo de estilos externo usando BASE_URL -->
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
 </head>
 <body>
 

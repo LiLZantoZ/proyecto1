@@ -62,7 +62,7 @@
 
                     <div class="form-group">
                         <label for="contrasena_usuario">Contraseña:</label>
-                        <input type="password" id="contrasena_usuario" name="contrasena_usuario" placeholder="Contraseña" required>
+                        <input type="password" id="contrasena_usuario" name="contrasena_usuario" placeholder="Contraseña" minlength="8" required>
                     </div>
 
                     <div class="form-group">

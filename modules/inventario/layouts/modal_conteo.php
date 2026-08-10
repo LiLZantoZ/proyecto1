@@ -7,7 +7,7 @@
             <button type="button" class="btn-close-detalles" onclick="cerrarModalConteo()">&times;</button>
         </div>
 
-        <form id="formConteo" method="POST" action="controller_conteo_inventario.php?accion=registrar_conteo">
+        <form id="formConteo" method="POST" action="<?php echo BASE_URL; ?>/modules/inventario/controller_conteo_inventario.php?accion=registrar_conteo">
             <?php campoCSRF(); ?>
             <input type="hidden" name="id_posicion" id="conteo_id_posicion">
             <input type="hidden" name="numero_conteo" id="conteo_numero_conteo">

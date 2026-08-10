@@ -16,8 +16,8 @@ $model = new TiendaModel();
 $accion = $_GET['accion'] ?? $_POST['accion'] ?? 'index';
 $redirectUrl = BASE_URL . '/modules/tienda/views/tienda.php';
 
-// Protección CSRF: toda petición que modifique datos (POST, o el enlace GET de eliminar_seccion) debe traer el token
-if ($_SERVER['REQUEST_METHOD'] === 'POST' || $accion === 'eliminar_seccion') {
+// Protección CSRF: toda petición que modifique datos (POST, o los enlaces GET de eliminar) debe traer el token
+if ($_SERVER['REQUEST_METHOD'] === 'POST' || $accion === 'eliminar_seccion' || $accion === 'eliminar') {
     validarCSRF();
 }
 

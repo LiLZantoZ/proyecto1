@@ -58,22 +58,22 @@
                     <div class="conteos-fila">
                         <button type="button"
                                 class="btn-conteo-num<?php echo !empty($pos['c1_id']) ? ' hecho' : ''; ?>"
-                                onclick='abrirModalConteo(<?php echo json_encode([
+                                onclick='abrirModalConteo(<?php echo htmlspecialchars(json_encode([
                                     "id_posicion" => $pos["id_posicion"],
                                     "numero_conteo" => 1,
                                     "ubicacion" => $pos["ubicacion"],
                                     "sku_sistema" => $pos["skus_asignados"],
-                                ]); ?>)'>
+                                ]), ENT_QUOTES, "UTF-8"); ?>)'>
                             <?php if (!empty($pos['c1_id'])): ?><i class="fa-solid fa-check"></i><?php endif; ?> Conteo #1
                         </button>
                         <button type="button"
                                 class="btn-conteo-num<?php echo !empty($pos['c2_id']) ? ' hecho' : ''; ?>"
-                                onclick='abrirModalConteo(<?php echo json_encode([
+                                onclick='abrirModalConteo(<?php echo htmlspecialchars(json_encode([
                                     "id_posicion" => $pos["id_posicion"],
                                     "numero_conteo" => 2,
                                     "ubicacion" => $pos["ubicacion"],
                                     "sku_sistema" => $pos["skus_asignados"],
-                                ]); ?>)'>
+                                ]), ENT_QUOTES, "UTF-8"); ?>)'>
                             <?php if (!empty($pos['c2_id'])): ?><i class="fa-solid fa-check"></i><?php endif; ?> Conteo #2
                         </button>
                     </div>

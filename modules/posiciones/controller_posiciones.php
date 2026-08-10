@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
 require_once __DIR__ . '/model_posiciones.php';
+require_once __DIR__ . '/model_movimientos.php';
 
 $idActividad = registrarRendimientoAutomatico($conexion);
 
@@ -19,16 +20,27 @@ function describirEstiba($ubicacion, $sku, $lote, $cantidadCajas, $estibaComplet
 
 // Identificar rol del usuario actual (por ID, no por el nombre del rol que puede cambiar)
 $esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
+$esDespacho = (($_SESSION['usuario_rol'] ?? 0) == 4);
+$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
 
-// ACCIONES RESTRINGIDAS PARA EL ELEVADOR (Solo Administrador)
+// ACCIONES RESTRINGIDAS PARA EL ELEVADOR Y DESPACHO (Solo Administrador)
 $accionesRestringidasElevador = ['crear', 'eliminar', 'actualizar_detalle'];
 
-if ($esElevador && in_array($accion, $accionesRestringidasElevador)) {
+if (($esElevador || $esDespacho) && in_array($accion, $accionesRestringidasElevador)) {
     header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=acceso_denegado");
     exit();
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// EMPLEADO ES DE SOLO LECTURA EN ESTE MÓDULO: a diferencia de Elevador (que sí puede
+// agregar/sacar estibas como parte de su trabajo), Empleado no puede modificar nada aquí.
+$accionesEscrituraEmpleado = ['crear', 'eliminar', 'actualizar_detalle', 'agregar_detalle', 'eliminar_detalle'];
+
+if ($esEmpleado && in_array($accion, $accionesEscrituraEmpleado)) {
+    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=acceso_denegado");
+    exit();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' || $accion === 'eliminar') {
     validarCSRF();
 }
 
@@ -85,6 +97,16 @@ switch ($accion) {
                         $estibaAEliminar['fecha_vencimiento']
                     );
                     actualizarDetalleActividad($pdo, $idActividad, $detalle);
+
+                    $cantidadMovimiento = $estibaAEliminar['estiba_completa'] ? 1 : ($estibaAEliminar['cantidad_cajas'] > 0 ? $estibaAEliminar['cantidad_cajas'] : 1);
+                    registrarMovimiento($pdo, $_SESSION['usuario_id'] ?? null, $id_posicion, $estibaAEliminar['sku_producto'], 'Salida', $cantidadMovimiento, describirEstiba(
+                        $estibaAEliminar['ubicacion'],
+                        $estibaAEliminar['sku_producto'],
+                        $estibaAEliminar['lote'],
+                        $estibaAEliminar['cantidad_cajas'],
+                        $estibaAEliminar['estiba_completa'],
+                        $estibaAEliminar['fecha_vencimiento']
+                    ));
                 }
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?exito=detalle_eliminado");
             } else {
@@ -138,6 +160,10 @@ switch ($accion) {
                 $ubicacionTexto = $posicionActual['ubicacion'] ?? "#{$id_posicion}";
                 $detalle = "Agregó una estiba: " . describirEstiba($ubicacionTexto, $sku_producto, $lote, $cantidad_cajas, $estiba_completa, $fecha_vencimiento);
                 actualizarDetalleActividad($pdo, $idActividad, $detalle);
+
+                $cantidadMovimiento = $estiba_completa ? 1 : ($cantidad_cajas > 0 ? $cantidad_cajas : 1);
+                registrarMovimiento($pdo, $id_usuario_registro, $id_posicion, $sku_producto, 'Ingreso', $cantidadMovimiento, describirEstiba($ubicacionTexto, $sku_producto, $lote, $cantidad_cajas, $estiba_completa, $fecha_vencimiento));
+
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?exito=detalle_registrado");
             } else {
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=bd");

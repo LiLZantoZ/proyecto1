@@ -1,7 +1,9 @@
 <?php
-// Entorno de la aplicación: cambia a 'production' al subir el sistema a un servidor real.
+// Entorno de la aplicación: en el servidor de producción, definir la variable de entorno
+// APP_ENV=production (Apache SetEnv, panel de hosting, o Docker), sin tocar este archivo.
+// Si no está definida, cae de vuelta a 'development' para no romper el entorno local (XAMPP).
 // Controla si se muestran los errores de PHP en pantalla o se ocultan y quedan solo en el log.
-define('APP_ENV', 'development');
+define('APP_ENV', getenv('APP_ENV') ?: 'development');
 
 if (APP_ENV === 'production') {
     ini_set('display_errors', '0');
@@ -22,6 +24,13 @@ if (session_status() === PHP_SESSION_NONE) {
         || (($_SERVER['SERVER_PORT'] ?? '') == 443)
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 
+    // En producción, forzar la cookie segura sin depender de la heurística de arriba
+    // (que confía en X-Forwarded-Proto, un header que un cliente podría falsear si el
+    // servidor PHP fuera alcanzable directamente sin pasar por el proxy/balanceador de confianza).
+    if (APP_ENV === 'production') {
+        $conexionEsSegura = true;
+    }
+
     session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
@@ -32,16 +41,30 @@ if (session_status() === PHP_SESSION_NONE) {
     ]);
 }
 
+// Cabeceras de seguridad HTTP, aplicadas a toda respuesta (este archivo se incluye en cada request)
+header("X-Frame-Options: DENY");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com data:; img-src 'self' data: https:; frame-ancestors 'none'");
+if (!empty($conexionEsSegura)) {
+    header("Strict-Transport-Security: max-age=31536000; includeSubDomains");
+}
+
 // Protección CSRF (token de formulario), disponible en toda la aplicación
 require_once __DIR__ . '/csrf.php';
 
-// Configuración de la base de datos
-define('DB_HOST', 'localhost');
+// Configuración de la base de datos. En producción, definir las variables de entorno
+// DB_HOST/DB_USER/DB_PASS para no dejar credenciales reales en el repositorio; si no
+// están definidas, cae de vuelta a los valores de desarrollo local (XAMPP).
+define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
 define('DB_NAME', 'proyecto_bodega');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+define('DB_USER', getenv('DB_USER') ?: 'root');
+define('DB_PASS', getenv('DB_PASS') ?: '');
 
 define('BASE_URL', '/proyecto_bogeda');
+
+// Cierre de sesión automático por inactividad
+define('TIEMPO_INACTIVIDAD_SEGUNDOS', 600); // 10 minutos
 
 try {
     // Cadena de conexión
@@ -58,8 +81,63 @@ try {
     $pdo = $conexion; 
     
 } catch (PDOException $e) {
-    // Manejo de error
-    die("Error de conexión a la base de datos: " . $e->getMessage());
+    // No exponer el detalle de la excepción (puede incluir host/usuario/nombre de BD) al usuario final
+    error_log("Error de conexión a la base de datos: " . $e->getMessage());
+    die("Error de conexión a la base de datos. Por favor, contacta al administrador del sistema.");
+}
+
+// Ruta absoluta en disco a la raíz del proyecto (carpeta que contiene /assets, /modules,
+// /config, /public), útil para construir rutas de assetVersion() sin calcular un __DIR__
+// distinto por archivo según cuán anidado esté.
+define('ROOT_PATH', dirname(__DIR__));
+
+// Parámetro de versión (?v=fecha de modificación) para añadir a los <script src="...">
+// y <link rel="stylesheet" href="...">. Sin esto, el navegador puede seguir sirviendo una
+// versión en caché después de actualizar el archivo en el servidor, y un cambio nuevo parece
+// "no existir" aunque el código ya esté desplegado. $rutaAbsolutaArchivo es la ruta en disco
+// (con __DIR__ o ROOT_PATH), no la URL.
+function assetVersion($rutaAbsolutaArchivo) {
+    return file_exists($rutaAbsolutaArchivo) ? filemtime($rutaAbsolutaArchivo) : time();
+}
+
+// Destruye por completo la sesión actual (variables, cookie y datos en el servidor),
+// igual que hace modules/login/controller/logout.php.
+function destruirSesionActual() {
+    $_SESSION = array();
+
+    if (ini_get("session.use_cookies")) {
+        $params = session_get_cookie_params();
+        setcookie(
+            session_name(),
+            '',
+            time() - 42000,
+            $params["path"],
+            $params["domain"],
+            $params["secure"],
+            $params["httponly"]
+        );
+    }
+
+    session_unset();
+    session_destroy();
+}
+
+// Verifica si hay una sesión de usuario iniciada y aún vigente (no vencida por inactividad).
+// Si estaba vencida, la destruye por completo antes de devolver false, para que el llamador
+// simplemente trate el resultado como "no hay sesión". Si sigue vigente, renueva la marca
+// de tiempo de última actividad.
+function sesionUsuarioActiva() {
+    if (!isset($_SESSION['usuario_id'])) {
+        return false;
+    }
+
+    if (isset($_SESSION['ultima_actividad']) && (time() - $_SESSION['ultima_actividad']) > TIEMPO_INACTIVIDAD_SEGUNDOS) {
+        destruirSesionActual();
+        return false;
+    }
+
+    $_SESSION['ultima_actividad'] = time();
+    return true;
 }
 
 // Devuelve el ID de la fila insertada en historial_actividades (o null si no se registró nada),

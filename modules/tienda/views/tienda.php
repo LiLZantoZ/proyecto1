@@ -52,7 +52,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Administrar Tienda - Nutrium</title>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -105,7 +105,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                         <?php $tieneDatos = !empty($pos['skus_asignados']); ?>
                                         <article class="card-posicion<?php echo $tieneDatos ? ' ocupada' : ''; ?>"
                                                  data-sku="<?php echo htmlspecialchars(strtolower($pos['skus_asignados'] ?? '')); ?>"
-                                                 style="cursor: pointer;" onclick='abrirModalDetallesTienda(<?php echo json_encode($pos); ?>)'>
+                                                 style="cursor: pointer;" onclick='abrirModalDetallesTienda(<?php echo htmlspecialchars(json_encode($pos), ENT_QUOTES, "UTF-8"); ?>)'>
                                             <div class="slots-grid">
                                                 <div class="slot-box slot-dato">
                                                     <?php if ($tieneDatos): ?>

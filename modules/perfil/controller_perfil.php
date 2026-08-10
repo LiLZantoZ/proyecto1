@@ -2,19 +2,13 @@
 // modules/perfil/controller_perfil.php
 // config.php debe cargar antes de session_start() para que las cookies de sesión seguras se apliquen
 require_once __DIR__ . '/../../config/config.php';
-session_start();
+require_once __DIR__ . '/../../config/auth_guard.php';
 require_once(__DIR__ . '/model_perfil.php');
 
 registrarRendimientoAutomatico($conexion);
 
 // Directorio físico para subir las fotos de perfil
 const UPLOAD_DIR = __DIR__ . '/../../public/assets/images/perfil/';
-
-// Verificar sesión activa (alineado con controller_login.php: usa 'usuario_id')
-if (!isset($_SESSION['usuario_id'])) {
-    header("Location: ../../public/index_controller.php?login=error&reason=nologin");
-    exit;
-}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     validarCSRF();
@@ -50,6 +44,11 @@ try {
                 $cedula_usuario   = trim($_POST['cedula_usuario'] ?? '');
                 $telefono_usuario = trim($_POST['telefono_usuario'] ?? '');
                 $nueva_contrasena = $_POST['nueva_contrasena'] ?? '';
+
+                if (!empty($nueva_contrasena) && strlen($nueva_contrasena) < 8) {
+                    header("Location: controller_perfil.php?accion=ver&error=" . urlencode("La contraseña debe tener al menos 8 caracteres."));
+                    exit;
+                }
 
                 $hash_contrasena = null;
                 if (!empty($nueva_contrasena)) {
@@ -100,7 +99,9 @@ try {
                     $fileExtension = strtolower(end($fileNameCmps));
 
                     $allowedfileExtensions = ['jpg', 'gif', 'png', 'jpeg', 'webp'];
-                    if (in_array($fileExtension, $allowedfileExtensions)) {
+                    if (in_array($fileExtension, $allowedfileExtensions)
+                        && $_FILES['imagen']['size'] <= 5 * 1024 * 1024
+                        && getimagesize($fileTmpPath) !== false) {
                         $newFileName = md5(time() . $fileName) . '.' . $fileExtension;
                         $destPath    = UPLOAD_DIR . $newFileName;
 

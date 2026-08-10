@@ -6,8 +6,8 @@ require_once __DIR__ . '/../../../config/auth_guard.php';
 // Cargar el modelo de trazabilidad
 require_once __DIR__ . '/../model_trazabilidad.php';
 
-// Solo Administrador (1) y Empleado (2) pueden ver la trazabilidad del sistema
-if (($_SESSION['usuario_rol'] ?? null) != 1 && ($_SESSION['usuario_rol'] ?? null) != 2) {
+// Exclusivo del rol Administrador (1) — Empleado ya no tiene acceso a trazabilidad
+if (($_SESSION['usuario_rol'] ?? null) != 1) {
     header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
     exit();
 }
@@ -39,7 +39,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Trazabilidad - Proyecto Bodega</title>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>

@@ -27,7 +27,7 @@ function abrirModalConteo(datos) {
     document.getElementById('conteo_pzas_preview').textContent = '';
     document.getElementById('btnEliminarConteo').style.display = 'none';
 
-    fetch('controller_conteo_inventario.php?accion=obtener_registro&id_posicion=' + datos.id_posicion + '&numero_conteo=' + datos.numero_conteo)
+    fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=obtener_registro&id_posicion=' + datos.id_posicion + '&numero_conteo=' + datos.numero_conteo)
         .then(response => response.json())
         .then(reg => {
             if (reg && reg.id) {
@@ -54,7 +54,7 @@ function guardarConteoActual() {
     const form = document.getElementById('formConteo');
     const formData = new FormData(form);
 
-    fetch('controller_conteo_inventario.php?accion=registrar_conteo', {
+    fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=registrar_conteo', {
         method: 'POST',
         body: formData
     })
@@ -91,7 +91,7 @@ function eliminarConteoActual() {
     }).then((result) => {
         if (!result.isConfirmed) return;
 
-        fetch('controller_conteo_inventario.php?accion=eliminar_registro', {
+        fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=eliminar_registro', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: 'id_posicion=' + encodeURIComponent(modalConteoContexto.id_posicion) + '&numero_conteo=' + encodeURIComponent(modalConteoContexto.numero_conteo) + '&csrf_token=' + encodeURIComponent(CSRF_TOKEN)
@@ -107,7 +107,7 @@ function eliminarConteoActual() {
 }
 
 function toggleAsignacionCompletada(idAsignacion, completado) {
-    fetch('controller_conteo_inventario.php?accion=completar_asignacion', {
+    fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=completar_asignacion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'id_asignacion=' + encodeURIComponent(idAsignacion) + '&completado=' + (completado ? '1' : '0') + '&csrf_token=' + encodeURIComponent(CSRF_TOKEN)
@@ -168,7 +168,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // --- ESTADÍSTICAS Y DÍAS RESTANTES DEL CONTEO EN TIEMPO REAL ---
     function actualizarEstadisticasInventario() {
-        fetch('controller_conteo_inventario.php?accion=estadisticas')
+        fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=estadisticas')
             .then(response => response.json())
             .then(data => {
                 const elTotal = document.getElementById('stat-total');

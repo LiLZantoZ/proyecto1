@@ -14,13 +14,14 @@
                 <!-- SKU (Cambiado a minúscula 'sku') -->
                 <div class="form-group">
                     <label for="crear_sku">SKU: <span class="required">*</span></label>
-                    <input type="text" id="crear_sku" name="sku" required placeholder="Ej: PROD-001" autocomplete="off">
+                    <input type="text" id="crear_sku" name="sku" required placeholder="Ej: 18014" autocomplete="off">
+                    <span id="crear_sku_estado" class="form-text"></span>
                 </div>
 
-                <!-- Nombre del Producto -->
+                <!-- Nombre del Producto: se autocompleta desde el catálogo de SKU, no se escribe a mano -->
                 <div class="form-group">
                     <label for="crear_nombre">Nombre del Producto: <span class="required">*</span></label>
-                    <input type="text" id="crear_nombre" name="nombre_producto" required placeholder="Ej: Leche Entera 1L" autocomplete="off">
+                    <input type="text" id="crear_nombre" name="nombre_producto" required readonly placeholder="Se completa al escribir el SKU" autocomplete="off">
                 </div>
 
                 <!-- Lote -->
@@ -35,10 +36,10 @@
                     <input type="date" id="crear_fecha_vencimiento" name="fecha_vencimiento">
                 </div>
 
-                <!-- Contenido Neto -->
+                <!-- Contenido Neto: se autocompleta desde el catálogo de SKU, no se escribe a mano -->
                 <div class="form-group">
                     <label for="crear_cont_neto">Contenido Neto:</label>
-                    <input type="text" id="crear_cont_neto" name="cont_neto" placeholder="Ej: 1000 ml / 500 g">
+                    <input type="text" id="crear_cont_neto" name="cont_neto" readonly placeholder="Se completa al escribir el SKU">
                 </div>
 
                 <!-- Estado -->

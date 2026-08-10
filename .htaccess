@@ -12,3 +12,7 @@ Options -Indexes
     </IfModule>
 </FilesMatch>
 
+# Bloquea el acceso al directorio .git/ completo (el FilesMatch de arriba solo compara el nombre de archivo, no la ruta)
+RewriteEngine On
+RewriteRule "(^|/)\.git/" - [F,L]
+

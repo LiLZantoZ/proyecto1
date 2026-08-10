@@ -5,8 +5,8 @@ require_once __DIR__ . '/model_usuarios.php';
 
 $idActividad = registrarRendimientoAutomatico($conexion);
 
-// Solo Administrador (1) y Empleado (2) pueden gestionar usuarios
-if (($_SESSION['usuario_rol'] ?? null) != 1 && ($_SESSION['usuario_rol'] ?? null) != 2) {
+// Exclusivo del rol Administrador (1) — Empleado ya no gestiona usuarios
+if (($_SESSION['usuario_rol'] ?? null) != 1) {
     header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
     exit();
 }
@@ -47,8 +47,13 @@ switch ($accion) {
             $telefono_usuario = $_POST['telefono_usuario'] ?? '';
             $estado           = $_POST['estado'] ?? 'Activo';
             $id_rol           = !empty($_POST['id_rol']) ? $_POST['id_rol'] : null;
-            
-            $contrasena       = !empty($_POST['contrasena_usuario']) ? password_hash($_POST['contrasena_usuario'], PASSWORD_DEFAULT) : '';
+
+            if (strlen($_POST['contrasena_usuario'] ?? '') < 8) {
+                header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?error=password_corta");
+                exit();
+            }
+
+            $contrasena = password_hash($_POST['contrasena_usuario'], PASSWORD_DEFAULT);
 
             $imagen_url = 'assets/img/default.png';
             $archivoSubido = null;
@@ -62,7 +67,9 @@ switch ($accion) {
                 $extension = strtolower(pathinfo($archivoSubido['name'], PATHINFO_EXTENSION));
                 $extensionesPermitidas = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
-                if (in_array($extension, $extensionesPermitidas, true)) {
+                if (in_array($extension, $extensionesPermitidas, true)
+                    && $archivoSubido['size'] <= 5 * 1024 * 1024
+                    && getimagesize($archivoSubido['tmp_name']) !== false) {
                     $nombreArchivo = time() . '_' . uniqid() . '.' . $extension;
                     $dirDestino = __DIR__ . '/../../assets/img/uploads/';
                     if (!is_dir($dirDestino)) {
@@ -113,7 +120,9 @@ switch ($accion) {
                 $extension = strtolower(pathinfo($_FILES['imagen_url_usuario']['name'], PATHINFO_EXTENSION));
                 $extensionesPermitidas = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
-                if (in_array($extension, $extensionesPermitidas, true)) {
+                if (in_array($extension, $extensionesPermitidas, true)
+                    && $_FILES['imagen_url_usuario']['size'] <= 5 * 1024 * 1024
+                    && getimagesize($_FILES['imagen_url_usuario']['tmp_name']) !== false) {
                     $nombreArchivo = time() . '_' . uniqid() . '.' . $extension;
                     $dirDestino = __DIR__ . '/../../assets/img/uploads/';
                     if (!is_dir($dirDestino)) {
@@ -128,6 +137,10 @@ switch ($accion) {
 
             $contrasena = null;
             if (!empty($_POST['contrasena_usuario'])) {
+                if (strlen($_POST['contrasena_usuario']) < 8) {
+                    header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?error=password_corta");
+                    exit();
+                }
                 $contrasena = password_hash($_POST['contrasena_usuario'], PASSWORD_DEFAULT);
             }
 
@@ -197,7 +210,8 @@ switch ($accion) {
             $registros = $stmt->fetchAll(PDO::FETCH_ASSOC);
             echo json_encode(['success' => true, 'data' => $registros]);
         } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log("Error en ver_rendimiento: " . $e->getMessage());
+            echo json_encode(['success' => false, 'message' => 'No se pudo cargar el rendimiento del usuario.']);
         }
         exit();
         break;

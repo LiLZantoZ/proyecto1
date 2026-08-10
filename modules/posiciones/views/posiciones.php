@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../../config/auth_guard.php';
 
 // Identificar el rol por ID (no por el nombre del rol, que puede cambiar)
 $esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
+$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
 
 // Obtener roles para el select de los modales
 $stmtRoles = $pdo->query("SELECT id_rol, nombre_rol FROM roles");
@@ -72,7 +73,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Posiciones De Bodega - Nutrium</title>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -93,7 +94,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 </div>
             </div>
 
-            <?php if (!$esElevador): ?>
+            <?php if (!$esElevador && !$esEmpleado): ?>
                 <button type="button" class="btn-crear-posicion" onclick="abrirModalCrear()">
                     <i class="fa-solid fa-plus"></i> Crear Posiciones
                 </button>
@@ -113,7 +114,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <?php foreach ($posiciones as $pos): ?>
                     <article class="card-posicion<?php echo !empty($pos['skus_asignados']) ? ' ocupada' : ''; ?>"
                              data-sku="<?php echo htmlspecialchars(strtolower($pos['skus_asignados'] ?? '')); ?>"
-                             style="cursor: pointer;" onclick='abrirModalDetalles(<?php echo json_encode($pos); ?>)'>
+                             style="cursor: pointer;" onclick='abrirModalDetalles(<?php echo htmlspecialchars(json_encode($pos), ENT_QUOTES, "UTF-8"); ?>)'>
                         <?php $tieneDatos = !empty($pos['skus_asignados']); ?>
                         <div class="slots-grid">
                             <div class="slot-box slot-dato">
