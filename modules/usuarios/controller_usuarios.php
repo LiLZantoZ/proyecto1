@@ -1,15 +1,12 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/model_usuarios.php';
 
 $idActividad = registrarRendimientoAutomatico($conexion);
 
-// Exclusivo del rol Administrador (1) — Empleado ya no gestiona usuarios
-if (($_SESSION['usuario_rol'] ?? null) != 1) {
-    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
-    exit();
-}
+requierePermiso('modulo_usuarios', BASE_URL . '/public/login.php');
 
 $usuarioModel = new UsuarioModel($pdo);
 $accion = $_GET['accion'] ?? $_POST['accion'] ?? '';
@@ -39,14 +36,35 @@ function describirUsuario($nombreCompleto, $nombreUsuario, $cedula, $telefono, $
 }
 
 switch ($accion) {
+    // -------------------------------------------------------------
+    // AJAX: PÁGINA DE LA TABLA (con búsqueda server-side)
+    // -------------------------------------------------------------
+    case 'obtener_pagina':
+        header('Content-Type: application/json');
+        $busqueda = trim($_GET['busqueda'] ?? '');
+        $pagina = (int) ($_GET['pagina'] ?? 1);
+        echo json_encode($usuarioModel->obtenerTodosPaginado($busqueda, $pagina));
+        exit();
+
     case 'crear':
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $nombreCompleto   = $_POST['nombreCompleto'] ?? '';
-            $nombre_usuario   = $_POST['nombre_usuario'] ?? '';
-            $cedula_usuario   = $_POST['cedula_usuario'] ?? '';
-            $telefono_usuario = $_POST['telefono_usuario'] ?? '';
+            $nombreCompleto   = trim($_POST['nombreCompleto'] ?? '');
+            $nombre_usuario   = trim($_POST['nombre_usuario'] ?? '');
+            $cedula_usuario   = trim($_POST['cedula_usuario'] ?? '');
+            $telefono_usuario = trim($_POST['telefono_usuario'] ?? '');
             $estado           = $_POST['estado'] ?? 'Activo';
             $id_rol           = !empty($_POST['id_rol']) ? $_POST['id_rol'] : null;
+
+            // Todos los campos son obligatorios al crear un usuario (a pedido del usuario) —
+            // el atributo required del formulario ya lo exige en el navegador, pero se vuelve a
+            // validar acá porque ese chequeo se puede saltar con una petición directa.
+            $archivoImagenEnviado = (isset($_FILES['Imagen_url_Usuario']) && $_FILES['Imagen_url_Usuario']['error'] === UPLOAD_ERR_OK)
+                || (isset($_FILES['imagen_url_usuario']) && $_FILES['imagen_url_usuario']['error'] === UPLOAD_ERR_OK);
+            if (empty($nombreCompleto) || empty($nombre_usuario) || empty($cedula_usuario) || empty($telefono_usuario)
+                || empty($estado) || empty($id_rol) || !$archivoImagenEnviado) {
+                header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?error=campos_vacios");
+                exit();
+            }
 
             if (strlen($_POST['contrasena_usuario'] ?? '') < 8) {
                 header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?error=password_corta");

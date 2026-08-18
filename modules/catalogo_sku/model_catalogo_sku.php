@@ -17,6 +17,45 @@ function obtenerCatalogoSku($pdo) {
     }
 }
 
+// Página del catálogo con búsqueda server-side (483+ filas reales — antes se cargaban todas
+// de una vez y el buscador solo filtraba lo ya cargado en el HTML del modal)
+function obtenerCatalogoSkuPaginado($pdo, $busqueda, $pagina, $porPagina = 50) {
+    $pagina = max(1, (int) $pagina);
+    $porPagina = max(1, (int) $porPagina);
+    $offset = ($pagina - 1) * $porPagina;
+
+    // Placeholders distintos por columna: con PDO::ATTR_EMULATE_PREPARES=false, MySQL no
+    // permite reutilizar el mismo parámetro con nombre varias veces (SQLSTATE[HY093]).
+    $condicionBusqueda = '';
+    $params = [];
+    if (!empty($busqueda)) {
+        $condicionBusqueda = "WHERE (sku LIKE :b1 OR nombre_producto LIKE :b2)";
+        $comodin = '%' . $busqueda . '%';
+        $params = [':b1' => $comodin, ':b2' => $comodin];
+    }
+
+    try {
+        $stmtTotal = $pdo->prepare("SELECT COUNT(*) FROM catalogo_sku {$condicionBusqueda}");
+        $stmtTotal->execute($params);
+        $total = (int) $stmtTotal->fetchColumn();
+
+        $stmt = $pdo->prepare(
+            "SELECT * FROM catalogo_sku {$condicionBusqueda} ORDER BY sku ASC LIMIT {$porPagina} OFFSET {$offset}"
+        );
+        $stmt->execute($params);
+
+        return [
+            'filas' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'total' => $total,
+            'pagina_actual' => $pagina,
+            'total_paginas' => max(1, (int) ceil($total / $porPagina)),
+        ];
+    } catch (PDOException $e) {
+        error_log("Error en obtenerCatalogoSkuPaginado: " . $e->getMessage());
+        return ['filas' => [], 'total' => 0, 'pagina_actual' => 1, 'total_paginas' => 1];
+    }
+}
+
 function obtenerSkuPorCodigo($pdo, $sku) {
     try {
         $stmt = $pdo->prepare("SELECT * FROM catalogo_sku WHERE sku = :sku LIMIT 1");
@@ -51,14 +90,16 @@ function crearSku($pdo, $sku, $nombreProducto, $contNeto) {
 
 // Actualizar los datos de un SKU existente (el sku en sí, al ser la clave primaria, no se
 // puede cambiar desde aquí — solo se editan sus datos: nombre, contenido neto y empaque).
-function actualizarSku($pdo, $sku, $nombreProducto, $contNeto, $unidadesPorCaja, $cajasPorEstiba, $unidadesPorEstiba) {
+function actualizarSku($pdo, $sku, $nombreProducto, $contNeto, $unidadesPorCaja, $cajasPorEstiba, $unidadesPorEstiba, $negocio = null, $marca = null) {
     try {
         $sql = "UPDATE catalogo_sku
                 SET nombre_producto = :nombre_producto,
                     cont_neto = :cont_neto,
                     unidades_por_caja = :unidades_por_caja,
                     cajas_por_estiba = :cajas_por_estiba,
-                    unidades_por_estiba = :unidades_por_estiba
+                    unidades_por_estiba = :unidades_por_estiba,
+                    negocio = :negocio,
+                    marca = :marca
                 WHERE sku = :sku";
         $stmt = $pdo->prepare($sql);
         return $stmt->execute([
@@ -68,6 +109,8 @@ function actualizarSku($pdo, $sku, $nombreProducto, $contNeto, $unidadesPorCaja,
             ':unidades_por_caja'   => $unidadesPorCaja !== '' ? $unidadesPorCaja : null,
             ':cajas_por_estiba'    => $cajasPorEstiba !== '' ? $cajasPorEstiba : null,
             ':unidades_por_estiba' => $unidadesPorEstiba !== '' ? $unidadesPorEstiba : null,
+            ':negocio'             => !empty($negocio) ? $negocio : null,
+            ':marca'               => !empty($marca) ? $marca : null,
         ]);
     } catch (PDOException $e) {
         error_log("Excepción al actualizar el SKU [SKU: $sku]: " . $e->getMessage());

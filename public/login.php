@@ -15,7 +15,8 @@ header("Expires: 0");
 // lo devolvemos a su Dashboard. Si la sesión ya venció por inactividad, sesionUsuarioActiva()
 // la destruye y aquí simplemente se muestra la pantalla normal de selección de rol.
 if (sesionUsuarioActiva()) {
-    if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2) {
+    // El rol 5 (Notificador) usa el mismo panel genérico que Administrador/Empleado
+    if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2 || $_SESSION['usuario_rol'] == 5) {
         header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
         exit();
     } else if ($_SESSION['usuario_rol'] == 3) {
@@ -74,6 +75,14 @@ if (sesionUsuarioActiva()) {
                     Entrar
                 </button>
                 <p class="role-label">Despacho</p>
+            </div>
+
+            <!-- Grupo del botón Notificador (registra la producción: productos + Formato Conciliador) -->
+            <div class="role-group">
+                <button class="role-btn" onclick="window.location.href='<?php echo BASE_URL; ?>/modules/login/auth.php'">
+                    Entrar
+                </button>
+                <p class="role-label">Notificador</p>
             </div>
 
         </div>

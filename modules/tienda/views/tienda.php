@@ -2,13 +2,10 @@
 // 1. Protección de sesión y carga de configuración del sistema
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
+require_once __DIR__ . '/../../../config/permisos.php';
 require_once __DIR__ . '/../model_tienda.php';
 
-// Este módulo es exclusivo del rol Administrador (id_rol = 1)
-if (($_SESSION['usuario_rol'] ?? null) != 1) {
-    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
-    exit();
-}
+requierePermiso('modulo_tienda', BASE_URL . '/public/login.php');
 
 $model = new TiendaModel();
 
@@ -43,8 +40,6 @@ if (!empty($imagenBD)) {
     $imagenRuta = $imagenDefault;
 }
 
-// Incluir el sidebar
-include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -57,6 +52,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
 </head>
 <body>
 
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
+// antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
+
     <!-- CONTENEDOR PRINCIPAL -->
     <main class="content-area-tienda">
 
@@ -66,8 +67,8 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <h2>Posiciones De Tienda</h2>
                 <div class="stats-posiciones" id="stats-tienda">
                     <span class="stat-pill stat-total stat-clicable activo" data-filtro-estado="total">Total: <span id="stat-total-tienda"><?php echo $totalPosiciones; ?></span></span>
-                    <span class="stat-pill stat-libre stat-clicable" data-filtro-estado="libre">Libres: <span id="stat-libres-tienda"><?php echo $libres; ?></span> (<span id="stat-libres-pct-tienda"><?php echo $porcentajeLibres; ?></span>%)</span>
-                    <span class="stat-pill stat-ocupado stat-clicable" data-filtro-estado="ocupada">Ocupadas: <span id="stat-ocupadas-tienda"><?php echo $ocupadas; ?></span> (<span id="stat-ocupadas-pct-tienda"><?php echo $porcentajeOcupadas; ?></span>%)</span>
+                    <span class="stat-pill stat-libre stat-clicable" data-filtro-estado="libre">Libres: <span id="stat-libres-tienda"><?php echo $libres; ?></span> (<span id="stat-libres-pct-tienda"><?php echo number_format($porcentajeLibres, 2); ?></span>%)</span>
+                    <span class="stat-pill stat-ocupado stat-clicable" data-filtro-estado="ocupada">Ocupadas: <span id="stat-ocupadas-tienda"><?php echo $ocupadas; ?></span> (<span id="stat-ocupadas-pct-tienda"><?php echo number_format($porcentajeOcupadas, 2); ?></span>%)</span>
                     <span class="stat-pill stat-cajas" id="pill-cajas-tienda" style="display: none;">Cajas: <span id="stat-cajas-tienda"><?php echo $totalCajas; ?></span></span>
                     <span class="stat-pill stat-estibas" id="pill-estibas-tienda" style="display: none;">Estibas: <span id="stat-estibas-tienda"><?php echo $totalEstibas; ?></span></span>
                 </div>
@@ -172,7 +173,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
         const CSRF_TOKEN = '<?php echo generarTokenCSRF(); ?>';
     </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="<?php echo BASE_URL; ?>/modules/tienda/layouts/scripts_tienda.js"></script>
+    <script src="<?php echo BASE_URL; ?>/modules/tienda/layouts/scripts_tienda.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/tienda/layouts/scripts_tienda.js'); ?>"></script>
 
 </body>
 </html>

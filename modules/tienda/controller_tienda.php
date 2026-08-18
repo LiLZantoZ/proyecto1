@@ -2,15 +2,13 @@
 // modules/tienda/controller_tienda.php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/model_tienda.php';
+require_once __DIR__ . '/../catalogo_sku/model_catalogo_sku.php';
 
 $idActividad = registrarRendimientoAutomatico($conexion);
 
-// Este módulo es exclusivo del rol Administrador (id_rol = 1)
-if (($_SESSION['usuario_rol'] ?? null) != 1) {
-    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
-    exit();
-}
+requierePermiso('modulo_tienda', BASE_URL . '/public/login.php');
 
 $model = new TiendaModel();
 $accion = $_GET['accion'] ?? $_POST['accion'] ?? 'index';
@@ -171,12 +169,20 @@ switch ($accion) {
             $observaciones     = trim($_POST['observaciones'] ?? '');
             $id_usuario_registro = $_SESSION['usuario_id'] ?? null;
 
-            if (empty($id_posicion) || empty($sku_producto)) {
+            if (empty($id_posicion) || empty($sku_producto) || empty($lote) || empty($fecha_vencimiento)) {
                 header("Location: {$redirectUrl}?error=vacio");
                 exit();
             }
 
-            if ($model->agregarDetalle($id_posicion, $sku_producto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote, $id_usuario_registro)) {
+            // El SKU debe existir en el catálogo: cada estiba nueva crea su propia fila de
+            // producto (enlazada por id_producto), así que necesita nombre/cont. neto reales.
+            $skuCatalogo = obtenerSkuPorCodigo($pdo, $sku_producto);
+            if (!$skuCatalogo) {
+                header("Location: {$redirectUrl}?error=sku_no_catalogado");
+                exit();
+            }
+
+            if ($model->agregarDetalle($id_posicion, $sku_producto, $skuCatalogo['nombre_producto'], $skuCatalogo['cont_neto'], $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote, $id_usuario_registro)) {
                 $posicionActual = $model->obtenerPosicionPorId($id_posicion);
                 $ubicacionTexto = $posicionActual['ubicacion'] ?? "#{$id_posicion}";
                 $seccionTexto = $posicionActual['nombre_seccion'] ?? '';
@@ -205,7 +211,13 @@ switch ($accion) {
                 exit();
             }
 
-            if ($model->actualizarDetalle($id_posicion, $sku_producto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote)) {
+            $skuCatalogo = obtenerSkuPorCodigo($pdo, $sku_producto);
+            if (!$skuCatalogo) {
+                header("Location: {$redirectUrl}?error=sku_no_catalogado");
+                exit();
+            }
+
+            if ($model->actualizarDetalle($id_posicion, $sku_producto, $skuCatalogo['nombre_producto'], $skuCatalogo['cont_neto'], $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote)) {
                 $posicionActual = $model->obtenerPosicionPorId($id_posicion);
                 $ubicacionTexto = $posicionActual['ubicacion'] ?? "#{$id_posicion}";
                 $seccionTexto = $posicionActual['nombre_seccion'] ?? '';

@@ -39,19 +39,127 @@ document.addEventListener('DOMContentLoaded', function () {
         if (modalRendimiento && e.target === modalRendimiento) modalRendimiento.classList.remove('active', 'show');
     });
 
-    // --- BUSCADOR EN TIEMPO REAL ---
+    // --- BÚSQUEDA + PAGINACIÓN SERVER-SIDE (antes filtraba solo las filas ya cargadas en el HTML) ---
+    const tbody = document.getElementById('tabla-usuarios');
     const buscador = document.getElementById('buscador');
-    if (buscador) {
-        buscador.addEventListener('keyup', function() {
-            let filtro = this.value.toLowerCase();
-            let filas = document.querySelectorAll('#tabla-usuarios tr');
+    const textoPaginacion = document.getElementById('paginacion-texto');
+    const btnPaginaAnterior = document.getElementById('btn-pagina-anterior');
+    const btnPaginaSiguiente = document.getElementById('btn-pagina-siguiente');
 
-            filas.forEach(fila => {
-                let textoFila = fila.textContent.toLowerCase();
-                fila.style.display = textoFila.includes(filtro) ? '' : 'none';
-            });
+    // Arrancan sincronizadas con lo que ya renderizó PHP (no en 1/1 a secas) — si no,
+    // "Siguiente" no hace nada la primera vez porque paginaActual < totalPaginas da falso.
+    let paginaActual = USUARIOS_PAGINA_ACTUAL;
+    let totalPaginas = USUARIOS_TOTAL_PAGINAS;
+    let temporizadorBusquedaUsuarios;
+
+    function escaparHtmlUsuarios(texto) {
+        const div = document.createElement('div');
+        div.textContent = texto ?? '';
+        return div.innerHTML;
+    }
+
+    function renderizarFilasUsuarios(filas) {
+        if (!filas.length) {
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 20px;">No hay usuarios que coincidan con la búsqueda.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = filas.map(usu => {
+            const fotoBD = usu.imagen_url_usuario || usu.imagen_url_Usuario || usu.imagen || '';
+            let celdaImagen = 'N/A';
+            if (fotoBD && fotoBD !== 'N/A') {
+                const rutaFinal = (fotoBD.startsWith('http') || fotoBD.startsWith('/')) ? fotoBD : BASE_URL + '/' + fotoBD.replace(/^\/+/, '');
+                celdaImagen = `<img src="${escaparHtmlUsuarios(rutaFinal)}" alt="Avatar" class="table-avatar">`;
+            }
+
+            const cedula = usu.cedula_usuario || usu.cedula || '';
+            const urlEliminar = `${BASE_URL}/modules/usuarios/controller_usuarios.php?accion=eliminar&id=${usu.id_usuario}&csrf_token=${encodeURIComponent(USUARIOS_CSRF_TOKEN)}`;
+
+            return `
+                <tr data-id="${usu.id_usuario}">
+                    <td>${celdaImagen}</td>
+                    <td>${escaparHtmlUsuarios(usu.nombreCompleto)}</td>
+                    <td>${escaparHtmlUsuarios(usu.nombre_usuario)}</td>
+                    <td>${escaparHtmlUsuarios(cedula)}</td>
+                    <td>${escaparHtmlUsuarios(usu.telefono_usuario)}</td>
+                    <td>${escaparHtmlUsuarios(usu.estado)}</td>
+                    <td>${escaparHtmlUsuarios(usu.nombre_rol)}</td>
+                    <td class="text-center">
+                        <button type="button" class="btn-rendimiento btn-ver-rendimiento" data-id="${usu.id_usuario}" data-nombre="${escaparHtmlUsuarios(usu.nombreCompleto)}">
+                            <i class="fa-solid fa-chart-line"></i> Ver Rendimiento
+                        </button>
+                    </td>
+                    <td class="actions-cell">
+                        <a href="#" class="btn-action btn-editar-usuario" data-id="${usu.id_usuario}">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                        </a>
+                        <span class="separator">|</span>
+                        <a href="${urlEliminar}" class="btn-action btn-delete btn-eliminar-usuario">
+                            <i class="fa-solid fa-trash"></i>
+                        </a>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function cargarPaginaUsuarios(pagina) {
+        const params = new URLSearchParams({ accion: 'obtener_pagina', pagina: pagina, busqueda: buscador.value.trim() });
+
+        fetch(`${BASE_URL}/modules/usuarios/controller_usuarios.php?${params.toString()}`)
+            .then(response => response.json())
+            .then(data => {
+                paginaActual = data.pagina_actual;
+                totalPaginas = data.total_paginas;
+                USUARIOS_FILAS_ACTUALES = data.filas;
+
+                renderizarFilasUsuarios(data.filas);
+                textoPaginacion.textContent = `Página ${paginaActual} de ${totalPaginas} (${data.total} usuarios)`;
+                btnPaginaAnterior.disabled = paginaActual <= 1;
+                btnPaginaSiguiente.disabled = paginaActual >= totalPaginas;
+            })
+            .catch(error => console.error('Error al cargar usuarios:', error));
+    }
+
+    if (buscador) {
+        buscador.addEventListener('input', function () {
+            clearTimeout(temporizadorBusquedaUsuarios);
+            temporizadorBusquedaUsuarios = setTimeout(() => cargarPaginaUsuarios(1), 300);
         });
     }
+
+    if (btnPaginaAnterior) {
+        btnPaginaAnterior.addEventListener('click', () => { if (paginaActual > 1) cargarPaginaUsuarios(paginaActual - 1); });
+    }
+    if (btnPaginaSiguiente) {
+        btnPaginaSiguiente.addEventListener('click', () => { if (paginaActual < totalPaginas) cargarPaginaUsuarios(paginaActual + 1); });
+    }
+
+    // Delegación de eventos: los botones de Editar/Ver Rendimiento/Eliminar se re-crean en
+    // cada render (búsqueda o cambio de página), así que se escuchan desde el tbody, no fila por fila.
+    tbody.addEventListener('click', function (e) {
+        const btnEditar = e.target.closest('.btn-editar-usuario');
+        if (btnEditar) {
+            
+            e.preventDefault();
+            const usuario = USUARIOS_FILAS_ACTUALES.find(u => String(u.id_usuario) === btnEditar.dataset.id);
+            if (usuario) abrirModalEditar(usuario);
+            return;
+        }
+
+        const btnRendimiento = e.target.closest('.btn-ver-rendimiento');
+        if (btnRendimiento) {
+            abrirModalRendimiento(btnRendimiento.dataset.id, btnRendimiento.dataset.nombre);
+            return;
+        }
+
+        const btnEliminar = e.target.closest('.btn-eliminar-usuario');
+        if (btnEliminar) {
+            if (!confirm('¿Estás seguro de eliminar este usuario?')) {
+                e.preventDefault();
+            }
+        }
+    });
 
     // --- ALERTAS SWEETALERT2 ---
     const urlParams = new URLSearchParams(window.location.search);

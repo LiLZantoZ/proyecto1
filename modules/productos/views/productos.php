@@ -2,15 +2,12 @@
 // 1. Protección de sesión y carga de configuración del sistema
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
+require_once __DIR__ . '/../../../config/permisos.php';
 
 // Cargar el modelo de productos
 require_once __DIR__ . '/../model_productos.php';
 // Cargar el modelo del catálogo de SKU (botones "Agregar SKU" / "Ver SKUs")
 require_once __DIR__ . '/../../catalogo_sku/model_catalogo_sku.php';
-
-// Identificar el rol por ID (no por el nombre del rol, que puede cambiar)
-$esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
-$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
 
 // Obtener roles para el select de los modales
 $stmtRoles = $pdo->query("SELECT id_rol, nombre_rol FROM roles");
@@ -23,8 +20,10 @@ $posiciones = $stmtPosiciones->fetchAll(PDO::FETCH_ASSOC);
 // 3. Consulta a la base de datos para obtener los productos con su ubicación asignada
 $productos = obtenerProductosConUbicacion($pdo);
 
-// 4. Consulta del catálogo de SKU (para el modal "Ver SKUs")
-$catalogoSku = obtenerCatalogoSku($pdo);
+// 4. Consulta del catálogo de SKU (para el modal "Ver SKUs") — primera página, el resto
+// (búsqueda y cambios de página) lo carga scripts_catalogo_sku.js por AJAX
+$resultadoCatalogoSku = obtenerCatalogoSkuPaginado($pdo, '', 1);
+$catalogoSku = $resultadoCatalogoSku['filas'];
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
@@ -41,8 +40,6 @@ if (!empty($imagenBD)) {
     $imagenRuta = $imagenDefault;
 }
 
-// Incluir el sidebar
-include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -55,6 +52,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
 </head>
 <body>
 
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
+// antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
+
     <!-- TARJETA CONTENEDORA FLOTANTE -->
     <div class="card-productos-container">
 
@@ -62,16 +65,29 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
         <header class="productos-header">
             <h2>Administrar Productos</h2>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                <?php if (!$esElevador && !$esEmpleado): ?>
+                <?php if (tienePermiso('productos_escribir')): ?>
                     <button type="button" class="btn-crear-producto" onclick="abrirModalCrear()">
                         Agregar Nuevo Producto
                     </button>
                     <button type="button" class="btn-crear-producto" onclick="abrirModalAgregarSku()">
                         Agregar SKU
                     </button>
+                    <span class="separador-botones-header"></span>
                 <?php endif; ?>
                 <button type="button" class="btn-crear-producto" onclick="abrirModalVerSkus()">
                     Ver SKUs
+                </button>
+                <a href="<?php echo BASE_URL; ?>/modules/productos/controller_productos.php?accion=exportar_excel" class="btn-crear-producto" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-file-excel"></i> Exportar Excel
+                </a>
+                <button type="button" class="btn-filtro-semaforo rojo" id="btn-filtro-rojo" onclick="filtrarPorSemaforo('rojo')" title="Mostrar solo productos vencidos">
+                    Vencidos
+                </button>
+                <button type="button" class="btn-filtro-semaforo amarillo" id="btn-filtro-amarillo" onclick="filtrarPorSemaforo('amarillo')" title="Mostrar solo productos por vencer (6 meses a 1 año)">
+                    Por Vencer
+                </button>
+                <button type="button" class="btn-filtro-semaforo verde" id="btn-filtro-verde" onclick="filtrarPorSemaforo('verde')" title="Mostrar solo productos con buena vida útil">
+                    Buena Vida Útil
                 </button>
             </div>
         </header>
@@ -93,9 +109,13 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                         <th>Fecha Vencimiento</th>
                         <th>Estado</th>
                         <th>Cont. Neto</th>
-                        <th>Posición Asignada</th>
-                        <th>Kardex</th>
-                        <?php if (!$esElevador && !$esEmpleado): ?>
+                        <?php if (tienePermiso('productos_ver_posicion')): ?>
+                            <th>Posición Asignada</th>
+                        <?php endif; ?>
+                        <?php if (tienePermiso('productos_ver_kardex')): ?>
+                            <th>Kardex</th>
+                        <?php endif; ?>
+                        <?php if (tienePermiso('productos_escribir')): ?>
                             <th>Acciones</th>
                         <?php endif; ?>
                     </tr>
@@ -103,19 +123,24 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <tbody>
                     <?php if (!empty($productos)): ?>
                         <?php foreach ($productos as $prod): ?>
-                            <tr>
+                            <?php $semaforo = clasificarSemaforoVencimiento($prod['dias_restantes'] ?? null); ?>
+                            <tr data-id="<?php echo (int) $prod['id']; ?>" class="<?php echo $semaforo ? 'fila-semaforo-' . $semaforo : ''; ?>">
                                 <td><strong><?php echo htmlspecialchars($prod['Sku']); ?></strong></td>
                                 <td><?php echo htmlspecialchars($prod['nombre_producto']); ?></td>
                                 <td><?php echo htmlspecialchars(!empty($prod['lote']) ? $prod['lote'] : 'N/A'); ?></td>
                                 <td>
-                                    <?php 
-                                        echo !empty($prod['fecha_vencimiento']) 
-                                            ? date('d/m/Y', strtotime($prod['fecha_vencimiento'])) 
-                                            : 'N/A'; 
-                                    ?>
+                                    <?php if (!empty($prod['fecha_vencimiento'])): ?>
+                                        <span class="semaforo-vencimiento <?php echo $semaforo; ?>" title="<?php echo $prod['dias_restantes'] < 0 ? 'Vencido' : 'Vence en ' . $prod['dias_restantes'] . ' día(s)'; ?>"></span>
+                                        <?php echo date('d/m/Y', strtotime($prod['fecha_vencimiento'])); ?>
+                                        <span class="dias-restantes-vencimiento">
+                                            (<?php echo $prod['dias_restantes'] < 0 ? abs($prod['dias_restantes']) . ' días vencido' : $prod['dias_restantes'] . ' días'; ?>)
+                                        </span>
+                                    <?php else: ?>
+                                        N/A
+                                    <?php endif; ?>
                                 </td>
                                 <td>
-                                    <?php 
+                                    <?php
                                         $estadoVal = !empty(trim($prod['estado'] ?? '')) ? $prod['estado'] : 'Sin Estado';
                                         $claseEstado = strtolower(str_replace(' ', '-', $estadoVal));
                                     ?>
@@ -125,43 +150,57 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                 </td>
                                 <td><?php echo htmlspecialchars(!empty($prod['cont_neto']) ? $prod['cont_neto'] : 'N/A'); ?></td>
 
-                                <td class="text-center celda-posicion-asignada" data-producto-id="<?php echo (int) $prod['id']; ?>">
-                                    <?php if (!empty($prod['posicion_asignada'])): ?>
-                                        <span class="badge-ubicacion" style="font-weight: 600; color: #2e7d32;">
-                                            <?php echo htmlspecialchars($prod['posicion_asignada']); ?>
-                                        </span>
-                                    <?php else: ?>
-                                        <span style="color: #999; font-style: italic;">Libre</span>
-                                    <?php endif; ?>
-                                </td>
+                                <!-- COLUMNA POSICIÓN ASIGNADA: oculta para el rol Notificador,
+                                     que registra producción y no maneja ubicaciones de bodega -->
+                                <?php if (tienePermiso('productos_ver_posicion')): ?>
+                                    <td class="text-center">
+                                        <?php if (!empty($prod['posicion_texto'])): ?>
+                                            <span class="badge-ubicacion" style="font-weight: 600; color: #2e7d32;">
+                                                <?php echo htmlspecialchars($prod['posicion_texto']); ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span style="color: #999; font-style: italic;">Libre</span>
+                                        <?php endif; ?>
+                                    </td>
+                                <?php endif; ?>
 
-                                <!-- COLUMNA DE KARDEX: SIEMPRE VISIBLE, es de solo lectura -->
-                                <td class="text-center">
-                                    <button type="button" class="btn-accion-icon" title="Ver Kardex" onclick="abrirModalKardex('<?php echo htmlspecialchars($prod['Sku'], ENT_QUOTES, "UTF-8"); ?>', '<?php echo htmlspecialchars(addslashes($prod['nombre_producto']), ENT_QUOTES, "UTF-8"); ?>')">
-                                        <i class="fa-solid fa-clock-rotate-left"></i>
-                                    </button>
-                                </td>
+                                <!-- COLUMNA DE KARDEX: solo Administrador (permiso productos_ver_kardex) -->
+                                <?php if (tienePermiso('productos_ver_kardex')): ?>
+                                    <td class="text-center">
+                                        <button type="button" class="btn-accion-icon" title="Ver Kardex" onclick="abrirModalKardex('<?php echo htmlspecialchars($prod['Sku'], ENT_QUOTES, "UTF-8"); ?>', '<?php echo htmlspecialchars(addslashes($prod['nombre_producto']), ENT_QUOTES, "UTF-8"); ?>')">
+                                            <i class="fa-solid fa-clock-rotate-left"></i>
+                                        </button>
+                                    </td>
+                                <?php endif; ?>
 
-                                <!-- COLUMNA DE ACCIONES: OCULTA PARA ELEVADOR Y EMPLEADO (solo lectura) -->
-                                <?php if (!$esElevador && !$esEmpleado): ?>
+                                <!-- COLUMNA DE ACCIONES: OCULTA PARA ELEVADOR Y EMPLEADO (solo lectura).
+                                     El botón Eliminar va aparte: el Notificador puede editar pero NO eliminar. -->
+                                <?php if (tienePermiso('productos_escribir')): ?>
                                     <td class="acciones-cell">
-                                        <button type="button" class="btn-accion-icon btn-editar" title="Editar Producto" onclick='abrirModalEditar(<?php echo htmlspecialchars(json_encode($prod), ENT_QUOTES, "UTF-8"); ?>)'>
+                                        <button type="button" class="btn-accion-icon btn-editar" title="Editar Producto" data-id="<?php echo (int) $prod['id']; ?>">
                                             <i class="fa-solid fa-pen-to-square"></i>
                                         </button>
 
-                                        <span class="divider-acciones">|</span>
+                                        <?php if (tienePermiso('productos_eliminar')): ?>
+                                            <span class="divider-acciones">|</span>
 
-                                        <button type="button" class="btn-accion-icon btn-eliminar" title="Eliminar Producto" onclick="confirmarEliminar(<?php echo $prod['id']; ?>, '<?php echo htmlspecialchars($prod['Sku'], ENT_QUOTES, "UTF-8"); ?>')">
-                                            <i class="fa-solid fa-trash"></i>
-                                        </button>
+                                            <button type="button" class="btn-accion-icon btn-eliminar" title="Eliminar Producto" onclick="confirmarEliminar(<?php echo $prod['id']; ?>, '<?php echo htmlspecialchars($prod['Sku'], ENT_QUOTES, "UTF-8"); ?>')">
+                                                <i class="fa-solid fa-trash"></i>
+                                            </button>
+                                        <?php endif; ?>
                                     </td>
                                 <?php endif; ?>
                             </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <!-- Ajusta el colspan dinámicamente si la columna de acciones está oculta -->
-                            <td colspan="<?php echo (!$esElevador && !$esEmpleado) ? '9' : '8'; ?>" class="sin-registros">
+                            <!-- Ajusta el colspan dinámicamente según qué columnas opcionales
+                                 (Posición Asignada, Kardex, Acciones) estén visibles -->
+                            <?php $colspanSinRegistros = 6
+                                + (tienePermiso('productos_ver_posicion') ? 1 : 0)
+                                + (tienePermiso('productos_ver_kardex') ? 1 : 0)
+                                + (tienePermiso('productos_escribir') ? 1 : 0); ?>
+                            <td colspan="<?php echo $colspanSinRegistros; ?>" class="sin-registros">
                                 No hay productos registrados actualmente.
                             </td>
                         </tr>
@@ -184,6 +223,19 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <script>
         const BASE_URL = '<?php echo BASE_URL; ?>';
         const CSRF_TOKEN = '<?php echo generarTokenCSRF(); ?>';
+        const PRODUCTOS_PUEDE_ESCRIBIR = <?php echo tienePermiso('productos_escribir') ? 'true' : 'false'; ?>;
+        const PRODUCTOS_PUEDE_VER_KARDEX = <?php echo tienePermiso('productos_ver_kardex') ? 'true' : 'false'; ?>;
+        const PRODUCTOS_PUEDE_ELIMINAR = <?php echo tienePermiso('productos_eliminar') ? 'true' : 'false'; ?>;
+        const PRODUCTOS_PUEDE_VER_POSICION = <?php echo tienePermiso('productos_ver_posicion') ? 'true' : 'false'; ?>;
+        // Filas ya expandidas (una por posición asignada) que renderizó PHP, para que "Editar"
+        // no necesite un fetch extra en la primera carga; el refresco periódico (cada 15s) las
+        // reemplaza por la versión más reciente que devuelve accion=posiciones_asignadas.
+        let PRODUCTOS_FILAS_ACTUALES = <?php echo json_encode($productos, JSON_UNESCAPED_UNICODE); ?>;
+        // Datos de la primera página del catálogo de SKU, para que "Editar SKU" no necesite un
+        // fetch extra al abrir el modal (el resto de páginas/búsquedas sí se piden por AJAX)
+        let CATALOGO_SKU_FILAS_ACTUALES = <?php echo json_encode($catalogoSku, JSON_UNESCAPED_UNICODE); ?>;
+        const CATALOGO_SKU_PAGINA_ACTUAL = <?php echo (int) $resultadoCatalogoSku['pagina_actual']; ?>;
+        const CATALOGO_SKU_TOTAL_PAGINAS = <?php echo (int) $resultadoCatalogoSku['total_paginas']; ?>;
         // Esta pantalla la comparten scripts_productos.js y scripts_catalogo_sku.js, y ambos
         // leen "?exito=/?error=" de la URL. Se captura UNA sola vez aquí, antes que cualquiera
         // de los dos borre la query string con history.replaceState(); si cada script leyera

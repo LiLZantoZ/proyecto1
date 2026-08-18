@@ -16,6 +16,44 @@ function cerrarModalCrear() {
     }
 }
 
+// ==========================================
+// 1.1 MANEJO DE MODAL: EDITAR POSICIÓN
+// ==========================================
+function abrirModalEditar(posicion) {
+    const modal = document.getElementById('modalEditarPosicion');
+    if (!modal) return;
+
+    document.getElementById('editar_id_posicion').value = posicion.id_posicion || '';
+    document.getElementById('editar_ubicacion').value = posicion.ubicacion || '';
+    document.getElementById('editar_pasillo').value = posicion.pasillo || '';
+    document.getElementById('editar_seccion').value = posicion.seccion_fisica || '';
+    document.getElementById('editar_estado').value = posicion.estado || 'Disponible';
+
+    modal.classList.add('active');
+}
+
+function cerrarModalEditar() {
+    const modal = document.getElementById('modalEditarPosicion');
+    if (modal) modal.classList.remove('active');
+}
+
+// ==========================================
+// 1.2 MANEJO DE MODAL: IMPORTAR POSICIONES DESDE EXCEL
+// ==========================================
+function abrirModalImportar() {
+    const modal = document.getElementById('modalImportarPosiciones');
+    if (modal) modal.classList.add('active');
+}
+
+function cerrarModalImportar() {
+    const modal = document.getElementById('modalImportarPosiciones');
+    if (modal) {
+        modal.classList.remove('active');
+        const form = modal.querySelector('form');
+        if (form) form.reset();
+    }
+}
+
 
 // ==========================================
 // 2. MANEJO DE MODAL: DETALLES Y PRODUCTOS
@@ -155,7 +193,7 @@ function bloquearCamposDetalles(bloquear, sku, cajas, estiba, fecha, obs, lote) 
 // Enviar formulario para guardar los productos de la posición
 function enviarFormularioAgregar() {
     const form = document.getElementById('formAgregarProductoPosicion');
-    
+
     if (form) {
         // Aseguramos la ruta del controlador y la acción exacta
         form.action = '../controller_posiciones.php?accion=agregar_detalle';
@@ -165,6 +203,23 @@ function enviarFormularioAgregar() {
         inputs.forEach(input => {
             input.disabled = false;
         });
+
+        // El botón "Agregar Estiba" es type="button" (no submit), así que form.submit() salta
+        // por completo la validación nativa de los `required` — hay que revisar a mano antes
+        // de enviar. Solo se puede agregar la estiba si el SKU, el lote y la fecha de
+        // vencimiento están completos.
+        const sku = document.getElementById('sku_producto');
+        const lote = document.getElementById('lote');
+        const fecha = document.getElementById('fecha_vencimiento');
+        if (!sku?.value.trim() || !lote?.value.trim() || !fecha?.value.trim()) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Faltan datos',
+                text: 'Para agregar una estiba se requieren el SKU, el lote y la fecha de vencimiento del producto.',
+                confirmButtonColor: '#2e7d32'
+            });
+            return;
+        }
 
         form.submit();
     }
@@ -213,12 +268,150 @@ function enviarFormularioActualizar() {
 // ==========================================
 document.addEventListener('DOMContentLoaded', function () {
 
-    // --- RESUMEN DE CAJAS Y ESTIBAS (recalculado en tiempo real según el buscador) ---
-    let ultimoFiltroBuscado = '';
+    // --- GRILLA DE POSICIONES: BÚSQUEDA SERVER-SIDE EN 3 PARTES + PAGINACIÓN + FILTRO DE ESTADO ---
+    // (más de 6000 posiciones reales tras cargar el layout de bodega — ya no se puede renderizar
+    // todo de una vez y filtrar el DOM completo en cada tecla, como se hacía con las 9 originales)
+    const contenedorTarjetas = document.getElementById('contenedor-posiciones');
+    const buscadorPasillo = document.getElementById('buscador-pasillo');
+    const buscadorSeccion = document.getElementById('buscador-seccion');
+    const buscadorUbicacion = document.getElementById('buscador-ubicacion');
+    const textoPaginacion = document.getElementById('paginacion-texto');
+    const btnPaginaAnterior = document.getElementById('btn-pagina-anterior');
+    const btnPaginaSiguiente = document.getElementById('btn-pagina-siguiente');
 
-    function actualizarResumenCajasEstibas(filtro) {
-        const url = '../controller_posiciones.php?accion=resumen_busqueda' + (filtro ? '&busqueda=' + encodeURIComponent(filtro) : '');
-        fetch(url)
+    // Arrancan sincronizadas con lo que ya renderizó PHP (no en 1/1 a secas) — si no, "Siguiente"
+    // no hace nada la primera vez porque paginaActual < totalPaginas da falso.
+    let paginaActual = typeof POSICIONES_PAGINA_ACTUAL !== 'undefined' ? POSICIONES_PAGINA_ACTUAL : 1;
+    let totalPaginas = typeof POSICIONES_TOTAL_PAGINAS !== 'undefined' ? POSICIONES_TOTAL_PAGINAS : 1;
+    let filtroEstadoActual = 'total';
+    let temporizadorBusquedaPosiciones;
+
+    function escaparHtmlPosicion(texto) {
+        const div = document.createElement('div');
+        div.textContent = texto ?? '';
+        return div.innerHTML;
+    }
+
+    function formatearFechaPosicion(fecha) {
+        if (!fecha) return 'N/A';
+        const partes = String(fecha).split(/[- T]/);
+        if (partes.length < 3) return 'N/A';
+        return `${partes[2]}/${partes[1]}/${partes[0]}`;
+    }
+
+    function renderizarTarjetasPosiciones(filas) {
+        if (!filas.length) {
+            contenedorTarjetas.innerHTML = '<p class="sin-registros">No hay posiciones que coincidan con la búsqueda.</p>';
+            return;
+        }
+
+        contenedorTarjetas.innerHTML = filas.map(pos => {
+            const tieneDatos = !!pos.skus_asignados;
+            const ocupadaClase = tieneDatos ? ' ocupada' : '';
+            // Mismo criterio que el render de PHP en posiciones.php: el color de la tarjeta y
+            // la marca de agua salen del estado del producto guardado en la posicion.
+            // 'Disponible' (o una posicion sin producto enlazado) queda verde y sin marca.
+            const estadoPos = tieneDatos ? (pos.estado_producto || '') : '';
+            const estadoPosAnormal = estadoPos !== '' && estadoPos !== 'Disponible';
+            const claseEstadoPos = estadoPosAnormal
+                ? ' estado-' + estadoPos.toLowerCase().replace(/ /g, '-')
+                : '';
+            const marcaAguaHtml = estadoPosAnormal
+                ? `<span class="marca-agua-estado" aria-hidden="true">${escaparHtmlPosicion(estadoPos)}</span>`
+                : '';
+
+            const cajasTexto = pos.estiba_completa == 1
+                ? 'Estiba completa'
+                : escaparHtmlPosicion(pos.cantidad_cajas || 'N/A');
+
+            let subtitulo = '';
+            if (pos.pasillo || pos.seccion_fisica) {
+                const partesUbi = [];
+                if (pos.pasillo) partesUbi.push('Pasillo ' + escaparHtmlPosicion(pos.pasillo));
+                if (pos.seccion_fisica) partesUbi.push('Sección ' + escaparHtmlPosicion(pos.seccion_fisica));
+                subtitulo = `<span class="label-posicion-pasillo">${partesUbi.join(' · ')}</span>`;
+            }
+
+            return `
+                <article class="card-posicion${ocupadaClase}${claseEstadoPos}" data-id="${pos.id_posicion}">
+                    ${POSICIONES_PUEDE_EDITAR ? `<button type="button" class="btn-editar-posicion" title="Editar posición" data-id="${pos.id_posicion}"><i class="fa-solid fa-pen-to-square"></i></button>` : ''}
+                    <div class="slots-grid">
+                        <div class="slot-box slot-dato">
+                            ${tieneDatos ? `<span class="slot-label">SKU</span><span class="slot-valor">${escaparHtmlPosicion(pos.skus_asignados)}</span>` : ''}
+                        </div>
+                        <div class="slot-box slot-dato">
+                            ${tieneDatos ? `<span class="slot-label">Cajas</span><span class="slot-valor">${cajasTexto}</span>` : ''}
+                        </div>
+                        <div class="slot-box slot-dato">
+                            ${tieneDatos ? `<span class="slot-label">Lote</span><span class="slot-valor">${escaparHtmlPosicion(pos.lote || 'N/A')}</span>` : ''}
+                        </div>
+                        <div class="slot-box slot-dato">
+                            ${tieneDatos ? `<span class="slot-label">Vence</span><span class="slot-valor">${formatearFechaPosicion(pos.fecha_vencimiento)}</span>` : ''}
+                        </div>
+                    </div>
+                    ${marcaAguaHtml}
+                    <footer class="label-posicion">
+                        ${escaparHtmlPosicion(pos.ubicacion)}
+                        ${subtitulo}
+                    </footer>
+                </article>
+            `;
+        }).join('');
+    }
+
+    function cargarPaginaPosiciones(pagina) {
+        const params = new URLSearchParams({
+            accion: 'obtener_pagina',
+            pagina: pagina,
+            pasillo: buscadorPasillo ? buscadorPasillo.value.trim() : '',
+            seccion: buscadorSeccion ? buscadorSeccion.value.trim() : '',
+            ubicacion: buscadorUbicacion ? buscadorUbicacion.value.trim() : '',
+            estado: filtroEstadoActual
+        });
+
+        fetch(`../controller_posiciones.php?${params.toString()}`)
+            .then(response => response.json())
+            .then(data => {
+                paginaActual = data.pagina_actual;
+                totalPaginas = data.total_paginas;
+                POSICIONES_FILAS_ACTUALES = data.filas;
+
+                renderizarTarjetasPosiciones(data.filas);
+                if (textoPaginacion) textoPaginacion.textContent = `Página ${paginaActual} de ${totalPaginas} (${data.total} posiciones)`;
+                if (btnPaginaAnterior) btnPaginaAnterior.disabled = paginaActual <= 1;
+                if (btnPaginaSiguiente) btnPaginaSiguiente.disabled = paginaActual >= totalPaginas;
+
+                actualizarResumenCajasEstibas();
+            })
+            .catch(error => console.error('Error al cargar la página de posiciones:', error));
+    }
+
+    // --- RESUMEN DE CAJAS Y ESTIBAS (recalculado en tiempo real según los 3 buscadores + estado) ---
+    function actualizarResumenCajasEstibas() {
+        const params = new URLSearchParams({
+            accion: 'resumen_busqueda',
+            pasillo: buscadorPasillo ? buscadorPasillo.value.trim() : '',
+            seccion: buscadorSeccion ? buscadorSeccion.value.trim() : '',
+            ubicacion: buscadorUbicacion ? buscadorUbicacion.value.trim() : '',
+            estado: filtroEstadoActual
+        });
+        const hayFiltro = (buscadorPasillo && buscadorPasillo.value.trim()) ||
+                           (buscadorSeccion && buscadorSeccion.value.trim()) ||
+                           (buscadorUbicacion && buscadorUbicacion.value.trim());
+
+        const pillCajas = document.getElementById('pill-cajas');
+        const pillEstibas = document.getElementById('pill-estibas');
+
+        if (!hayFiltro) {
+            if (pillCajas) pillCajas.style.display = 'none';
+            if (pillEstibas) pillEstibas.style.display = 'none';
+            return;
+        }
+
+        if (pillCajas) pillCajas.style.display = 'inline-flex';
+        if (pillEstibas) pillEstibas.style.display = 'inline-flex';
+
+        fetch(`../controller_posiciones.php?${params.toString()}`)
             .then(response => response.json())
             .then(data => {
                 const elCajas = document.getElementById('stat-cajas');
@@ -229,45 +422,19 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(error => console.error('Error al actualizar resumen de cajas/estibas:', error));
     }
 
-    // --- BÚSQUEDA EN TIEMPO REAL (por ubicación o por SKU asignado) + FILTRO POR ESTADO (Total/Libres/Ocupadas) ---
-    const buscador = document.getElementById('buscador-posiciones');
-    let filtroEstadoActual = 'total';
-
-    function aplicarFiltrosPosiciones() {
-        const filtro = buscador ? buscador.value.toLowerCase().trim() : '';
-        const tarjetas = document.querySelectorAll('.card-posicion');
-
-        tarjetas.forEach(tarjeta => {
-            const textoUbicacion = tarjeta.textContent.toLowerCase();
-            const skusAsignados = (tarjeta.dataset.sku || '').toLowerCase();
-            const coincideTexto = !filtro || textoUbicacion.includes(filtro) || skusAsignados.includes(filtro);
-
-            const esOcupada = tarjeta.classList.contains('ocupada');
-            const coincideEstado =
-                filtroEstadoActual === 'total' ||
-                (filtroEstadoActual === 'libre' && !esOcupada) ||
-                (filtroEstadoActual === 'ocupada' && esOcupada);
-
-            tarjeta.style.display = (coincideTexto && coincideEstado) ? '' : 'none';
+    [buscadorPasillo, buscadorSeccion, buscadorUbicacion].forEach(input => {
+        if (!input) return;
+        input.addEventListener('input', function () {
+            clearTimeout(temporizadorBusquedaPosiciones);
+            temporizadorBusquedaPosiciones = setTimeout(() => cargarPaginaPosiciones(1), 300);
         });
+    });
 
-        ultimoFiltroBuscado = filtro;
-
-        const pillCajas = document.getElementById('pill-cajas');
-        const pillEstibas = document.getElementById('pill-estibas');
-
-        if (filtro) {
-            if (pillCajas) pillCajas.style.display = 'inline-flex';
-            if (pillEstibas) pillEstibas.style.display = 'inline-flex';
-            actualizarResumenCajasEstibas(filtro);
-        } else {
-            if (pillCajas) pillCajas.style.display = 'none';
-            if (pillEstibas) pillEstibas.style.display = 'none';
-        }
+    if (btnPaginaAnterior) {
+        btnPaginaAnterior.addEventListener('click', () => { if (paginaActual > 1) cargarPaginaPosiciones(paginaActual - 1); });
     }
-
-    if (buscador) {
-        buscador.addEventListener('input', aplicarFiltrosPosiciones);
+    if (btnPaginaSiguiente) {
+        btnPaginaSiguiente.addEventListener('click', () => { if (paginaActual < totalPaginas) cargarPaginaPosiciones(paginaActual + 1); });
     }
 
     // --- CLIC EN LOS PILLS DE ESTADO (Total / Libres / Ocupadas) PARA FILTRAR LA GRILLA ---
@@ -278,9 +445,30 @@ document.addEventListener('DOMContentLoaded', function () {
             document.querySelectorAll('.stat-pill.stat-clicable').forEach(p => p.classList.remove('activo'));
             this.classList.add('activo');
 
-            aplicarFiltrosPosiciones();
+            cargarPaginaPosiciones(1);
         });
     });
+
+    // --- CLIC EN UNA TARJETA (delegado: sirve tanto para las que renderizó PHP como las de AJAX) ---
+    if (contenedorTarjetas) {
+        contenedorTarjetas.addEventListener('click', function (e) {
+            // El ícono de editar va primero: es un botón anidado dentro de la tarjeta y no debe
+            // también disparar el modal de Detalles.
+            const btnEditar = e.target.closest('.btn-editar-posicion');
+            if (btnEditar) {
+                const idEditar = parseInt(btnEditar.dataset.id, 10);
+                const posicionEditar = POSICIONES_FILAS_ACTUALES.find(p => parseInt(p.id_posicion, 10) === idEditar);
+                if (posicionEditar) abrirModalEditar(posicionEditar);
+                return;
+            }
+
+            const tarjeta = e.target.closest('.card-posicion');
+            if (!tarjeta) return;
+            const id = parseInt(tarjeta.dataset.id, 10);
+            const posicion = POSICIONES_FILAS_ACTUALES.find(p => parseInt(p.id_posicion, 10) === id);
+            if (posicion) abrirModalDetalles(posicion);
+        });
+    }
 
     // --- ESTADÍSTICAS DE OCUPACIÓN EN TIEMPO REAL ---
     function actualizarEstadisticasPosiciones() {
@@ -295,18 +483,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 if (elTotal) elTotal.textContent = data.total;
                 if (elLibres) elLibres.textContent = data.libres;
-                if (elLibresPct) elLibresPct.textContent = data.porcentaje_libres;
+                if (elLibresPct) elLibresPct.textContent = data.porcentaje_libres.toFixed(2);
                 if (elOcupadas) elOcupadas.textContent = data.ocupadas;
-                if (elOcupadasPct) elOcupadasPct.textContent = data.porcentaje_ocupadas;
+                if (elOcupadasPct) elOcupadasPct.textContent = data.porcentaje_ocupadas.toFixed(2);
             })
             .catch(error => console.error('Error al actualizar estadísticas de posiciones:', error));
     }
 
     if (document.getElementById('stats-posiciones')) {
         setInterval(actualizarEstadisticasPosiciones, 15000);
-        setInterval(function () {
-            if (ultimoFiltroBuscado) actualizarResumenCajasEstibas(ultimoFiltroBuscado);
-        }, 15000);
     }
 
     // --- REGLA DE EXCLUSIÓN MUTUA: CAJAS VS ESTIBA COMPLETA ---
@@ -344,10 +529,16 @@ document.addEventListener('DOMContentLoaded', function () {
     if (exito) {
         let mensaje = '';
         if (exito === 'creada') mensaje = 'La posición ha sido creada exitosamente.';
+        else if (exito === 'actualizada') mensaje = 'La posición ha sido actualizada correctamente.';
         else if (exito === 'eliminada') mensaje = 'La posición ha sido eliminada correctamente.';
         else if (exito === 'detalle_registrado') mensaje = 'La estiba ha sido agregada a la posición correctamente.';
         else if (exito === 'detalle_actualizado') mensaje = 'La información de la estiba ha sido actualizada correctamente.';
         else if (exito === 'detalle_eliminado') mensaje = 'La estiba de la posición ha sido eliminada correctamente.';
+        else if (exito === 'ubicaciones_importadas') {
+            const creadas = urlParams.get('creadas') || 0;
+            const actualizadas = urlParams.get('actualizadas') || 0;
+            mensaje = `Importación completa: ${creadas} posiciones creadas, ${actualizadas} actualizadas.`;
+        }
 
         if (mensaje) {
             Swal.fire({
@@ -364,7 +555,12 @@ document.addEventListener('DOMContentLoaded', function () {
     if (error) {
         let mensajeError = '';
         if (error === 'vacio') mensajeError = 'Por favor completa los campos obligatorios.';
-        else if (error === 'duplicado') mensajeError = 'Esta ubicación ya se encuentra registrada en el sistema.';
+        else if (error === 'duplicado') mensajeError = 'Ya existe una posición con esa combinación de ubicación, pasillo y sección.';
+        else if (error === 'archivo') mensajeError = 'No se recibió ningún archivo.';
+        else if (error === 'formato') mensajeError = 'El archivo debe ser .xlsx o .xls.';
+        else if (error === 'sin_datos') mensajeError = 'El archivo no tiene filas válidas para importar.';
+        else if (error === 'lectura') mensajeError = 'No se pudo leer el archivo Excel. Verifica que no esté dañado.';
+        else if (error === 'sku_no_catalogado') mensajeError = 'Ese SKU no existe en el catálogo. Créalo primero en Administrar Productos → Agregar SKU.';
         else if (error === 'bd') mensajeError = 'Ocurrió un error al procesar la operación en la base de datos.';
         else mensajeError = 'Ocurrió un error inesperado.';
 

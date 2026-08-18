@@ -22,7 +22,6 @@ $notificacionesPersonalesCampana = obtenerNotificacionesPersonales($pdo, $_SESSI
 
 <script>
     const CAMPANA_BASE_URL = '<?php echo BASE_URL; ?>';
-    const CAMPANA_USUARIO_ID = '<?php echo (int) ($_SESSION['usuario_id'] ?? 0); ?>';
     const CAMPANA_CSRF_TOKEN = '<?php echo generarTokenCSRF(); ?>';
     const CAMPANA_DATOS_INICIALES = <?php echo json_encode($notificacionesCampana, JSON_UNESCAPED_UNICODE); ?>;
     const CAMPANA_DATOS_PERSONALES = <?php echo json_encode($notificacionesPersonalesCampana, JSON_UNESCAPED_UNICODE); ?>;

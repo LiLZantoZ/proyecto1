@@ -47,9 +47,9 @@
                     <label for="crear_estado">Estado: <span class="required">*</span></label>
                     <select id="crear_estado" name="estado" required>
                         <option value="" selected disabled hidden>Estado Del Producto</option>
-                        <option value="Disponible">Liberado</option>
-                        <option value="Agotado">Bloqueado</option>
-                        <option value="Reservado">En Control De Calidad</option>
+                        <?php foreach (obtenerEstadosProducto() as $estadoOpcion): ?>
+                            <option value="<?php echo htmlspecialchars($estadoOpcion); ?>"><?php echo htmlspecialchars($estadoOpcion); ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
             </div>

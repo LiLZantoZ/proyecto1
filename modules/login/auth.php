@@ -17,7 +17,8 @@ header("Expires: 0");
 // formulario de login otra vez. sesionUsuarioActiva() ya descarta sesiones vencidas
 // por inactividad, así que en ese caso simplemente se muestra el formulario normal.
 if (sesionUsuarioActiva()) {
-    if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2) {
+    // El rol 5 (Notificador) usa el mismo panel genérico que Administrador/Empleado
+    if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2 || $_SESSION['usuario_rol'] == 5) {
         header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
         exit();
     } else if ($_SESSION['usuario_rol'] == 3) {
@@ -36,7 +37,7 @@ switch ($error) {
         $mensajeError = 'Por favor completa la cédula y la contraseña.';
         break;
     case 'credenciales_incorrectas':
-        $mensajeError = 'Cédula o contraseña incorrectas.';
+        $mensajeError = 'Cédula O Contraseña Incorrecta';
         break;
     case 'usuario_inactivo':
         $mensajeError = 'Este usuario está inactivo. Contacta a un administrador.';

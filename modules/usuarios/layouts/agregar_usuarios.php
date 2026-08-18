@@ -33,7 +33,7 @@
 
                     <div class="form-group">
                         <label for="telefono_usuario">Teléfono:</label>
-                        <input type="text" id="telefono_usuario" name="telefono_usuario" placeholder="Teléfono">
+                        <input type="text" id="telefono_usuario" name="telefono_usuario" placeholder="Teléfono" required>
                     </div>
                 </div>
 
@@ -67,7 +67,7 @@
 
                     <div class="form-group">
                         <label for="imagen_url_usuario">Imagen de Perfil:</label>
-                        <input type="file" id="imagen_url_usuario" name="imagen_url_usuario" accept="image/png, image/jpeg, image/jpg, image/gif">
+                        <input type="file" id="imagen_url_usuario" name="imagen_url_usuario" accept="image/png, image/jpeg, image/jpg, image/gif" required>
                         <small class="form-text">Formatos permitidos: JPG, PNG, GIF.</small>
                     </div>
                 </div>

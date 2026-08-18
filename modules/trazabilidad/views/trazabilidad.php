@@ -2,18 +2,17 @@
 // 1. Protección de sesión y carga de configuración del sistema
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
+require_once __DIR__ . '/../../../config/permisos.php';
 
 // Cargar el modelo de trazabilidad
 require_once __DIR__ . '/../model_trazabilidad.php';
 
-// Exclusivo del rol Administrador (1) — Empleado ya no tiene acceso a trazabilidad
-if (($_SESSION['usuario_rol'] ?? null) != 1) {
-    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
-    exit();
-}
+requierePermiso('modulo_trazabilidad', BASE_URL . '/public/login.php');
 
-// Obtener el historial completo de acciones
-$registros = obtenerTrazabilidad($pdo);
+// Primera página, sin búsqueda, para que la pantalla no cargue vacía — el JS de abajo
+// vuelve a pedir por AJAX cada vez que se busca o se cambia de página.
+$resultado = obtenerTrazabilidadPaginada($pdo, '', 1);
+$registros = $resultado['filas'];
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
@@ -30,8 +29,6 @@ if (!empty($imagenBD)) {
     $imagenRuta = $imagenDefault;
 }
 
-// Incluir el sidebar
-include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -43,6 +40,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
+// antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
 
     <!-- Área principal -->
     <div class="content-area-trazabilidad">
@@ -74,7 +77,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                         <th>Detalle</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="tbody-trazabilidad">
                     <?php if (!empty($registros)): ?>
                         <?php foreach ($registros as $reg): ?>
                             <tr>
@@ -105,22 +108,99 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
             </table>
         </div>
 
+        <div class="paginacion-controles" id="paginacion-trazabilidad">
+            <button type="button" id="btn-pagina-anterior" disabled>
+                <i class="fa-solid fa-chevron-left"></i> Anterior
+            </button>
+            <span id="paginacion-texto">Página <?php echo $resultado['pagina_actual']; ?> de <?php echo $resultado['total_paginas']; ?> (<?php echo $resultado['total']; ?> registros)</span>
+            <button type="button" id="btn-pagina-siguiente" <?php echo $resultado['total_paginas'] <= 1 ? 'disabled' : ''; ?>>
+                Siguiente <i class="fa-solid fa-chevron-right"></i>
+            </button>
+        </div>
+
     </div>
 
     <!-- JS GLOBAL PARA LA RUTA -->
     <script>
         const BASE_URL = '<?php echo BASE_URL; ?>';
 
-        // Buscador en tiempo real sobre toda la fila (usuario, rol, módulo, acción, detalle)
-        document.getElementById('buscador-trazabilidad')?.addEventListener('keyup', function () {
-            const filtro = this.value.toLowerCase();
-            const filas = document.querySelectorAll('#tabla-trazabilidad tbody tr');
+        (function () {
+            const tbody = document.getElementById('tbody-trazabilidad');
+            const buscador = document.getElementById('buscador-trazabilidad');
+            const textoPaginacion = document.getElementById('paginacion-texto');
+            const btnAnterior = document.getElementById('btn-pagina-anterior');
+            const btnSiguiente = document.getElementById('btn-pagina-siguiente');
 
-            filas.forEach(fila => {
-                const texto = fila.textContent.toLowerCase();
-                fila.style.display = texto.includes(filtro) ? '' : 'none';
+            // Arrancan sincronizadas con lo que ya renderizó PHP (no en 1/1 a secas) — si no,
+            // "Siguiente" no hace nada la primera vez porque paginaActual < totalPaginas da falso.
+            let paginaActual = <?php echo (int) $resultado['pagina_actual']; ?>;
+            let totalPaginas = <?php echo (int) $resultado['total_paginas']; ?>;
+            let temporizadorBusqueda;
+
+            function escaparHtml(texto) {
+                const div = document.createElement('div');
+                div.textContent = texto ?? '';
+                return div.innerHTML;
+            }
+
+            function renderizarFilas(filas) {
+                if (!filas.length) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 20px;">No hay actividad que coincida con la búsqueda.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = filas.map(reg => `
+                    <tr>
+                        <td style="white-space: nowrap;">${escaparHtml(reg.fecha_formateada)}</td>
+                        <td>${escaparHtml(reg.nombre_usuario)}</td>
+                        <td>
+                            <span style="display: inline-block; background-color: #e2e8f0; color: #2d3748; padding: 6px 10px; border-radius: 4px; font-weight: 600; font-size: 12px; line-height: 1.6;">
+                                ${escaparHtml(reg.nombre_rol)}
+                            </span>
+                        </td>
+                        <td>
+                            <span style="background-color: #e8f5e9; color: #1b4d1f; padding: 4px 8px; border-radius: 4px; font-weight: 600; font-size: 12px;">
+                                ${escaparHtml(reg.modulo)}
+                            </span>
+                        </td>
+                        <td>${escaparHtml(reg.accion)}</td>
+                        <td style="min-width: 320px; max-width: 480px; white-space: normal;">
+                            ${reg.detalle ? escaparHtml(reg.detalle) : '<span style="color:#999; font-style: italic;">&mdash;</span>'}
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            function cargarPagina(pagina) {
+                const params = new URLSearchParams({ accion: 'obtener_pagina', pagina: pagina, busqueda: buscador.value.trim() });
+
+                fetch(`${BASE_URL}/modules/trazabilidad/controller_trazabilidad.php?${params.toString()}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        paginaActual = data.pagina_actual;
+                        totalPaginas = data.total_paginas;
+
+                        renderizarFilas(data.filas);
+                        textoPaginacion.textContent = `Página ${paginaActual} de ${totalPaginas} (${data.total} registros)`;
+                        btnAnterior.disabled = paginaActual <= 1;
+                        btnSiguiente.disabled = paginaActual >= totalPaginas;
+                    })
+                    .catch(error => console.error('Error al cargar la trazabilidad:', error));
+            }
+
+            buscador?.addEventListener('input', function () {
+                clearTimeout(temporizadorBusqueda);
+                temporizadorBusqueda = setTimeout(() => cargarPagina(1), 300);
             });
-        });
+
+            btnAnterior?.addEventListener('click', function () {
+                if (paginaActual > 1) cargarPagina(paginaActual - 1);
+            });
+
+            btnSiguiente?.addEventListener('click', function () {
+                if (paginaActual < totalPaginas) cargarPagina(paginaActual + 1);
+            });
+        })();
     </script>
 
 </body>

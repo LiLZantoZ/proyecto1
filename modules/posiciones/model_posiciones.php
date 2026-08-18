@@ -7,7 +7,8 @@ class PosicionModel {
         $this->db = $pdo;
     }
 
-    // Obtener todas las posiciones o filtrar por búsqueda
+    // Obtener todas las posiciones o filtrar por búsqueda (se conserva tal cual por si algo
+    // más la usa; la grilla real usa obtenerTodasPaginado() desde que dejó de ser solo 9 filas)
     public function obtenerTodas($busqueda = '') {
         try {
             if (!empty($busqueda)) {
@@ -25,18 +26,134 @@ class PosicionModel {
         }
     }
 
-    // Verificar si la ubicación ya existe para evitar duplicados
-    public function existeUbicacion($ubicacion, $id_excluir = null) {
+    // Todas las posiciones con su ocupación, sin paginar ni filtrar — para "Exportar Excel"
+    // (mismo criterio que Trazabilidad: el archivo exportado siempre trae todo, no solo la
+    // página o el filtro que se esté viendo en pantalla en ese momento).
+    public function obtenerTodasParaExportar() {
         try {
+            $sql = "SELECT
+                        pos.*,
+                        SUBSTRING_INDEX(MIN(CONCAT(
+                            CASE p.estado
+                                WHEN 'Defectuoso'            THEN '1'
+                                WHEN 'Bloqueado'             THEN '2'
+                                WHEN 'En Control De Calidad' THEN '3'
+                                ELSE '4'
+                            END, '|', p.estado)), '|', -1) AS estado_producto,
+                        GROUP_CONCAT(DISTINCT dp.sku_producto SEPARATOR ', ') AS skus_asignados,
+                        MAX(dp.cantidad_cajas) AS cantidad_cajas,
+                        MAX(dp.lote) AS lote,
+                        MAX(dp.fecha_vencimiento) AS fecha_vencimiento,
+                        MAX(dp.estiba_completa) AS estiba_completa
+                    FROM posiciones pos
+                    LEFT JOIN detalle_posiciones dp ON pos.id_posicion = dp.id_posicion
+                    LEFT JOIN productos p ON p.id = dp.id_producto
+                    GROUP BY pos.id_posicion
+                    ORDER BY pos.id_posicion ASC";
+            return $this->db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log("Error en obtenerTodasParaExportar: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    // Página de posiciones con búsqueda server-side por pasillo/sección/ubicación + filtro de
+    // estado (Total/Libres/Ocupadas). "Ocupada" = tiene al menos un detalle en detalle_posiciones.
+    // Usa una subconsulta para poder aplicar HAVING (sobre el GROUP_CONCAT agregado) y seguir
+    // contando correctamente el total de páginas.
+    public function obtenerTodasPaginado($busquedaPasillo = '', $busquedaSeccion = '', $busquedaUbicacion = '', $estado = 'total', $pagina = 1, $porPagina = 50) {
+        $pagina = max(1, (int) $pagina);
+        $porPagina = max(1, (int) $porPagina);
+        $offset = ($pagina - 1) * $porPagina;
+
+        $condicionesWhere = [];
+        $condicionesHaving = [];
+        $params = [];
+
+        if (!empty($busquedaPasillo)) {
+            $condicionesWhere[] = "pos.pasillo LIKE :bpasillo";
+            $params[':bpasillo'] = '%' . $busquedaPasillo . '%';
+        }
+        if (!empty($busquedaSeccion)) {
+            $condicionesWhere[] = "pos.seccion_fisica LIKE :bseccion";
+            $params[':bseccion'] = '%' . $busquedaSeccion . '%';
+        }
+        // La búsqueda por Ubicación conserva la capacidad de encontrar también por SKU asignado,
+        // igual que hacía el buscador único de antes.
+        if (!empty($busquedaUbicacion)) {
+            $condicionesHaving[] = "(pos.ubicacion LIKE :bub1 OR skus_asignados LIKE :bub2)";
+            $params[':bub1'] = '%' . $busquedaUbicacion . '%';
+            $params[':bub2'] = '%' . $busquedaUbicacion . '%';
+        }
+        if ($estado === 'ocupada') {
+            $condicionesHaving[] = "skus_asignados IS NOT NULL";
+        } elseif ($estado === 'libre') {
+            $condicionesHaving[] = "skus_asignados IS NULL";
+        }
+
+        $whereSql = $condicionesWhere ? ('WHERE ' . implode(' AND ', $condicionesWhere)) : '';
+        $havingSql = $condicionesHaving ? ('HAVING ' . implode(' AND ', $condicionesHaving)) : '';
+
+        $subconsulta = "SELECT
+                            pos.*,
+                            SUBSTRING_INDEX(MIN(CONCAT(
+                            CASE p.estado
+                                WHEN 'Defectuoso'            THEN '1'
+                                WHEN 'Bloqueado'             THEN '2'
+                                WHEN 'En Control De Calidad' THEN '3'
+                                ELSE '4'
+                            END, '|', p.estado)), '|', -1) AS estado_producto,
+                        GROUP_CONCAT(DISTINCT dp.sku_producto SEPARATOR ', ') AS skus_asignados,
+                            MAX(dp.cantidad_cajas) AS cantidad_cajas,
+                            MAX(dp.lote) AS lote,
+                            MAX(dp.fecha_vencimiento) AS fecha_vencimiento,
+                            MAX(dp.estiba_completa) AS estiba_completa
+                        FROM posiciones pos
+                        LEFT JOIN detalle_posiciones dp ON pos.id_posicion = dp.id_posicion
+                        LEFT JOIN productos p ON p.id = dp.id_producto
+                        {$whereSql}
+                        GROUP BY pos.id_posicion
+                        {$havingSql}";
+
+        try {
+            $stmtTotal = $this->db->prepare("SELECT COUNT(*) FROM ({$subconsulta}) t");
+            $stmtTotal->execute($params);
+            $total = (int) $stmtTotal->fetchColumn();
+
+            $stmt = $this->db->prepare("{$subconsulta} ORDER BY id_posicion ASC LIMIT {$porPagina} OFFSET {$offset}");
+            $stmt->execute($params);
+
+            return [
+                'filas' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+                'total' => $total,
+                'pagina_actual' => $pagina,
+                'total_paginas' => max(1, (int) ceil($total / $porPagina)),
+            ];
+        } catch (PDOException $e) {
+            error_log("Error en obtenerTodasPaginado: " . $e->getMessage());
+            return ['filas' => [], 'total' => 0, 'pagina_actual' => 1, 'total_paginas' => 1];
+        }
+    }
+
+    // Verificar si ya existe una posición con la misma combinación de ubicación + pasillo +
+    // sección (una misma ubicación puede repetirse en pasillos/secciones distintos: eso es lo
+    // que la hace única, no el texto de ubicación por sí solo). Comparación NULL-safe (<=>)
+    // porque pasillo/sección pueden venir vacíos tanto en la fila existente como en la nueva.
+    public function existeUbicacion($ubicacion, $pasillo = null, $seccion = null, $id_excluir = null) {
+        try {
+            $sql = "SELECT COUNT(*) FROM posiciones
+                    WHERE ubicacion = :ubicacion AND pasillo <=> :pasillo AND seccion_fisica <=> :seccion";
+            $params = [
+                ':ubicacion' => $ubicacion,
+                ':pasillo'   => ($pasillo !== null && $pasillo !== '') ? $pasillo : null,
+                ':seccion'   => ($seccion !== null && $seccion !== '') ? $seccion : null,
+            ];
             if ($id_excluir) {
-                $sql = "SELECT COUNT(*) FROM posiciones WHERE ubicacion = :ubicacion AND id_posicion != :id_excluir";
-                $stmt = $this->db->prepare($sql);
-                $stmt->execute([':ubicacion' => $ubicacion, ':id_excluir' => $id_excluir]);
-            } else {
-                $sql = "SELECT COUNT(*) FROM posiciones WHERE ubicacion = :ubicacion";
-                $stmt = $this->db->prepare($sql);
-                $stmt->execute([':ubicacion' => $ubicacion]);
+                $sql .= " AND id_posicion != :id_excluir";
+                $params[':id_excluir'] = $id_excluir;
             }
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute($params);
             return $stmt->fetchColumn() > 0;
         } catch (PDOException $e) {
             error_log("Error en existeUbicacion: " . $e->getMessage());
@@ -45,17 +162,42 @@ class PosicionModel {
     }
 
     // Crear una nueva posición
-    public function crear($ubicacion, $id_producto = null, $estado = 'Disponible') {
+    public function crear($ubicacion, $pasillo = null, $seccion = null, $id_producto = null, $estado = 'Disponible') {
         try {
-            $sql = "INSERT INTO posiciones (ubicacion, id_producto, estado) VALUES (:ubicacion, :id_producto, :estado)";
+            $sql = "INSERT INTO posiciones (ubicacion, pasillo, seccion_fisica, id_producto, estado)
+                    VALUES (:ubicacion, :pasillo, :seccion, :id_producto, :estado)";
             $stmt = $this->db->prepare($sql);
             return $stmt->execute([
                 ':ubicacion'   => $ubicacion,
+                ':pasillo'     => !empty($pasillo) ? $pasillo : null,
+                ':seccion'     => !empty($seccion) ? $seccion : null,
                 ':id_producto' => $id_producto,
                 ':estado'      => $estado
             ]);
         } catch (PDOException $e) {
             error_log("Error en crear posición: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    // Actualizar los 4 campos propios de una posición ya existente (ubicación/pasillo/sección/
+    // estado). No toca id_producto ni el contenido de detalle_posiciones — eso se edita desde
+    // el modal de Detalles/Estiba, es un concepto aparte.
+    public function actualizar($id_posicion, $ubicacion, $pasillo = null, $seccion = null, $estado = 'Disponible') {
+        try {
+            $sql = "UPDATE posiciones
+                    SET ubicacion = :ubicacion, pasillo = :pasillo, seccion_fisica = :seccion, estado = :estado
+                    WHERE id_posicion = :id_posicion";
+            $stmt = $this->db->prepare($sql);
+            return $stmt->execute([
+                ':id_posicion' => $id_posicion,
+                ':ubicacion'   => $ubicacion,
+                ':pasillo'     => !empty($pasillo) ? $pasillo : null,
+                ':seccion'     => !empty($seccion) ? $seccion : null,
+                ':estado'      => $estado,
+            ]);
+        } catch (PDOException $e) {
+            error_log("Error en actualizar posición: " . $e->getMessage());
             return false;
         }
     }
@@ -85,17 +227,61 @@ class PosicionModel {
         }
     }
 
-    // Agregar productos/detalles a una posición
-    public function agregarProductos($id_posicion, $sku_producto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null, $id_usuario_registro = null) {
+    // La columna posiciones.estado es un espejo de la ocupación real (tener o no filas en
+    // detalle_posiciones); no se calcula al leer, así que hay que refrescarla después de cada
+    // alta/baja de estiba. Si se queda vieja, el Excel exportado reporta como "Disponible"
+    // posiciones que ya tienen producto encima — la UI de tarjetas no lo delata porque se guía
+    // por skus_asignados, no por esta columna.
+    private function sincronizarEstado($id_posicion) {
         try {
-            $sql = "INSERT INTO detalle_posiciones (id_posicion, sku_producto, lote, cantidad_cajas, estiba_completa, fecha_vencimiento, observaciones, id_usuario_registro)
-                    VALUES (:id_posicion, :sku_producto, :lote, :cantidad_cajas, :estiba_completa, :fecha_vencimiento, :observaciones, :id_usuario_registro)";
-
+            $sql = "UPDATE posiciones p
+                    SET p.estado = CASE
+                            WHEN EXISTS (SELECT 1 FROM detalle_posiciones d WHERE d.id_posicion = p.id_posicion)
+                                THEN 'Ocupado'
+                            ELSE 'Disponible'
+                        END
+                    WHERE p.id_posicion = :id_posicion";
             $stmt = $this->db->prepare($sql);
+            return $stmt->execute([':id_posicion' => $id_posicion]);
+        } catch (PDOException $e) {
+            error_log("Error en sincronizarEstado: " . $e->getMessage());
+            return false;
+        }
+    }
 
-            return $stmt->execute([
+    // Agregar productos/detalles a una posición. Crea también su propia fila en `productos`
+    // (enlazada por id_producto, FK real) para que esta posición aparezca en Administrar Productos
+    // como una fila propia, editable/eliminable sin afectar a otras posiciones con el mismo SKU —
+    // un mismo producto se duplica tantas veces como se guarde en distintas posiciones (a pedido
+    // explícito del usuario 2026-08-14, revirtiendo el bloqueo de la pasada anterior del mismo día
+    // que exigía crear el producto de antemano en Administrar Productos).
+    // $nombreProducto/$contNeto vienen del catálogo de SKU (el llamador ya validó que el SKU existe).
+    public function agregarProductos($id_posicion, $sku_producto, $nombreProducto, $contNeto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null, $id_usuario_registro = null) {
+        try {
+            $this->db->beginTransaction();
+
+            $stmtProducto = $this->db->prepare(
+                "INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto)
+                 VALUES (:sku, :nombre, :lote, :fecha, 'Disponible', :cont_neto)"
+            );
+            $stmtProducto->execute([
+                ':sku'       => $sku_producto,
+                ':nombre'    => $nombreProducto,
+                // productos.lote es NOT NULL (a diferencia de detalle_posiciones.lote, que sí
+                // acepta NULL) — de ahí el fallback a '' en vez de null solo para esta tabla.
+                ':lote'      => $lote ?: '',
+                ':fecha'     => $fecha_vencimiento,
+                ':cont_neto' => $contNeto,
+            ]);
+            $idProducto = (int) $this->db->lastInsertId();
+
+            $sql = "INSERT INTO detalle_posiciones (id_posicion, sku_producto, id_producto, lote, cantidad_cajas, estiba_completa, fecha_vencimiento, observaciones, id_usuario_registro)
+                    VALUES (:id_posicion, :sku_producto, :id_producto, :lote, :cantidad_cajas, :estiba_completa, :fecha_vencimiento, :observaciones, :id_usuario_registro)";
+            $stmt = $this->db->prepare($sql);
+            $exito = $stmt->execute([
                 ':id_posicion'         => $id_posicion,
                 ':sku_producto'        => $sku_producto,
+                ':id_producto'         => $idProducto,
                 ':lote'                => !empty($lote) ? $lote : null,
                 ':cantidad_cajas'      => $cantidad_cajas,
                 ':estiba_completa'     => $estiba_completa,
@@ -103,18 +289,66 @@ class PosicionModel {
                 ':observaciones'       => $observaciones,
                 ':id_usuario_registro' => $id_usuario_registro
             ]);
+
+            if (!$exito) {
+                $this->db->rollBack();
+                return false;
+            }
+
+            $this->sincronizarEstado($id_posicion);
+
+            $this->db->commit();
+            return true;
         } catch (PDOException $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             error_log("Error en agregarProductos: " . $e->getMessage());
             return false;
         }
     }
 
-    // Actualizar el detalle/producto de una posición existente (Evita duplicados)
+    // Actualizar el detalle/producto de una posición existente (Evita duplicados). Si la posición
+    // ya tiene una fila de producto propia enlazada (id_producto), se actualiza esa misma fila —
+    // así los cambios no se filtran hacia otras posiciones que compartan el mismo SKU. Si todavía
+    // no tenía una (fila vieja no migrada), se crea y se enlaza en este momento.
     // No modifica id_usuario_registro: ese dato conserva siempre a quien agregó la estiba originalmente
-    public function actualizarDetalle($id_posicion, $sku_producto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null) {
+    public function actualizarDetalle($id_posicion, $sku_producto, $nombreProducto, $contNeto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null) {
         try {
+            $this->db->beginTransaction();
+
+            // detalle_posiciones.lote acepta NULL; productos.lote es NOT NULL, de ahí las dos
+            // variantes (mismo caso que en agregarProductos()).
+            $loteFinal = !empty($lote) ? $lote : null;
+            $loteProducto = $lote ?: '';
+
+            $stmtActual = $this->db->prepare("SELECT id_producto FROM detalle_posiciones WHERE id_posicion = :id_posicion LIMIT 1");
+            $stmtActual->execute([':id_posicion' => $id_posicion]);
+            $idProducto = $stmtActual->fetchColumn();
+
+            if ($idProducto) {
+                $stmtProducto = $this->db->prepare(
+                    "UPDATE productos SET Sku = :sku, nombre_producto = :nombre, lote = :lote, fecha_vencimiento = :fecha, cont_neto = :cont_neto WHERE id = :id_producto"
+                );
+                $stmtProducto->execute([
+                    ':sku' => $sku_producto, ':nombre' => $nombreProducto, ':lote' => $loteProducto,
+                    ':fecha' => $fecha_vencimiento, ':cont_neto' => $contNeto, ':id_producto' => $idProducto,
+                ]);
+            } else {
+                $stmtProducto = $this->db->prepare(
+                    "INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto)
+                     VALUES (:sku, :nombre, :lote, :fecha, 'Disponible', :cont_neto)"
+                );
+                $stmtProducto->execute([
+                    ':sku' => $sku_producto, ':nombre' => $nombreProducto, ':lote' => $loteProducto,
+                    ':fecha' => $fecha_vencimiento, ':cont_neto' => $contNeto,
+                ]);
+                $idProducto = (int) $this->db->lastInsertId();
+            }
+
             $sql = "UPDATE detalle_posiciones
                     SET sku_producto = :sku_producto,
+                        id_producto = :id_producto,
                         lote = :lote,
                         cantidad_cajas = :cantidad_cajas,
                         estiba_completa = :estiba_completa,
@@ -123,17 +357,30 @@ class PosicionModel {
                     WHERE id_posicion = :id_posicion";
 
             $stmt = $this->db->prepare($sql);
-
-            return $stmt->execute([
+            $exito = $stmt->execute([
                 ':id_posicion'       => $id_posicion,
                 ':sku_producto'      => $sku_producto,
-                ':lote'              => !empty($lote) ? $lote : null,
+                ':id_producto'       => $idProducto,
+                ':lote'              => $loteFinal,
                 ':cantidad_cajas'    => $cantidad_cajas,
                 ':estiba_completa'   => $estiba_completa,
                 ':fecha_vencimiento' => $fecha_vencimiento,
                 ':observaciones'     => $observaciones
             ]);
+
+            if (!$exito) {
+                $this->db->rollBack();
+                return false;
+            }
+
+            $this->sincronizarEstado($id_posicion);
+
+            $this->db->commit();
+            return true;
         } catch (PDOException $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             error_log("Error en actualizarDetalle: " . $e->getMessage());
             return false;
         }
@@ -158,21 +405,38 @@ class PosicionModel {
         }
     }
 
-    // Suma total de cajas y cantidad de estibas completas, filtrado por el mismo texto del buscador
-    // (ubicación o SKU). Con el buscador vacío, da el total general de toda la bodega.
-    public function obtenerResumenCajasEstibas($busqueda = '') {
+    // Suma total de cajas y cantidad de estibas completas, filtrado por pasillo/sección/ubicación
+    // y estado. Con todo vacío, da el total general de toda la bodega. Una posición "Libre" no
+    // tiene fila en detalle_posiciones por definición, así que el filtro libre siempre da 0/0.
+    public function obtenerResumenCajasEstibas($busquedaPasillo = '', $busquedaSeccion = '', $busquedaUbicacion = '', $estado = 'total') {
+        if ($estado === 'libre') {
+            return ['cajas' => 0, 'estibas' => 0];
+        }
         try {
+            $condiciones = [];
+            $params = [];
+
+            if (!empty($busquedaPasillo)) {
+                $condiciones[] = "pos.pasillo LIKE :bpasillo";
+                $params[':bpasillo'] = '%' . $busquedaPasillo . '%';
+            }
+            if (!empty($busquedaSeccion)) {
+                $condiciones[] = "pos.seccion_fisica LIKE :bseccion";
+                $params[':bseccion'] = '%' . $busquedaSeccion . '%';
+            }
+            if (!empty($busquedaUbicacion)) {
+                $condiciones[] = "(pos.ubicacion LIKE :bub1 OR dp.sku_producto LIKE :bub2)";
+                $params[':bub1'] = '%' . $busquedaUbicacion . '%';
+                $params[':bub2'] = '%' . $busquedaUbicacion . '%';
+            }
+
             $sql = "SELECT
                         COALESCE(SUM(CASE WHEN dp.estiba_completa = 0 THEN dp.cantidad_cajas ELSE 0 END), 0) AS total_cajas,
                         COALESCE(SUM(CASE WHEN dp.estiba_completa = 1 THEN 1 ELSE 0 END), 0) AS total_estibas
                     FROM detalle_posiciones dp
-                    JOIN posiciones pos ON dp.id_posicion = pos.id_posicion";
-            $params = [];
-            if (!empty($busqueda)) {
-                $sql .= " WHERE pos.ubicacion LIKE :busqueda_ubicacion OR dp.sku_producto LIKE :busqueda_sku";
-                $params[':busqueda_ubicacion'] = '%' . $busqueda . '%';
-                $params[':busqueda_sku'] = '%' . $busqueda . '%';
-            }
+                    JOIN posiciones pos ON dp.id_posicion = pos.id_posicion"
+                    . ($condiciones ? (' WHERE ' . implode(' AND ', $condiciones)) : '');
+
             $stmt = $this->db->prepare($sql);
             $stmt->execute($params);
             $fila = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -193,12 +457,13 @@ class PosicionModel {
             $ocupadas = (int) $this->db->query("SELECT COUNT(DISTINCT id_posicion) FROM detalle_posiciones")->fetchColumn();
             $libres = $total - $ocupadas;
 
+            // Porcentajes SIN redondear (valor exacto) — la vista decide cuántos decimales mostrar.
             return [
                 'total'              => $total,
                 'ocupadas'           => $ocupadas,
                 'libres'             => $libres,
-                'porcentaje_ocupadas'=> $total > 0 ? round(($ocupadas / $total) * 100) : 0,
-                'porcentaje_libres'  => $total > 0 ? round(($libres / $total) * 100) : 0,
+                'porcentaje_ocupadas'=> $total > 0 ? ($ocupadas / $total) * 100 : 0,
+                'porcentaje_libres'  => $total > 0 ? ($libres / $total) * 100 : 0,
             ];
         } catch (PDOException $e) {
             error_log("Error en obtenerEstadisticas: " . $e->getMessage());
@@ -211,9 +476,91 @@ class PosicionModel {
         try {
             $sql = "DELETE FROM detalle_posiciones WHERE id_posicion = :id_posicion";
             $stmt = $this->db->prepare($sql);
-            return $stmt->execute([':id_posicion' => $id_posicion]);
+            $exito = $stmt->execute([':id_posicion' => $id_posicion]);
+            if ($exito) {
+                $this->sincronizarEstado($id_posicion);
+            }
+            return $exito;
         } catch (PDOException $e) {
             error_log("Error en eliminarDetallePorPosicion: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    // Carga masiva de ubicaciones (pasillo/sección/ubicación) desde un Excel del layout real de
+    // bodega. La usan tanto la UI (botón "Importar Excel") como scripts/importar_ubicaciones.php.
+    // Reglas (una misma ubicación puede repetirse bajo pasillo/sección distintos — eso es válido,
+    // ver uq_ubicacion_pasillo_seccion):
+    //   1) Si hay una fila legacy con esa ubicación y sin pasillo/sección todavía, se rellena (UPDATE).
+    //   2) Si ya existe exactamente esa combinación (ubicación, pasillo, sección), se omite (idempotente).
+    //   3) Si no, se crea (INSERT).
+    // $filas: array de ['pasillo'=>, 'seccion'=>, 'ubicacion'=>] ya recortados (trim).
+    public function importarUbicaciones(array $filas) {
+        $resultado = ['insertadas' => 0, 'actualizadas' => 0, 'ya_existian' => 0];
+        if (empty($filas)) {
+            return $resultado;
+        }
+
+        try {
+            $this->db->beginTransaction();
+
+            $stmtBuscarSinClasificar = $this->db->prepare(
+                "SELECT id_posicion FROM posiciones WHERE ubicacion = :ubicacion AND pasillo IS NULL AND seccion_fisica IS NULL LIMIT 1"
+            );
+            $stmtActualizar = $this->db->prepare(
+                "UPDATE posiciones SET pasillo = :pasillo, seccion_fisica = :seccion WHERE id_posicion = :id_posicion"
+            );
+            $stmtBuscarExacta = $this->db->prepare(
+                "SELECT id_posicion FROM posiciones WHERE ubicacion = :ubicacion AND pasillo <=> :pasillo AND seccion_fisica <=> :seccion LIMIT 1"
+            );
+            $stmtInsertar = $this->db->prepare(
+                "INSERT INTO posiciones (ubicacion, pasillo, seccion_fisica, estado) VALUES (:ubicacion, :pasillo, :seccion, 'Disponible')"
+            );
+
+            foreach ($filas as $fila) {
+                $pasillo = $fila['pasillo'] ?? '';
+                $seccion = $fila['seccion'] ?? '';
+                $ubicacion = $fila['ubicacion'] ?? '';
+
+                if ($ubicacion === '') {
+                    continue;
+                }
+
+                $stmtBuscarSinClasificar->execute([':ubicacion' => $ubicacion]);
+                $idSinClasificar = $stmtBuscarSinClasificar->fetchColumn();
+                if ($idSinClasificar) {
+                    $stmtActualizar->execute([
+                        ':pasillo' => $pasillo,
+                        ':seccion' => $seccion,
+                        ':id_posicion' => $idSinClasificar,
+                    ]);
+                    $resultado['actualizadas']++;
+                    continue;
+                }
+
+                $stmtBuscarExacta->execute([
+                    ':ubicacion' => $ubicacion,
+                    ':pasillo' => $pasillo,
+                    ':seccion' => $seccion,
+                ]);
+                if ($stmtBuscarExacta->fetchColumn()) {
+                    $resultado['ya_existian']++;
+                    continue;
+                }
+
+                $stmtInsertar->execute([
+                    ':ubicacion' => $ubicacion,
+                    ':pasillo' => $pasillo,
+                    ':seccion' => $seccion,
+                ]);
+                $resultado['insertadas']++;
+            }
+
+            $this->db->commit();
+            return $resultado;
+        } catch (PDOException $e) {
+            $this->db->rollBack();
+            error_log("Error en importarUbicaciones: " . $e->getMessage());
             return false;
         }
     }

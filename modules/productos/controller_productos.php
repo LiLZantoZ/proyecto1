@@ -2,9 +2,11 @@
 // Configuración de errores y sesión
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/model_productos.php';
 require_once __DIR__ . '/../catalogo_sku/model_catalogo_sku.php';
 require_once __DIR__ . '/model_kardex.php';
+require_once __DIR__ . '/../../config/helper_xlsx.php';
 
 $idActividad = registrarRendimientoAutomatico($conexion);
 
@@ -19,17 +21,19 @@ function describirProducto($sku, $nombre, $lote, $fechaVencimiento, $estado, $co
 }
 
 $accion = $_GET['accion'] ?? $_POST['accion'] ?? '';
-// Identificar rol del usuario actual (por ID, no por el nombre del rol que puede cambiar)
-$esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
-$esDespacho = (($_SESSION['usuario_rol'] ?? 0) == 4);
-$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
 
-// ACCIONES RESTRINGIDAS PARA EL ELEVADOR, DESPACHO Y EMPLEADO (Solo Administrador) — Empleado tiene solo lectura
-$accionesRestringidasElevador = ['crear', 'guardar', 'editar', 'actualizar', 'eliminar'];
+// Acciones de escritura: requieren el permiso productos_escribir (Administrador y Notificador)
+$accionesDeEscritura = ['crear', 'guardar', 'editar', 'actualizar', 'eliminar'];
 
-if (($esElevador || $esDespacho || $esEmpleado) && in_array($accion, $accionesRestringidasElevador)) {
-    header("Location: " . BASE_URL . "/modules/productos/views/productos.php?error=acceso_denegado");
-    exit();
+if (in_array($accion, $accionesDeEscritura)) {
+    requierePermiso('productos_escribir', BASE_URL . '/modules/productos/views/productos.php');
+}
+
+// Eliminar exige ADEMÁS su propio permiso: el Notificador crea y edita productos, pero no los
+// borra. Esta es la defensa real (ocultar el botón en la vista no alcanza: el borrado se dispara
+// con un GET que se puede escribir a mano en la barra de direcciones).
+if ($accion === 'eliminar') {
+    requierePermiso('productos_eliminar', BASE_URL . '/modules/productos/views/productos.php');
 }
 
 // Protección CSRF: toda petición que modifique datos (POST, o el enlace GET de eliminar) debe traer el token
@@ -55,7 +59,9 @@ switch ($accion) {
             $fecha_vencimiento = !empty($fecha_vencimiento) ? $fecha_vencimiento : null;
 
             // Validación obligatoria
-            if (empty($sku) || empty($estado)) {
+            // El estado debe ser uno de obtenerEstadosProducto(). Se valida aca ademas del
+            // `required` del HTML, porque ese se puede saltar mandando el POST a mano.
+            if (empty($sku) || !in_array($estado, obtenerEstadosProducto(), true)) {
                 header("Location: {$redirectUrl}?error=vacio");
                 exit;
             }
@@ -92,18 +98,29 @@ switch ($accion) {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $id                = trim($_POST['id'] ?? '');
             $sku               = trim($_POST['sku'] ?? $_POST['Sku'] ?? '');
-            $nombre_producto   = trim($_POST['nombre_producto'] ?? '');
             $lote              = trim($_POST['lote'] ?? '');
             $fecha_vencimiento = trim($_POST['fecha_vencimiento'] ?? '');
             $estado            = trim($_POST['estado'] ?? '');
-            $cont_neto         = trim($_POST['cont_neto'] ?? '');
 
             $fecha_vencimiento = !empty($fecha_vencimiento) ? $fecha_vencimiento : null;
 
-            if (empty($id) || empty($sku) || empty($nombre_producto) || empty($estado)) {
+            // El estado debe ser uno de obtenerEstadosProducto(). Se valida aca ademas del
+            // `required` del HTML, porque ese se puede saltar mandando el POST a mano.
+            if (empty($id) || empty($sku) || !in_array($estado, obtenerEstadosProducto(), true)) {
                 header("Location: {$redirectUrl}?error=vacio");
                 exit;
             }
+
+            // Nombre y contenido neto se derivan del catálogo de SKU, igual que en 'crear': si se
+            // cambia el SKU al editar, estos dos campos quedan sincronizados con el SKU nuevo y no
+            // se confía en el valor de solo-lectura que mandó el navegador.
+            $skuCatalogo = obtenerSkuPorCodigo($pdo, $sku);
+            if (!$skuCatalogo) {
+                header("Location: {$redirectUrl}?error=sku_no_catalogado");
+                exit;
+            }
+            $nombre_producto = $skuCatalogo['nombre_producto'];
+            $cont_neto       = $skuCatalogo['cont_neto'];
 
             $resultado = actualizarProducto($pdo, $id, $sku, $nombre_producto, $lote, $fecha_vencimiento, $estado, $cont_neto);
 
@@ -167,18 +184,78 @@ switch ($accion) {
         exit;
 
     // -------------------------------------------------------------
-    // POSICIONES ASIGNADAS EN TIEMPO REAL (Bodega + Tienda)
+    // TABLA DE PRODUCTOS EN TIEMPO REAL (Bodega + Tienda) — una fila por posición asignada,
+    // usado para refrescar la tabla completa por AJAX sin recargar la página
     // -------------------------------------------------------------
     case 'posiciones_asignadas':
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(obtenerPosicionesAsignadasPorProducto($pdo));
+        echo json_encode(obtenerProductosConUbicacion($pdo));
         exit;
 
     // -------------------------------------------------------------
-    // KARDEX DE MOVIMIENTOS POR SKU (solo lectura, sin restricción de rol)
+    // EXPORTAR EXCEL (2 hojas: "Productos" -una fila por posición asignada, igual que la tabla-
+    // y "Skus" -el catálogo completo, mismos datos que el modal "Ver SKUs")
+    // -------------------------------------------------------------
+    case 'exportar_excel':
+        $registrosProductos = obtenerProductosConUbicacion($pdo);
+        $registrosSkus      = obtenerCatalogoSku($pdo);
+        $logoPath           = __DIR__ . '/../../assets/img/logonutrium.png';
+
+        $filasProductos = [];
+        foreach ($registrosProductos as $reg) {
+            $filasProductos[] = [
+                $reg['Sku'],
+                $reg['nombre_producto'],
+                $reg['lote'] ?? '',
+                !empty($reg['fecha_vencimiento']) ? date('d/m/Y', strtotime($reg['fecha_vencimiento'])) : '',
+                $reg['estado'] ?? '',
+                $reg['cont_neto'] ?? '',
+                !empty($reg['posicion_texto']) ? $reg['posicion_texto'] : 'Libre'
+            ];
+        }
+
+        $filasSkus = [];
+        foreach ($registrosSkus as $sku) {
+            $filasSkus[] = [
+                $sku['sku'],
+                $sku['nombre_producto'],
+                !empty($sku['cont_neto']) ? $sku['cont_neto'] : 'N/A',
+                $sku['unidades_por_caja'] ?? 'N/A',
+                $sku['cajas_por_estiba'] ?? 'N/A'
+            ];
+        }
+
+        generarXlsxMultiHojaDescargable(
+            'productos_' . date('Y-m-d_His') . '.xlsx',
+            [
+                [
+                    'nombreHoja'     => 'Productos',
+                    'titulo'         => 'Administrar Productos',
+                    'encabezados'    => ['SKU', 'Nombre del Producto', 'Lote', 'Fecha Vencimiento', 'Estado', 'Cont. Neto', 'Posición Asignada'],
+                    'filas'          => $filasProductos,
+                    'anchosColumnas' => [0 => 12, 1 => 34, 2 => 16, 3 => 16, 4 => 14, 5 => 12, 6 => 22],
+                ],
+                [
+                    'nombreHoja'     => 'Skus',
+                    'titulo'         => 'Catálogo de SKU',
+                    'encabezados'    => ['SKU', 'Nombre del Producto', 'Cont. Neto', 'Und. x Caja', 'Cajas x Estiba'],
+                    'filas'          => $filasSkus,
+                    'anchosColumnas' => [0 => 12, 1 => 34, 2 => 14, 3 => 14, 4 => 16],
+                ],
+            ],
+            $logoPath
+        );
+        break;
+
+    // -------------------------------------------------------------
+    // KARDEX DE MOVIMIENTOS POR SKU (solo lectura, solo Administrador)
     // -------------------------------------------------------------
     case 'kardex_por_sku':
         header('Content-Type: application/json; charset=utf-8');
+        if (!tienePermiso('productos_ver_kardex')) {
+            echo json_encode(['success' => false, 'message' => 'No tienes permiso para ver el Kardex.']);
+            exit();
+        }
         $sku = trim($_GET['sku'] ?? '');
         $fechaInicio = trim($_GET['fecha_inicio'] ?? '');
         $fechaFin = trim($_GET['fecha_fin'] ?? '');

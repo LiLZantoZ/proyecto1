@@ -5,12 +5,10 @@
 // porque no vive dentro de controller_usuarios.php, es un endpoint aparte.
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/../../config/backup_db.php';
 
-if (($_SESSION['usuario_rol'] ?? null) != 1) {
-    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
-    exit();
-}
+requierePermiso('modulo_usuarios', BASE_URL . '/public/login.php');
 
 validarCSRF();
 

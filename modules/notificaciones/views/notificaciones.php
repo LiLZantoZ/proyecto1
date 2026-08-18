@@ -5,6 +5,8 @@ require_once __DIR__ . '/../../../config/auth_guard.php';
 
 // Cargar el modelo de notificaciones
 require_once __DIR__ . '/../model_notificaciones.php';
+// clasificarSemaforoVencimiento() — mismo semáforo (rojo/amarillo/verde) que Administrar Productos
+require_once __DIR__ . '/../../productos/model_productos.php';
 
 // Obtener los productos que están a 6 meses - 1 año de vencer
 $notificaciones = obtenerNotificacionesVencimiento($pdo);
@@ -24,8 +26,6 @@ if (!empty($imagenBD)) {
     $imagenRuta = $imagenDefault;
 }
 
-// Incluir el sidebar
-include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -37,6 +37,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
+// antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
 
     <!-- TARJETA CONTENEDORA FLOTANTE -->
     <div class="card-productos-container">
@@ -69,16 +75,21 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <tbody>
                     <?php if (!empty($notificaciones)): ?>
                         <?php foreach ($notificaciones as $prod): ?>
-                            <tr>
+                            <?php $semaforo = clasificarSemaforoVencimiento($prod['dias_restantes'] ?? null); ?>
+                            <tr class="<?php echo $semaforo ? 'fila-semaforo-' . $semaforo : ''; ?>">
                                 <td><strong><?php echo htmlspecialchars($prod['Sku']); ?></strong></td>
                                 <td><?php echo htmlspecialchars($prod['nombre_producto']); ?></td>
                                 <td><?php echo htmlspecialchars(!empty($prod['lote']) ? $prod['lote'] : 'N/A'); ?></td>
                                 <td>
-                                    <?php 
-                                        echo !empty($prod['fecha_vencimiento']) 
-                                            ? date('d/m/Y', strtotime($prod['fecha_vencimiento'])) 
-                                            : 'N/A'; 
-                                    ?>
+                                    <?php if (!empty($prod['fecha_vencimiento'])): ?>
+                                        <span class="semaforo-vencimiento <?php echo $semaforo; ?>" title="<?php echo $prod['dias_restantes'] < 0 ? 'Vencido' : 'Vence en ' . $prod['dias_restantes'] . ' día(s)'; ?>"></span>
+                                        <?php echo date('d/m/Y', strtotime($prod['fecha_vencimiento'])); ?>
+                                        <span class="dias-restantes-vencimiento">
+                                            (<?php echo $prod['dias_restantes'] < 0 ? abs($prod['dias_restantes']) . ' días vencido' : $prod['dias_restantes'] . ' días'; ?>)
+                                        </span>
+                                    <?php else: ?>
+                                        N/A
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <?php 
@@ -104,7 +115,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="7" class="sin-registros">No hay productos con vencimiento entre 6 meses y 1 año.</td>
+                            <td colspan="7" class="sin-registros">No hay productos vencidos ni próximos a vencer (entre 6 meses y 1 año).</td>
                         </tr>
                     <?php endif; ?>
                 </tbody>

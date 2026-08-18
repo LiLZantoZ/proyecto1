@@ -15,7 +15,7 @@
 
             <div class="modal-body">
                 <div class="form-row">
-                    
+
                     <div class="form-group">
                         <label for="ubicacion">Ubicación:</label>
                         <input type="text" id="ubicacion" name="ubicacion" placeholder="Ej: AM1N1A1" required autocomplete="off">
@@ -28,6 +28,20 @@
                             <option value="Disponible">Disponible</option>
                             <option value="Ocupado">Ocupado</option>
                         </select>
+                    </div>
+
+                </div>
+
+                <div class="form-row">
+
+                    <div class="form-group">
+                        <label for="pasillo">Pasillo:</label>
+                        <input type="text" id="pasillo" name="pasillo" placeholder="Ej: 12" required autocomplete="off">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="seccion">Sección:</label>
+                        <input type="text" id="seccion" name="seccion" placeholder="Ej: A" required autocomplete="off">
                     </div>
 
                 </div>

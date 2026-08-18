@@ -4,6 +4,48 @@
 
 let modalConteoContexto = { id_posicion: null, numero_conteo: null };
 
+// Arma las opciones del selector de Pasillo: el pasillo real de la posición (predeterminado)
+// más las dos zonas especiales que no tienen número de pasillo propio.
+function poblarOpcionesPasillo(pasilloReal, valorSeleccionado) {
+    const select = document.getElementById('conteo_pasillo_contado');
+    if (!select) return;
+
+    select.innerHTML = '';
+
+    if (pasilloReal) {
+        const optReal = document.createElement('option');
+        optReal.value = String(pasilloReal);
+        optReal.textContent = 'Pasillo ' + pasilloReal;
+        select.appendChild(optReal);
+    }
+
+    ['Comercializado', 'Piso'].forEach(nombreZona => {
+        const opt = document.createElement('option');
+        opt.value = nombreZona;
+        opt.textContent = nombreZona;
+        select.appendChild(opt);
+    });
+
+    select.value = valorSeleccionado || (pasilloReal ? String(pasilloReal) : 'Piso');
+}
+
+// Un conteo ya guardado no se puede editar ni sobrescribir para quien no tenga el permiso
+// INVENTARIO_PUEDE_EDITAR (hoy solo Administrador — Despacho/Control De Almacenamiento no) —
+// al reabrirlo, los campos quedan bloqueados y solo se puede cerrar el modal. Un administrador
+// sí ve el formulario editable y el botón "Guardar Conteo" sigue disponible para corregirlo.
+// "abierto" indica si HAY un registro guardado para ese conteo (independiente del permiso).
+function fijarModoSoloLecturaConteo(abierto) {
+    const soloLectura = abierto && !INVENTARIO_PUEDE_EDITAR;
+    ['conteo_sku', 'conteo_estibas', 'conteo_cajas', 'conteo_pasillo_contado'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = soloLectura;
+    });
+    const btnGuardar = document.querySelector('#modalConteo .btn-modal-agregar');
+    if (btnGuardar) btnGuardar.style.display = soloLectura ? 'none' : 'inline-block';
+    const nota = document.getElementById('conteo_bloqueado_nota');
+    if (nota) nota.style.display = soloLectura ? 'block' : 'none';
+}
+
 function abrirModalConteo(datos) {
     modalConteoContexto = { id_posicion: datos.id_posicion, numero_conteo: datos.numero_conteo };
 
@@ -20,12 +62,28 @@ function abrirModalConteo(datos) {
         datoPrevio.style.display = 'none';
     }
 
+    // El Conteo #3 solo se abre cuando #1 y #2 no coincidieron: se muestra qué encontró cada
+    // uno para que la persona sepa qué está desempatando (este conteo será el físico oficial).
+    const contextoDesempate = document.getElementById('conteo_contexto_desempate');
+    if (contextoDesempate) {
+        if (datos.numero_conteo === 3) {
+            contextoDesempate.innerHTML =
+                '<strong>Este es el conteo de desempate.</strong><br>' +
+                'Conteo #1: SKU ' + (datos.c1_sku || 'N/A') + ', ' + (datos.c1_pzas ?? 0) + ' pzas<br>' +
+                'Conteo #2: SKU ' + (datos.c2_sku || 'N/A') + ', ' + (datos.c2_pzas ?? 0) + ' pzas';
+            contextoDesempate.style.display = 'block';
+        } else {
+            contextoDesempate.style.display = 'none';
+        }
+    }
+
     document.getElementById('conteo_sku').value = '';
     document.getElementById('conteo_estibas').value = 0;
     document.getElementById('conteo_cajas').value = 0;
-    document.getElementById('conteo_colaborador').value = '';
+    poblarOpcionesPasillo(datos.pasillo, null);
     document.getElementById('conteo_pzas_preview').textContent = '';
     document.getElementById('btnEliminarConteo').style.display = 'none';
+    fijarModoSoloLecturaConteo(false);
 
     fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=obtener_registro&id_posicion=' + datos.id_posicion + '&numero_conteo=' + datos.numero_conteo)
         .then(response => response.json())
@@ -34,9 +92,10 @@ function abrirModalConteo(datos) {
                 document.getElementById('conteo_sku').value = reg.sku_contado || '';
                 document.getElementById('conteo_estibas').value = reg.estibas_contadas || 0;
                 document.getElementById('conteo_cajas').value = reg.cajas_contadas || 0;
-                document.getElementById('conteo_colaborador').value = reg.id_colaborador || '';
+                poblarOpcionesPasillo(datos.pasillo, reg.pasillo_contado || null);
                 document.getElementById('conteo_pzas_preview').textContent = 'Piezas calculadas: ' + reg.pzas_calculadas;
-                document.getElementById('btnEliminarConteo').style.display = 'inline-block';
+                document.getElementById('btnEliminarConteo').style.display = INVENTARIO_PUEDE_EDITAR ? 'inline-block' : 'none';
+                fijarModoSoloLecturaConteo(true);
             }
         })
         .catch(error => console.error('Error al consultar el conteo:', error));
@@ -52,6 +111,17 @@ function cerrarModalConteo() {
 
 function guardarConteoActual() {
     const form = document.getElementById('formConteo');
+
+    // El botón "Guardar Conteo" es type="button" (no "submit"), así que el atributo
+    // required del campo SKU nunca se valida solo — hay que revisarlo a mano antes de
+    // enviar, si no el servidor lo rechaza con un mensaje genérico que no dice qué falta.
+    const inputSku = document.getElementById('conteo_sku');
+    if (!inputSku || !inputSku.value.trim()) {
+        Swal.fire({ icon: 'warning', title: 'Falta el SKU', text: 'Escribe el SKU que encontraste físicamente antes de guardar.', confirmButtonColor: '#d33' });
+        if (inputSku) inputSku.focus();
+        return;
+    }
+
     const formData = new FormData(form);
 
     fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=registrar_conteo', {
@@ -69,7 +139,7 @@ function guardarConteoActual() {
                     confirmButtonColor: '#2e7d32'
                 }).then(() => location.reload());
             } else {
-                Swal.fire({ icon: 'error', title: 'Atención', text: 'No se pudo guardar el conteo. Verifica los datos.', confirmButtonColor: '#d33' });
+                Swal.fire({ icon: 'error', title: 'Atención', text: data.error || 'No se pudo guardar el conteo. Verifica los datos.', confirmButtonColor: '#d33' });
             }
         })
         .catch(error => {
@@ -100,6 +170,8 @@ function eliminarConteoActual() {
             .then(data => {
                 if (data.exito) {
                     Swal.fire({ icon: 'success', title: 'Eliminado', timer: 1300, confirmButtonColor: '#2e7d32' }).then(() => location.reload());
+                } else {
+                    Swal.fire({ icon: 'error', title: 'Atención', text: data.error || 'No se pudo eliminar el conteo.', confirmButtonColor: '#d33' });
                 }
             })
             .catch(error => console.error('Error al eliminar el conteo:', error));
@@ -140,11 +212,16 @@ document.addEventListener('DOMContentLoaded', function () {
             const btnC2 = tarjeta.querySelector('.btn-conteo-num:nth-child(2)');
             const c1Hecho = !!(btnC1 && btnC1.classList.contains('hecho'));
             const c2Hecho = !!(btnC2 && btnC2.classList.contains('hecho'));
+            const conflictoPendiente = !!tarjeta.querySelector('.btn-conteo-num.conflicto:not(.hecho)');
+            const ocupada = tarjeta.classList.contains('ocupada');
 
             const coincideEstado =
                 filtroEstadoActualInventario === 'total' ||
+                (filtroEstadoActualInventario === 'libre' && !ocupada) ||
+                (filtroEstadoActualInventario === 'ocupada' && ocupada) ||
                 (filtroEstadoActualInventario === 'c1' && c1Hecho) ||
-                (filtroEstadoActualInventario === 'c2' && c2Hecho);
+                (filtroEstadoActualInventario === 'c2' && c2Hecho) ||
+                (filtroEstadoActualInventario === 'conflicto' && conflictoPendiente);
 
             tarjeta.style.display = (coincideTexto && coincideEstado) ? '' : 'none';
         });
@@ -172,17 +249,27 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(response => response.json())
             .then(data => {
                 const elTotal = document.getElementById('stat-total');
+                const elLibres = document.getElementById('stat-libres');
+                const elLibresPct = document.getElementById('stat-libres-pct');
+                const elOcupadas = document.getElementById('stat-ocupadas');
+                const elOcupadasPct = document.getElementById('stat-ocupadas-pct');
                 const elC1 = document.getElementById('stat-c1');
                 const elC1Pct = document.getElementById('stat-c1-pct');
                 const elC2 = document.getElementById('stat-c2');
                 const elC2Pct = document.getElementById('stat-c2-pct');
+                const elConflictos = document.getElementById('stat-conflictos');
                 const elDiasRestantes = document.getElementById('dias-restantes-conteo');
 
                 if (elTotal) elTotal.textContent = data.total;
+                if (elLibres) elLibres.textContent = data.libres;
+                if (elLibresPct) elLibresPct.textContent = data.libres_porcentaje.toFixed(2);
+                if (elOcupadas) elOcupadas.textContent = data.ocupadas;
+                if (elOcupadasPct) elOcupadasPct.textContent = data.ocupadas_porcentaje.toFixed(2);
                 if (elC1) elC1.textContent = data.conteo1_realizados;
-                if (elC1Pct) elC1Pct.textContent = data.conteo1_porcentaje;
+                if (elC1Pct) elC1Pct.textContent = data.conteo1_porcentaje.toFixed(2);
                 if (elC2) elC2.textContent = data.conteo2_realizados;
-                if (elC2Pct) elC2Pct.textContent = data.conteo2_porcentaje;
+                if (elC2Pct) elC2Pct.textContent = data.conteo2_porcentaje.toFixed(2);
+                if (elConflictos) elConflictos.textContent = data.conflictos_pendientes;
                 if (elDiasRestantes && data.info_conteo) elDiasRestantes.textContent = data.info_conteo.dias_restantes;
             })
             .catch(error => console.error('Error al actualizar estadísticas de inventario:', error));
@@ -215,6 +302,7 @@ document.addEventListener('DOMContentLoaded', function () {
         else if (error === 'formato') mensajeError = 'El archivo debe ser .xlsx o .xls.';
         else if (error === 'lectura') mensajeError = 'No se pudo leer el archivo. Verifica que sea un Excel válido.';
         else if (error === 'bd') mensajeError = 'Ocurrió un error al guardar en la base de datos.';
+        else if (error === 'misma_persona') mensajeError = 'Persona 1 y Persona 2 deben ser distintas.';
 
         Swal.fire({ icon: 'error', title: 'Atención', text: mensajeError, confirmButtonColor: '#d33' });
     }

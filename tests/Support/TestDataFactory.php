@@ -1,0 +1,141 @@
+<?php
+// tests/Support/TestDataFactory.php
+// Crea y borra datos de prueba desechables directamente contra la BD real
+// (proyecto_bodega), siempre marcados con el prefijo "test_auto_" para poder
+// identificarlos y barrerlos sin tocar nada real.
+
+final class TestDataFactory {
+    // Contraseña conocida en texto plano para todos los usuarios de prueba que crea esta fábrica
+    public const CONTRASENA_PRUEBA = 'TestPass123';
+
+    public static function crearUsuarioPrueba(PDO $pdo, int $idRol, string $nombreCompleto = 'Usuario De Prueba'): array {
+        $cedula = 'test_auto_' . random_int(10000000, 99999999);
+        $hash = password_hash(self::CONTRASENA_PRUEBA, PASSWORD_DEFAULT);
+        $nombreUsuario = 'test_auto_' . substr($cedula, -8);
+
+        $stmt = $pdo->prepare(
+            "INSERT INTO usuarios (nombre_usuario, cedula_usuario, contrasena_usuario, estado, id_rol, nombreCompleto, telefono_usuario)
+             VALUES (:nombre_usuario, :cedula, :hash, 'Activo', :id_rol, :nombre_completo, '0000000000')"
+        );
+        $stmt->execute([
+            ':nombre_usuario'  => $nombreUsuario,
+            ':cedula'          => $cedula,
+            ':hash'            => $hash,
+            ':id_rol'          => $idRol,
+            ':nombre_completo' => $nombreCompleto,
+        ]);
+
+        return [
+            'id_usuario' => (int) $pdo->lastInsertId(),
+            'cedula'     => $cedula,
+            'contrasena' => self::CONTRASENA_PRUEBA,
+        ];
+    }
+
+    public static function crearPosicionPrueba(PDO $pdo): array {
+        $ubicacion = 'test_auto_' . random_int(100000, 999999);
+        $stmt = $pdo->prepare("INSERT INTO posiciones (ubicacion, estado) VALUES (:ubicacion, 'Disponible')");
+        $stmt->execute([':ubicacion' => $ubicacion]);
+
+        return [
+            'id_posicion' => (int) $pdo->lastInsertId(),
+            'ubicacion'   => $ubicacion,
+        ];
+    }
+
+    // Un SKU real del catálogo (agregar_detalle en Posiciones exige que el SKU exista ahí, ver
+    // model_posiciones.php) que hoy NO tiene ninguna fila en `productos` — así, cuando la prueba
+    // llama a "Agregar Estiba", el producto enlazado que se crea automáticamente (y su eventual
+    // movimiento de Kardex) son 100% de esta corrida, sin cruzarse con historial real de otro SKU
+    // que ya existiera. Si se pidiera un SKU que YA tiene movimientos reales, la fila de producto
+    // que crea la prueba quedaría atrapada para siempre por el mismo bloqueo de integridad que
+    // 'tiene_kardex' en eliminarProducto() (movimientos.id_producto -> productos.Sku, por VALOR,
+    // no por fila puntual — bloquea aunque haya otras filas con ese mismo Sku).
+    public static function obtenerSkuRealExistente(PDO $pdo): ?string {
+        $sku = $pdo->query(
+            "SELECT sku FROM catalogo_sku
+             WHERE sku NOT IN (SELECT DISTINCT Sku FROM productos)
+             LIMIT 1"
+        )->fetchColumn();
+        return $sku !== false ? (string) $sku : null;
+    }
+
+    // Borra cualquier fila de `productos` con este Sku exacto. Se usa junto con
+    // obtenerSkuRealExistente() (que garantiza el Sku NO tenía ninguna fila en productos antes de
+    // la prueba), como respaldo de borrarPosicion(): si la prueba llama a "Sacar Estiba"
+    // (eliminar_detalle) antes de su propio tearDown, el enlace detalle_posiciones.id_producto que
+    // borrarPosicion() necesita para encontrar la fila ya no existe en ese momento — pero como el
+    // Sku es exclusivo de esta corrida, borrar por Sku sigue siendo seguro.
+    public static function borrarProductoPorSku(PDO $pdo, $sku): void {
+        try {
+            $pdo->prepare("DELETE FROM productos WHERE Sku = ?")->execute([$sku]);
+        } catch (PDOException $e) {
+            // bloqueado por Kardex (ver 'tiene_kardex' en eliminarProducto()); se deja huérfano
+        }
+    }
+
+    public static function borrarUsuario(PDO $pdo, int $idUsuario): void {
+        $pdo->prepare("DELETE FROM movimientos WHERE id_usuario = ?")->execute([$idUsuario]);
+        $pdo->prepare("DELETE FROM notificaciones WHERE id_usuario_receptor = ? OR id_usuario_emisor = ?")->execute([$idUsuario, $idUsuario]);
+        $pdo->prepare("DELETE FROM usuarios WHERE id_usuario = ?")->execute([$idUsuario]);
+    }
+
+    public static function borrarPosicion(PDO $pdo, int $idPosicion): void {
+        // agregar_detalle (Posiciones) ahora crea su propia fila en `productos` enlazada por
+        // id_producto (ver model_posiciones.php) — hay que borrarla también, si existe.
+        $stmt = $pdo->prepare("SELECT id_producto FROM detalle_posiciones WHERE id_posicion = ? AND id_producto IS NOT NULL");
+        $stmt->execute([$idPosicion]);
+        $idsProducto = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        // detalle_posiciones y movimientos tienen FK a posiciones sin ON DELETE CASCADE en
+        // movimientos, así que hay que borrar en orden para no chocar con la FK. Los movimientos
+        // de ESTA posición se borran primero: si no, todavía referencian el Sku del producto que
+        // se va a borrar más abajo y esa fila queda atrapada por el mismo motivo que
+        // 'tiene_kardex' en eliminarProducto() (movimientos.id_producto -> productos.Sku).
+        $pdo->prepare("DELETE FROM movimientos WHERE id_posicion = ?")->execute([$idPosicion]);
+        $pdo->prepare("DELETE FROM detalle_posiciones WHERE id_posicion = ?")->execute([$idPosicion]);
+        $pdo->prepare("DELETE FROM posiciones WHERE id_posicion = ?")->execute([$idPosicion]);
+
+        // Si igual queda bloqueada (ej. otra prueba insertó un movimiento para el mismo Sku desde
+        // otra posición), no tumbar la limpieza por eso — es exactamente el comportamiento real
+        // que ya documentamos (eliminarProducto() devuelve 'tiene_kardex' en ese caso).
+        foreach ($idsProducto as $idProducto) {
+            try {
+                $pdo->prepare("DELETE FROM productos WHERE id = ?")->execute([$idProducto]);
+            } catch (PDOException $e) {
+                // se deja la fila huérfana; no es un fallo de la prueba en sí
+            }
+        }
+    }
+
+    // Barrido de seguridad: borra CUALQUIER dato con el prefijo "test_auto_" que haya
+    // quedado suelto (ej. una corrida anterior que se cortó antes de su tearDown()).
+    public static function limpiarTodo(PDO $pdo): void {
+        $pdo->exec("DELETE FROM movimientos WHERE id_posicion IN (SELECT id_posicion FROM posiciones WHERE ubicacion LIKE 'test_auto_%')");
+        // movimientos.id_usuario también tiene FK a usuarios (sin ON DELETE) — hay que
+        // limpiar por ahí también, no solo por posición, antes de poder borrar el usuario.
+        $pdo->exec("DELETE FROM movimientos WHERE id_usuario IN (SELECT id_usuario FROM usuarios WHERE cedula_usuario LIKE 'test_auto_%')");
+        // Productos creados automáticamente por agregar_detalle para posiciones de prueba
+        // (enlazados por id_producto) — se borran antes que el detalle que los enlazaba. Uno por
+        // uno y con try/catch: si alguno quedó con Kardex de OTRA prueba/posición, no debe tumbar
+        // el resto del barrido (mismo caso que 'tiene_kardex' en eliminarProducto()).
+        $idsProductoSueltos = $pdo->query(
+            "SELECT id_producto FROM detalle_posiciones
+             WHERE id_posicion IN (SELECT id_posicion FROM posiciones WHERE ubicacion LIKE 'test_auto_%')
+               AND id_producto IS NOT NULL"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($idsProductoSueltos as $idProducto) {
+            try {
+                $pdo->prepare("DELETE FROM productos WHERE id = ?")->execute([$idProducto]);
+            } catch (PDOException $e) {
+                // se deja la fila huérfana
+            }
+        }
+        $pdo->exec("DELETE FROM detalle_posiciones WHERE id_posicion IN (SELECT id_posicion FROM posiciones WHERE ubicacion LIKE 'test_auto_%')");
+        $pdo->exec("DELETE FROM posiciones WHERE ubicacion LIKE 'test_auto_%'");
+        $pdo->exec("DELETE FROM intentos_login_cuenta WHERE cedula_usuario LIKE 'test_auto_%'");
+        $pdo->exec("DELETE FROM notificaciones WHERE id_usuario_receptor IN (SELECT id_usuario FROM usuarios WHERE cedula_usuario LIKE 'test_auto_%') OR id_usuario_emisor IN (SELECT id_usuario FROM usuarios WHERE cedula_usuario LIKE 'test_auto_%')");
+        $pdo->exec("DELETE FROM usuarios WHERE cedula_usuario LIKE 'test_auto_%'");
+    }
+}
+?>

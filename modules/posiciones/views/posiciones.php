@@ -2,52 +2,31 @@
 // 1. Protección de sesión y carga de configuración del sistema
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
-
-// Identificar el rol por ID (no por el nombre del rol, que puede cambiar)
-$esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
-$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
+require_once __DIR__ . '/../../../config/permisos.php';
+require_once __DIR__ . '/../model_posiciones.php';
 
 // Obtener roles para el select de los modales
 $stmtRoles = $pdo->query("SELECT id_rol, nombre_rol FROM roles");
 $roles = $stmtRoles->fetchAll(PDO::FETCH_ASSOC);
 
-// 2. Consulta a la base de datos para obtener las posiciones existentes
-$stmtPosiciones = $pdo->query(
-    "SELECT
-        pos.*,
-        GROUP_CONCAT(DISTINCT dp.sku_producto SEPARATOR ', ') AS skus_asignados,
-        MAX(dp.cantidad_cajas) AS cantidad_cajas,
-        MAX(dp.lote) AS lote,
-        MAX(dp.fecha_vencimiento) AS fecha_vencimiento,
-        MAX(dp.estiba_completa) AS estiba_completa
-    FROM posiciones pos
-    LEFT JOIN detalle_posiciones dp ON pos.id_posicion = dp.id_posicion
-    GROUP BY pos.id_posicion
-    ORDER BY pos.id_posicion ASC"
-);
-$posiciones = $stmtPosiciones->fetchAll(PDO::FETCH_ASSOC);
+// 2. Primera página de posiciones (más de 6000 filas reales tras la importación del layout de
+// bodega — el JS de abajo vuelve a pedir por AJAX cada vez que se busca o se cambia de página)
+$model = new PosicionModel();
+$resultado = $model->obtenerTodasPaginado('', '', '', 'total', 1);
+$posiciones = $resultado['filas'];
 
-// Estadísticas de ocupación para mostrar junto al título
-$totalPosiciones = count($posiciones);
-$ocupadas = 0;
-foreach ($posiciones as $pos) {
-    if (!empty($pos['skus_asignados'])) {
-        $ocupadas++;
-    }
-}
-$libres = $totalPosiciones - $ocupadas;
-$porcentajeOcupadas = $totalPosiciones > 0 ? round(($ocupadas / $totalPosiciones) * 100) : 0;
-$porcentajeLibres = $totalPosiciones > 0 ? round(($libres / $totalPosiciones) * 100) : 0;
+// Estadísticas de ocupación para mostrar junto al título (conteo global, no solo la página actual)
+$estadisticas = $model->obtenerEstadisticas();
+$totalPosiciones = $estadisticas['total'];
+$ocupadas = $estadisticas['ocupadas'];
+$libres = $estadisticas['libres'];
+$porcentajeOcupadas = $estadisticas['porcentaje_ocupadas'];
+$porcentajeLibres = $estadisticas['porcentaje_libres'];
 
 // Total de cajas sueltas y de estibas completas (se recalcula en tiempo real según el buscador)
-$resumenCajas = $pdo->query(
-    "SELECT
-        COALESCE(SUM(CASE WHEN estiba_completa = 0 THEN cantidad_cajas ELSE 0 END), 0) AS total_cajas,
-        COALESCE(SUM(CASE WHEN estiba_completa = 1 THEN 1 ELSE 0 END), 0) AS total_estibas
-    FROM detalle_posiciones"
-)->fetch(PDO::FETCH_ASSOC);
-$totalCajas = (int) $resumenCajas['total_cajas'];
-$totalEstibas = (int) $resumenCajas['total_estibas'];
+$resumenCajas = $model->obtenerResumenCajasEstibas();
+$totalCajas = $resumenCajas['cajas'];
+$totalEstibas = $resumenCajas['estibas'];
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
@@ -64,8 +43,6 @@ if (!empty($imagenBD)) {
     $imagenRuta = $imagenDefault;
 }
 
-// Incluir el sidebar
-include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -78,6 +55,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
 </head>
 <body>
 
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
+// antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
+
     <!-- CONTENEDOR PRINCIPAL -->
     <main class="content-area-posiciones">
 
@@ -87,24 +70,42 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <h2>Posiciones De Bodega</h2>
                 <div class="stats-posiciones" id="stats-posiciones">
                     <span class="stat-pill stat-total stat-clicable activo" data-filtro-estado="total">Total: <span id="stat-total"><?php echo $totalPosiciones; ?></span></span>
-                    <span class="stat-pill stat-libre stat-clicable" data-filtro-estado="libre">Libres: <span id="stat-libres"><?php echo $libres; ?></span> (<span id="stat-libres-pct"><?php echo $porcentajeLibres; ?></span>%)</span>
-                    <span class="stat-pill stat-ocupado stat-clicable" data-filtro-estado="ocupada">Ocupadas: <span id="stat-ocupadas"><?php echo $ocupadas; ?></span> (<span id="stat-ocupadas-pct"><?php echo $porcentajeOcupadas; ?></span>%)</span>
+                    <span class="stat-pill stat-libre stat-clicable" data-filtro-estado="libre">Libres: <span id="stat-libres"><?php echo $libres; ?></span> (<span id="stat-libres-pct"><?php echo number_format($porcentajeLibres, 2); ?></span>%)</span>
+                    <span class="stat-pill stat-ocupado stat-clicable" data-filtro-estado="ocupada">Ocupadas: <span id="stat-ocupadas"><?php echo $ocupadas; ?></span> (<span id="stat-ocupadas-pct"><?php echo number_format($porcentajeOcupadas, 2); ?></span>%)</span>
                     <span class="stat-pill stat-cajas" id="pill-cajas" style="display: none;">Cajas: <span id="stat-cajas"><?php echo $totalCajas; ?></span></span>
                     <span class="stat-pill stat-estibas" id="pill-estibas" style="display: none;">Estibas: <span id="stat-estibas"><?php echo $totalEstibas; ?></span></span>
                 </div>
             </div>
 
-            <?php if (!$esElevador && !$esEmpleado): ?>
-                <button type="button" class="btn-crear-posicion" onclick="abrirModalCrear()">
-                    <i class="fa-solid fa-plus"></i> Crear Posiciones
-                </button>
-            <?php endif; ?>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <a href="<?php echo BASE_URL; ?>/modules/posiciones/controller_posiciones.php?accion=exportar_excel" class="btn-crear-posicion" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-file-excel"></i> Exportar Excel
+                </a>
+                <?php if (tienePermiso('posiciones_crear')): ?>
+                    <button type="button" class="btn-crear-posicion" onclick="abrirModalImportar()">
+                        <i class="fa-solid fa-file-excel"></i> Importar Excel
+                    </button>
+                    <button type="button" class="btn-crear-posicion" onclick="abrirModalCrear()">
+                        <i class="fa-solid fa-plus"></i> Crear Posiciones
+                    </button>
+                <?php endif; ?>
+            </div>
         </header>
 
-        <!-- 2. BARRA DE BÚSQUEDA (Permitida para todos) -->
-        <section class="search-container-posiciones">
-            <i class="fa-solid fa-magnifying-glass search-icon-posiciones"></i>
-            <input type="text" id="buscador-posiciones" class="search-input-posiciones" placeholder="Buscar por ubicación o SKU...">
+        <!-- 2. BARRA DE BÚSQUEDA EN 3 PARTES: Pasillo / Sección / Ubicación (permitida para todos) -->
+        <section class="search-container-posiciones search-container-posiciones-grupo">
+            <div class="search-input-posiciones-wrap">
+                <i class="fa-solid fa-road search-icon-posiciones"></i>
+                <input type="text" id="buscador-pasillo" class="search-input-posiciones" placeholder="Buscar por pasillo...">
+            </div>
+            <div class="search-input-posiciones-wrap">
+                <i class="fa-solid fa-layer-group search-icon-posiciones"></i>
+                <input type="text" id="buscador-seccion" class="search-input-posiciones" placeholder="Buscar por sección...">
+            </div>
+            <div class="search-input-posiciones-wrap">
+                <i class="fa-solid fa-magnifying-glass search-icon-posiciones"></i>
+                <input type="text" id="buscador-ubicacion" class="search-input-posiciones" placeholder="Buscar por ubicación o SKU...">
+            </div>
         </section>
 
         <!-- 3. GRID DE TARJETAS (ESTANTERÍAS DINÁMICAS) -->
@@ -112,10 +113,24 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
 
             <?php if (!empty($posiciones)): ?>
                 <?php foreach ($posiciones as $pos): ?>
-                    <article class="card-posicion<?php echo !empty($pos['skus_asignados']) ? ' ocupada' : ''; ?>"
-                             data-sku="<?php echo htmlspecialchars(strtolower($pos['skus_asignados'] ?? '')); ?>"
-                             style="cursor: pointer;" onclick='abrirModalDetalles(<?php echo htmlspecialchars(json_encode($pos), ENT_QUOTES, "UTF-8"); ?>)'>
-                        <?php $tieneDatos = !empty($pos['skus_asignados']); ?>
+                    <?php
+                        $tieneDatos = !empty($pos['skus_asignados']);
+                        // El color de la tarjeta y la marca de agua salen del estado del producto
+                        // guardado en la posicion. 'Disponible' (o una posicion sin producto
+                        // enlazado) mantiene el verde de siempre y no lleva marca de agua.
+                        $estadoPos = $tieneDatos ? ($pos['estado_producto'] ?? '') : '';
+                        $estadoPosAnormal = ($estadoPos !== '' && $estadoPos !== 'Disponible');
+                        $claseEstadoPos = $estadoPosAnormal
+                            ? ' estado-' . strtolower(str_replace(' ', '-', $estadoPos))
+                            : '';
+                    ?>
+                    <article class="card-posicion<?php echo $tieneDatos ? ' ocupada' : ''; ?><?php echo $claseEstadoPos; ?>"
+                             data-id="<?php echo (int) $pos['id_posicion']; ?>">
+                        <?php if (tienePermiso('posiciones_crear')): ?>
+                            <button type="button" class="btn-editar-posicion" title="Editar posición" data-id="<?php echo (int) $pos['id_posicion']; ?>">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                        <?php endif; ?>
                         <div class="slots-grid">
                             <div class="slot-box slot-dato">
                                 <?php if ($tieneDatos): ?>
@@ -152,8 +167,21 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                 <?php endif; ?>
                             </div>
                         </div>
+                        <?php if ($estadoPosAnormal): ?>
+                            <span class="marca-agua-estado" aria-hidden="true"><?php echo htmlspecialchars($estadoPos); ?></span>
+                        <?php endif; ?>
                         <footer class="label-posicion">
                             <?php echo htmlspecialchars($pos['ubicacion']); ?>
+                            <?php if (!empty($pos['pasillo']) || !empty($pos['seccion_fisica'])): ?>
+                                <span class="label-posicion-pasillo">
+                                    <?php
+                                        $partesUbi = [];
+                                        if (!empty($pos['pasillo'])) $partesUbi[] = 'Pasillo ' . htmlspecialchars($pos['pasillo']);
+                                        if (!empty($pos['seccion_fisica'])) $partesUbi[] = 'Sección ' . htmlspecialchars($pos['seccion_fisica']);
+                                        echo implode(' · ', $partesUbi);
+                                    ?>
+                                </span>
+                            <?php endif; ?>
                         </footer>
                     </article>
                 <?php endforeach; ?>
@@ -163,15 +191,37 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
 
         </section>
 
+        <div class="paginacion-controles" id="paginacion-posiciones">
+            <button type="button" id="btn-pagina-anterior" disabled>
+                <i class="fa-solid fa-chevron-left"></i> Anterior
+            </button>
+            <span id="paginacion-texto">Página <?php echo $resultado['pagina_actual']; ?> de <?php echo $resultado['total_paginas']; ?> (<?php echo $resultado['total']; ?> posiciones)</span>
+            <button type="button" id="btn-pagina-siguiente" <?php echo $resultado['total_paginas'] <= 1 ? 'disabled' : ''; ?>>
+                Siguiente <i class="fa-solid fa-chevron-right"></i>
+            </button>
+        </div>
+
     </main>
 
     <!-- 4. INCLUSIÓN DE MODALES -->
     <?php include __DIR__ . '/../layouts/agregar_posiciones.php'; ?>
+    <?php include __DIR__ . '/../layouts/editar_posiciones.php'; ?>
+    <?php include __DIR__ . '/../layouts/importar_posiciones.php'; ?>
     <?php include __DIR__ . '/../layouts/detalles_posiciones.php'; ?>
+
+    <!-- JS GLOBAL PARA LA RUTA -->
+    <script>
+        // Los datos de la página que ya vino renderizada en PHP, para que el modal de detalles
+        // no necesite un fetch extra en la primera carga (solo al buscar o cambiar de página)
+        let POSICIONES_FILAS_ACTUALES = <?php echo json_encode($posiciones, JSON_UNESCAPED_UNICODE); ?>;
+        const POSICIONES_PAGINA_ACTUAL = <?php echo (int) $resultado['pagina_actual']; ?>;
+        const POSICIONES_TOTAL_PAGINAS = <?php echo (int) $resultado['total_paginas']; ?>;
+        const POSICIONES_PUEDE_EDITAR = <?php echo tienePermiso('posiciones_crear') ? 'true' : 'false'; ?>;
+    </script>
 
     <!-- 5. ARCHIVOS JAVASCRIPT EXTERNOS -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="<?php echo BASE_URL; ?>/modules/posiciones/layouts/scripts_posiciones.js"></script>
+    <script src="<?php echo BASE_URL; ?>/modules/posiciones/layouts/scripts_posiciones.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/posiciones/layouts/scripts_posiciones.js'); ?>"></script>
 
 </body>
 </html>

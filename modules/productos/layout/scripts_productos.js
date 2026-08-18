@@ -97,17 +97,10 @@ function formatearFechaKardex(fechaMysql) {
 }
 
 // Autocompletar Nombre del Producto y Contenido Neto desde el catálogo de SKU (modules/catalogo_sku)
-// a medida que se escribe el SKU en "Agregar Nuevo Producto". Esos dos campos son de solo lectura:
-// el catálogo es la única fuente de esos datos, no se escriben a mano en este formulario.
-(function () {
-    const inputSku = document.getElementById('crear_sku');
-    const inputNombre = document.getElementById('crear_nombre');
-    const inputContNeto = document.getElementById('crear_cont_neto');
-    const estadoSku = document.getElementById('crear_sku_estado');
-    const botonGuardar = document.querySelector('#modalCrearProducto .btn-guardar-modal');
-
-    if (!inputSku || !inputNombre || !inputContNeto) return;
-
+// a medida que se escribe el SKU. Esos dos campos son de solo lectura: el catálogo es la única
+// fuente de esos datos, no se escriben a mano. Se usa tanto en "Agregar Nuevo Producto" como en
+// "Editar Producto" (si se cambia el SKU al editar, el nombre y el cont. neto se actualizan solos).
+function configurarAutocompletadoSku(inputSku, inputNombre, inputContNeto, estadoSku) {
     let skuValidado = false;
     let temporizadorBusqueda;
 
@@ -160,17 +153,37 @@ function formatearFechaKardex(fechaMysql) {
         temporizadorBusqueda = setTimeout(buscarSku, 400);
     });
 
+    return {
+        estaValidado: () => skuValidado,
+        marcarValidado: () => { skuValidado = true; },
+        cancelarBusqueda: () => clearTimeout(temporizadorBusqueda),
+        limpiar: limpiarAutocompletado,
+    };
+}
+
+// Instancia para "Agregar Nuevo Producto"
+const autocompletadoCrear = (function () {
+    const inputSku = document.getElementById('crear_sku');
+    const inputNombre = document.getElementById('crear_nombre');
+    const inputContNeto = document.getElementById('crear_cont_neto');
+    const estadoSku = document.getElementById('crear_sku_estado');
+    const botonGuardar = document.querySelector('#modalCrearProducto .btn-guardar-modal');
+
+    if (!inputSku || !inputNombre || !inputContNeto) return null;
+
+    const control = configurarAutocompletadoSku(inputSku, inputNombre, inputContNeto, estadoSku);
+
     // Se expone para que abrirModalCrear() empiece siempre con el formulario limpio
     // (si no, quedaría el SKU/nombre de la última vez que se abrió el modal)
     window.reiniciarFormularioCrearProducto = function () {
-        clearTimeout(temporizadorBusqueda);
+        control.cancelarBusqueda();
         inputSku.value = '';
-        limpiarAutocompletado('');
+        control.limpiar('');
     };
 
     if (botonGuardar) {
         botonGuardar.closest('form').addEventListener('submit', function (evento) {
-            if (!skuValidado) {
+            if (!control.estaValidado()) {
                 evento.preventDefault();
                 if (estadoSku) {
                     estadoSku.textContent = 'Escribe un SKU válido y espera a que se complete el nombre.';
@@ -179,6 +192,35 @@ function formatearFechaKardex(fechaMysql) {
             }
         });
     }
+
+    return control;
+})();
+
+// Instancia para "Editar Producto"
+const autocompletadoEditar = (function () {
+    const inputSku = document.getElementById('edit_sku');
+    const inputNombre = document.getElementById('edit_nombre_producto');
+    const inputContNeto = document.getElementById('edit_cont_neto');
+    const estadoSku = document.getElementById('edit_sku_estado');
+    const botonGuardar = document.querySelector('#modalEditarProducto .btn-guardar-modal');
+
+    if (!inputSku || !inputNombre || !inputContNeto) return null;
+
+    const control = configurarAutocompletadoSku(inputSku, inputNombre, inputContNeto, estadoSku);
+
+    if (botonGuardar) {
+        botonGuardar.closest('form').addEventListener('submit', function (evento) {
+            if (!control.estaValidado()) {
+                evento.preventDefault();
+                if (estadoSku) {
+                    estadoSku.textContent = 'Escribe un SKU válido y espera a que se complete el nombre.';
+                    estadoSku.style.color = '#d32f2f';
+                }
+            }
+        });
+    }
+
+    return control;
 })();
 
 // Funciones del Modal Editar
@@ -192,6 +234,16 @@ function abrirModalEditar(producto) {
         if (document.getElementById('edit_fecha_vencimiento')) document.getElementById('edit_fecha_vencimiento').value = producto.fecha_vencimiento || '';
         if (document.getElementById('edit_estado')) document.getElementById('edit_estado').value = producto.estado || '';
         if (document.getElementById('edit_cont_neto')) document.getElementById('edit_cont_neto').value = producto.cont_neto || '';
+
+        // El SKU con el que se abre el modal ya es válido (viene de un producto real): se marca
+        // como validado sin disparar una búsqueda de red. Si el usuario cambia el SKU, el listener
+        // de configurarAutocompletadoSku toma el control y vuelve a autocompletar nombre/cont. neto.
+        if (autocompletadoEditar) {
+            autocompletadoEditar.cancelarBusqueda();
+            autocompletadoEditar.marcarValidado();
+            const estadoSku = document.getElementById('edit_sku_estado');
+            if (estadoSku) estadoSku.textContent = '';
+        }
 
         modal.classList.add('active');
     }
@@ -220,50 +272,166 @@ function confirmarEliminar(id, sku) {
     });
 }
 
+// Filtro por semáforo de vencimiento (botones Vencidos/Por Vencer/Buena Vida Útil) — se combina
+// con la búsqueda de texto, y se reaplica después de cada refresco AJAX de la tabla (que si no,
+// perdería el filtro al reemplazar el tbody cada 15s).
+let filtroSemaforoActivo = null;
+
+function aplicarFiltrosProductos() {
+    const buscador = document.getElementById('buscador-productos');
+    const filtroTexto = buscador ? buscador.value.toLowerCase().trim() : '';
+    const filas = document.querySelectorAll('#tabla-productos tbody tr');
+
+    filas.forEach(fila => {
+        const coincideTexto = fila.textContent.toLowerCase().includes(filtroTexto);
+        const coincideSemaforo = !filtroSemaforoActivo || fila.classList.contains(`fila-semaforo-${filtroSemaforoActivo}`);
+        fila.style.display = (coincideTexto && coincideSemaforo) ? '' : 'none';
+    });
+}
+
+function filtrarPorSemaforo(color) {
+    filtroSemaforoActivo = filtroSemaforoActivo === color ? null : color;
+
+    document.querySelectorAll('.btn-filtro-semaforo').forEach(btn => btn.classList.remove('activo'));
+    if (filtroSemaforoActivo) {
+        document.getElementById(`btn-filtro-${filtroSemaforoActivo}`)?.classList.add('activo');
+    }
+
+    aplicarFiltrosProductos();
+}
+
 // Búsqueda en tiempo real y manejo de alertas GET
 document.addEventListener('DOMContentLoaded', function () {
     const buscador = document.getElementById('buscador-productos');
     if (buscador) {
-        buscador.addEventListener('input', function () {
-            const filtro = this.value.toLowerCase().trim();
-            const filas = document.querySelectorAll('#tabla-productos tbody tr');
-
-            filas.forEach(fila => {
-                const texto = fila.textContent.toLowerCase();
-                fila.style.display = texto.includes(filtro) ? '' : 'none';
-            });
-        });
+        buscador.addEventListener('input', aplicarFiltrosProductos);
     }
 
-    // --- POSICIÓN ASIGNADA EN TIEMPO REAL (Bodega + Tienda) ---
+    // --- TABLA DE PRODUCTOS EN TIEMPO REAL (Bodega + Tienda) ---
+    // Una fila por posición asignada (un producto en 3 posiciones = 3 filas, cada una con el
+    // resto de sus datos repetidos) en vez de una sola fila con todas las posiciones en una
+    // lista separada por comas — así se lee mejor. El refresco periódico reemplaza toda la
+    // tabla (no solo una celda) porque la cantidad de filas puede cambiar entre una vuelta y otra.
+    const tbodyProductos = document.querySelector('#tabla-productos tbody');
+
+    function escaparHtmlProducto(texto) {
+        const div = document.createElement('div');
+        div.textContent = texto ?? '';
+        return div.innerHTML;
+    }
+
+    function formatearFechaProducto(fecha) {
+        if (!fecha) return 'N/A';
+        const partes = String(fecha).split(/[- T]/);
+        if (partes.length < 3) return 'N/A';
+        return `${partes[2]}/${partes[1]}/${partes[0]}`;
+    }
+
+    // Mismos rangos que clasificarSemaforoVencimiento() en model_productos.php — deben
+    // coincidir, así el refresco por AJAX no contradice el color que renderizó PHP al cargar.
+    function clasificarSemaforoVencimiento(diasRestantes) {
+        if (diasRestantes === null || diasRestantes === undefined) return null;
+        if (diasRestantes < 0) return 'rojo';
+        if (diasRestantes >= 182 && diasRestantes <= 365) return 'amarillo';
+        return 'verde';
+    }
+
+    function celdaFechaVencimientoProducto(prod) {
+        if (!prod.fecha_vencimiento) return 'N/A';
+        const dias = prod.dias_restantes;
+        const semaforo = clasificarSemaforoVencimiento(dias);
+        const titulo = dias < 0 ? 'Vencido' : `Vence en ${dias} día(s)`;
+        const textoDias = dias < 0 ? `${Math.abs(dias)} días vencido` : `${dias} días`;
+        return `<span class="semaforo-vencimiento ${semaforo}" title="${titulo}"></span>` +
+            `${formatearFechaProducto(prod.fecha_vencimiento)}` +
+            `<span class="dias-restantes-vencimiento">(${textoDias})</span>`;
+    }
+
+    function renderizarFilasProductos(filas) {
+        if (!tbodyProductos) return;
+
+        if (!filas.length) {
+            // Mismo cálculo que el colspan de productos.php: 6 columnas fijas + las opcionales
+            const colspan = 6
+                + (PRODUCTOS_PUEDE_VER_POSICION ? 1 : 0)
+                + (PRODUCTOS_PUEDE_VER_KARDEX ? 1 : 0)
+                + (PRODUCTOS_PUEDE_ESCRIBIR ? 1 : 0);
+            tbodyProductos.innerHTML = `<tr><td colspan="${colspan}" class="sin-registros">No hay productos registrados actualmente.</td></tr>`;
+            return;
+        }
+
+        tbodyProductos.innerHTML = filas.map(prod => {
+            const estadoVal = (prod.estado || '').trim() ? prod.estado : 'Sin Estado';
+            const claseEstado = estadoVal.toLowerCase().replace(/ /g, '-');
+
+            // Columna Posición Asignada: oculta para quien no tenga productos_ver_posicion
+            const posicionHtml = !PRODUCTOS_PUEDE_VER_POSICION ? '' : `
+                <td class="text-center">${prod.posicion_texto
+                    ? `<span class="badge-ubicacion" style="font-weight: 600; color: #2e7d32;">${escaparHtmlProducto(prod.posicion_texto)}</span>`
+                    : `<span style="color: #999; font-style: italic;">Libre</span>`}</td>`;
+
+            // El botón Eliminar va aparte de Editar: el Notificador puede editar pero NO eliminar
+            const botonEliminarHtml = PRODUCTOS_PUEDE_ELIMINAR ? `
+                    <span class="divider-acciones">|</span>
+                    <button type="button" class="btn-accion-icon btn-eliminar" title="Eliminar Producto" onclick="confirmarEliminar(${prod.id}, '${escaparHtmlProducto(prod.Sku)}')">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>` : '';
+
+            const accionesHtml = PRODUCTOS_PUEDE_ESCRIBIR ? `
+                <td class="acciones-cell">
+                    <button type="button" class="btn-accion-icon btn-editar" title="Editar Producto" data-id="${prod.id}">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                    </button>${botonEliminarHtml}
+                </td>` : '';
+
+            const kardexHtml = PRODUCTOS_PUEDE_VER_KARDEX ? `
+                <td class="text-center">
+                    <button type="button" class="btn-accion-icon" title="Ver Kardex" onclick="abrirModalKardex('${escaparHtmlProducto(prod.Sku)}', '${escaparHtmlProducto(prod.nombre_producto)}')">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                    </button>
+                </td>` : '';
+
+            const semaforo = clasificarSemaforoVencimiento(prod.dias_restantes);
+            const claseFila = semaforo ? `fila-semaforo-${semaforo}` : '';
+
+            return `
+                <tr data-id="${prod.id}" class="${claseFila}">
+                    <td><strong>${escaparHtmlProducto(prod.Sku)}</strong></td>
+                    <td>${escaparHtmlProducto(prod.nombre_producto)}</td>
+                    <td>${escaparHtmlProducto(prod.lote || 'N/A')}</td>
+                    <td>${celdaFechaVencimientoProducto(prod)}</td>
+                    <td><span class="badge-estado ${escaparHtmlProducto(claseEstado)}">${escaparHtmlProducto(estadoVal)}</span></td>
+                    <td>${escaparHtmlProducto(prod.cont_neto || 'N/A')}</td>
+                    ${posicionHtml}
+                    ${kardexHtml}
+                    ${accionesHtml}
+                </tr>
+            `;
+        }).join('');
+    }
+
     function actualizarPosicionesAsignadas() {
         fetch(`${BASE_URL}/modules/productos/controller_productos.php?accion=posiciones_asignadas`)
             .then(response => response.json())
             .then(data => {
-                document.querySelectorAll('.celda-posicion-asignada').forEach(celda => {
-                    const idProducto = celda.dataset.productoId;
-                    const valor = data[idProducto] || '';
-
-                    celda.innerHTML = '';
-                    const span = document.createElement('span');
-                    if (valor) {
-                        span.className = 'badge-ubicacion';
-                        span.style.fontWeight = '600';
-                        span.style.color = '#2e7d32';
-                        span.textContent = valor;
-                    } else {
-                        span.style.color = '#999';
-                        span.style.fontStyle = 'italic';
-                        span.textContent = 'Libre';
-                    }
-                    celda.appendChild(span);
-                });
+                PRODUCTOS_FILAS_ACTUALES = data;
+                renderizarFilasProductos(data);
+                aplicarFiltrosProductos();
             })
-            .catch(error => console.error('Error al actualizar posiciones asignadas:', error));
+            .catch(error => console.error('Error al actualizar la tabla de productos:', error));
     }
 
-    if (document.querySelector('.celda-posicion-asignada')) {
+    if (tbodyProductos) {
         setInterval(actualizarPosicionesAsignadas, 15000);
+
+        // Delegado: sirve tanto para las filas que renderizó PHP como para las del refresco AJAX
+        tbodyProductos.addEventListener('click', function (e) {
+            const btnEditar = e.target.closest('.btn-editar');
+            if (!btnEditar) return;
+            const id = parseInt(btnEditar.dataset.id, 10);
+            const producto = PRODUCTOS_FILAS_ACTUALES.find(p => parseInt(p.id, 10) === id);
+            if (producto) abrirModalEditar(producto);
+        });
     }
 
     // Manejo de Alertas GET (Éxito / Error). Se usa la copia capturada en productos.php

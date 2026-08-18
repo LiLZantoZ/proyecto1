@@ -10,8 +10,6 @@ $imagenRuta    = !empty($usuario['imagen_url_Usuario']) ? $usuario['imagen_url_U
 $nombreUsuario = $usuario['nombreCompleto'] ?? $usuario['nombre_usuario'] ?? 'Usuario';
 $rolUsuario    = $usuario['nombre_rol'] ?? 'Administrador';
 
-// Incluir el sidebar usando una ruta absoluta basada en __DIR__
-include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -31,6 +29,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     </script>
 </head>
 <body class="body-bg profile-standalone">
+
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
+// antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
 
     <main class="profile-main-container">
 
