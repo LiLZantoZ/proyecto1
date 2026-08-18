@@ -19,6 +19,10 @@
                     <p id="conteo_dato_previo" class="posicion-agregado-por" style="display:none;"></p>
                 </div>
 
+                <!-- Solo visible al abrir el Conteo #3 de desempate: recuerda qué arrojaron el
+                     Conteo #1 y #2 (que no coincidieron), para que la persona sepa qué está desempatando. -->
+                <div id="conteo_contexto_desempate" class="info-conteo-inventario" style="display:none; background-color:#fffbeb; color:#92400e; border:1px solid #fde68a; border-radius:8px; padding:10px 12px; margin-bottom:14px;"></div>
+
                 <div class="form-detalles-container">
                     <div class="form-group-row">
                         <label class="form-label-detalles">SKU Contado</label>
@@ -42,18 +46,18 @@
                     </div>
 
                     <div class="form-group-row">
-                        <label class="form-label-detalles">Colaborador</label>
+                        <label class="form-label-detalles">Pasillo</label>
                         <div class="form-inputs-group">
-                            <select name="id_colaborador" id="conteo_colaborador" class="input-detalles-box">
-                                <option value="">-- Yo (usuario del sistema) --</option>
-                                <?php foreach ($colaboradores as $c): ?>
-                                    <option value="<?php echo $c['id_colaborador']; ?>"><?php echo htmlspecialchars($c['nombre']); ?> (<?php echo htmlspecialchars($c['cargo'] ?? ''); ?>)</option>
-                                <?php endforeach; ?>
-                            </select>
+                            <!-- Opciones generadas por JS al abrir el modal: el pasillo real de la posición
+                                 (predeterminado) + las dos zonas especiales "Comercializado" y "Piso". -->
+                            <select name="pasillo_contado" id="conteo_pasillo_contado" class="input-detalles-box"></select>
                         </div>
                     </div>
 
                     <p id="conteo_pzas_preview" class="info-conteo-inventario"></p>
+                    <p id="conteo_bloqueado_nota" class="info-conteo-inventario" style="display:none; color:#6b7280;">
+                        <i class="fa-solid fa-lock"></i> Este conteo ya fue guardado y no se puede editar ni sobrescribir. Si necesitas corregirlo, elimínalo primero.
+                    </p>
                 </div>
             </div>
 

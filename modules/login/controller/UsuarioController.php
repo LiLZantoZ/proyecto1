@@ -5,6 +5,7 @@
 require_once __DIR__ . '/../../../config/config.php';
 session_start();
 require_once __DIR__ . '/../../../config/login_rate_limit.php';
+require_once __DIR__ . '/../../../config/permisos.php';
 require_once __DIR__ . '/../model/UsuarioModel.php';
 
 registrarRendimientoAutomatico($conexion);
@@ -59,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['nombre_rol']     = $usuario['nombre_rol'];
             $_SESSION['usuario_imagen'] = $usuario['imagen_url_Usuario'] ?? $usuario['imagen_url_usuario'] ?? null;
             $_SESSION['ultima_actividad'] = time();
+            cargarPermisosEnSesion($pdo, $usuario['id_rol']);
 
             $usuarioModel->actualizarUltimoAcceso($usuario['id_usuario']);
 
@@ -70,7 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             require_once __DIR__ . '/../../../config/helper_actividades.php';
             registrarActividad($pdo, $usuario['id_usuario'], 'Login', 'Inició sesión');
 
-            if ($usuario['id_rol'] == 1 || $usuario['id_rol'] == 2) {
+            // El rol 5 (Notificador) usa el mismo panel genérico que Administrador/Empleado
+            if ($usuario['id_rol'] == 1 || $usuario['id_rol'] == 2 || $usuario['id_rol'] == 5) {
                 header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
             } else if ($usuario['id_rol'] == 3) {
                 header("Location: " . BASE_URL . "/modules/inicio/elevador/elevador_dashboard.php");

@@ -59,12 +59,35 @@
     letter-spacing: -0.5px;
 }
 
-/* Enlaces de Navegación */
+/* Enlaces de Navegación — con scroll propio (independiente del logo y del pie de usuario) para
+   que agregar más módulos al menú nunca empuje ni achique la foto/nombre/botón "Editar Perfil".
+   min-height:0 es necesario para que overflow-y funcione dentro de un hijo flex en columna. */
 .sidebar-nav {
     display: flex;
     flex-direction: column;
     gap: 6px;
     flex-grow: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 4px;
+}
+
+.sidebar-nav::-webkit-scrollbar {
+    width: 6px;
+}
+
+.sidebar-nav::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb {
+    background: var(--verde-borde, #cfe8d2);
+    border-radius: 10px;
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb:hover {
+    background: var(--verde-primario, #2e7d32);
 }
 
 .nav-link {
@@ -86,9 +109,29 @@
     text-align: center;
 }
 
-.nav-link:hover {
-    background-color: #f3f4f6;
-    color: #111827;
+/* Hover VERDE para los enlaces del menu.
+   Se excluye explicitamente a .nav-link-logout con :not() porque el enlace de Cerrar Sesion
+   lleva las dos clases (nav-link + nav-link-logout) y este archivo carga DESPUES de style.css:
+   sin el :not(), esta regla le ganaria por orden de cascada al hover rojo del logout. */
+.nav-link:not(.nav-link-logout):hover {
+    background-color: var(--verde-claro, #eaf6ec);
+    color: var(--verde-primario, #2e7d32);
+}
+
+/* El icono hereda el color del enlace, pero se fuerza por si alguna regla previa lo fija */
+.nav-link:not(.nav-link-logout):hover i {
+    color: var(--verde-primario, #2e7d32);
+}
+
+/* Hover ROJO para Cerrar Sesion. Se define aca (no solo en style.css) para que quede junto a la
+   regla verde y no dependa del orden en que se carguen las hojas de estilo. */
+.nav-link-logout:hover {
+    background-color: #fdecea;
+    color: #c62828;
+}
+
+.nav-link-logout:hover i {
+    color: #c62828;
 }
 
 /* Estado activo opcional para resaltar */

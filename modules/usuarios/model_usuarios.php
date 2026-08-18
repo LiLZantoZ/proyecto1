@@ -22,6 +22,50 @@ class UsuarioModel {
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    // LEER paginado + búsqueda server-side (a diferencia de obtenerTodos(), que carga todo
+    // de una — usado por la tabla de la vista, que antes filtraba solo lo ya cargado en el HTML)
+    public function obtenerTodosPaginado($busqueda, $pagina, $porPagina = 50) {
+        $pagina = max(1, (int) $pagina);
+        $porPagina = max(1, (int) $porPagina);
+        $offset = ($pagina - 1) * $porPagina;
+
+        // Placeholders distintos por columna: con PDO::ATTR_EMULATE_PREPARES=false, MySQL no
+        // permite reutilizar el mismo parámetro con nombre varias veces (SQLSTATE[HY093]).
+        $condicionBusqueda = '';
+        $params = [];
+        if (!empty($busqueda)) {
+            $condicionBusqueda = "WHERE (u.nombreCompleto LIKE :b1 OR u.nombre_usuario LIKE :b2
+                OR u.cedula_usuario LIKE :b3 OR r.nombre_rol LIKE :b4)";
+            $comodin = '%' . $busqueda . '%';
+            $params = [':b1' => $comodin, ':b2' => $comodin, ':b3' => $comodin, ':b4' => $comodin];
+        }
+
+        $stmtTotal = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM usuarios u LEFT JOIN roles r ON u.id_rol = r.id_rol {$condicionBusqueda}"
+        );
+        $stmtTotal->execute($params);
+        $total = (int) $stmtTotal->fetchColumn();
+
+        $stmt = $this->pdo->prepare(
+            "SELECT u.id_usuario, u.nombre_usuario, u.cedula_usuario, u.estado, u.id_rol,
+                    u.imagen_url_Usuario, u.nombreCompleto, u.telefono_usuario,
+                    u.fecha_creacion, u.fecha_ultimo_acceso, r.nombre_rol
+             FROM usuarios u
+             LEFT JOIN roles r ON u.id_rol = r.id_rol
+             {$condicionBusqueda}
+             ORDER BY u.nombreCompleto ASC
+             LIMIT {$porPagina} OFFSET {$offset}"
+        );
+        $stmt->execute($params);
+
+        return [
+            'filas' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'total' => $total,
+            'pagina_actual' => $pagina,
+            'total_paginas' => max(1, (int) ceil($total / $porPagina)),
+        ];
+    }
+
     // LEER: Obtener un usuario por su ID
     public function obtenerPorId($id_usuario) {
         $sql = "SELECT * FROM usuarios WHERE id_usuario = ?";

@@ -46,7 +46,7 @@
                     <div class="form-group-row">
                         <label class="form-label-detalles">Lote</label>
                         <div class="form-inputs-group">
-                            <input type="text" name="lote" id="lote_tienda" class="input-detalles-box input-lote" placeholder="Lote del producto">
+                            <input type="text" name="lote" id="lote_tienda" class="input-detalles-box input-lote" placeholder="Lote del producto" required>
                         </div>
                     </div>
 
@@ -54,7 +54,7 @@
                     <div class="form-group-row">
                         <label class="form-label-detalles">Fecha De Vencimiento</label>
                         <div class="form-inputs-group">
-                            <input type="date" name="fecha_vencimiento" id="fecha_vencimiento_tienda" class="input-detalles-box input-fecha">
+                            <input type="date" name="fecha_vencimiento" id="fecha_vencimiento_tienda" class="input-detalles-box input-fecha" required>
                         </div>
                     </div>
 

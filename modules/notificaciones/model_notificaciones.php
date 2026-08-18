@@ -4,11 +4,21 @@
  */
 
 function obtenerNotificacionesVencimiento($pdo) {
-    // Consulta productos cuya fecha de vencimiento se encuentre entre hoy + 6 meses y hoy + 1 año.
+    // Consulta productos que están en rojo (ya vencidos) o en amarillo (entre 6 meses y 1 año
+    // de vida útil) según el mismo semáforo de Administrar Productos — clasificarSemaforoVencimiento()
+    // en modules/productos/model_productos.php usa exactamente los mismos umbrales (182/365 días),
+    // así que un producto nunca debería salir "amarillo"/"rojo" en una pantalla y no aparecer en
+    // la otra. Los productos "verde" (ni vencidos ni en ese rango) no generan notificación.
     // La posición asignada se arma igual que en modules/productos/model_productos.php
     // (obtenerProductosConUbicacion): con subconsultas separadas para Bodega y Tienda,
     // para no perder los productos que están en Tienda (antes solo se consultaba Bodega)
     // y para no inflar los resultados por producto cartesiano si un JOIN directo cubriera ambas.
+    //
+    // Ya NO se puede descartar una notificación de vencimiento a mano (a pedido del usuario) —
+    // solo desaparece cuando el producto se elimina de verdad en Administrar Productos, porque
+    // esto es una consulta en vivo sobre `productos`, no una tabla de notificaciones guardadas.
+    // Por eso ya no recibe $idUsuario ni filtra contra notificaciones_vencimiento_descartadas
+    // (esa tabla quedó sin usar, no se borró por si hace falta consultar el historial).
     $sql = "SELECT
                 p.id,
                 p.Sku,
@@ -36,13 +46,14 @@ function obtenerNotificacionesVencimiento($pdo) {
                 DATEDIFF(p.fecha_vencimiento, CURDATE()) AS dias_restantes
             FROM productos p
             WHERE p.fecha_vencimiento IS NOT NULL
-              AND p.fecha_vencimiento BETWEEN DATE_ADD(CURDATE(), INTERVAL 6 MONTH)
-                                        AND DATE_ADD(CURDATE(), INTERVAL 1 YEAR)
+              AND (
+                    DATEDIFF(p.fecha_vencimiento, CURDATE()) < 0
+                    OR DATEDIFF(p.fecha_vencimiento, CURDATE()) BETWEEN 182 AND 365
+              )
             ORDER BY p.fecha_vencimiento ASC";
-            
+
     try {
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute();
+        $stmt = $pdo->query($sql);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
         // En caso de error de SQL, devolvemos un arreglo vacío para no romper la vista

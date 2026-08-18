@@ -14,6 +14,7 @@ $idConteo = $conteoActual['id_conteo'];
 
 $posiciones = $model->obtenerPosicionesConRegistros($idConteo);
 $reconciliacion = $model->obtenerReconciliacion($idConteo);
+$resumenReconciliacion = $model->obtenerResumenReconciliacion($idConteo);
 $asignaciones = $model->obtenerAsignaciones($idConteo);
 
 $spreadsheet = new Spreadsheet();
@@ -77,8 +78,8 @@ $hojaConteo->setTitle('Conteo');
 
 $encabezadosConteo = [
     'Pasillo', 'Sección', 'Ubicación', 'SKU Sistema',
-    'C1 SKU', 'C1 Estibas', 'C1 Cajas', 'C1 Pzas', 'C1 Colaborador', 'C1 Fecha',
-    'C2 SKU', 'C2 Estibas', 'C2 Cajas', 'C2 Pzas', 'C2 Colaborador', 'C2 Fecha',
+    'C1 SKU', 'C1 Estibas', 'C1 Cajas', 'C1 Pzas', 'C1 Pasillo Contado', 'C1 Fecha',
+    'C2 SKU', 'C2 Estibas', 'C2 Cajas', 'C2 Pzas', 'C2 Pasillo Contado', 'C2 Fecha',
 ];
 $filasConteo = [];
 foreach ($posiciones as $pos) {
@@ -91,37 +92,83 @@ foreach ($posiciones as $pos) {
         $pos['c1_estibas'] ?? '',
         $pos['c1_cajas'] ?? '',
         $pos['c1_pzas'] ?? '',
-        $pos['c1_colaborador'] ?? '',
+        $pos['c1_pasillo'] ?? '',
         !empty($pos['c1_fecha']) ? date('d/m/Y H:i', strtotime($pos['c1_fecha'])) : '',
         $pos['c2_sku'] ?? '',
         $pos['c2_estibas'] ?? '',
         $pos['c2_cajas'] ?? '',
         $pos['c2_pzas'] ?? '',
-        $pos['c2_colaborador'] ?? '',
+        $pos['c2_pasillo'] ?? '',
         !empty($pos['c2_fecha']) ? date('d/m/Y H:i', strtotime($pos['c2_fecha'])) : '',
     ];
 }
 escribirHoja($hojaConteo, 'Conteo De Inventario', $encabezadosConteo, $filasConteo, $estiloTitulo, $estiloEncabezado, $estiloCelda);
 
 // ---------- HOJA 2: AVANCE (RECONCILIACIÓN) ----------
+// No usa escribirHoja() porque necesita un bloque de resumen (dashboard) arriba de la tabla
+// de detalle, en vez de solo un título — escribirHoja() asume que la fila 1 es el título y la
+// 2 los encabezados, así que este bloque se arma a mano y la tabla de detalle empieza más abajo.
 $hojaAvance = $spreadsheet->createSheet();
 $hojaAvance->setTitle('Avance');
 
-$encabezadosAvance = ['SKU', 'Descripción', 'Stock SAP', 'Conteo 1 (pzas)', 'Conteo 2 (pzas)', 'Avance %', 'Diferencia', 'Coinciden C1/C2'];
-$filasAvance = [];
-foreach ($reconciliacion as $r) {
-    $filasAvance[] = [
-        $r['sku'],
-        $r['descripcion'] ?? '',
-        $r['stock_total'],
-        $r['pzas_conteo1'],
-        $r['pzas_conteo2'],
-        number_format($r['avance_conteo1'], 1) . '%',
-        $r['diferencia_conteo1'],
-        $r['coinciden_conteos'] ? 'Sí' : 'No',
-    ];
+$r = $resumenReconciliacion;
+
+$hojaAvance->setCellValue('A1', 'Avance Del Conteo (Vs. Stock SAP)');
+$hojaAvance->mergeCells('A1:O1');
+$hojaAvance->getStyle('A1')->applyFromArray($estiloTitulo);
+$hojaAvance->getRowDimension(1)->setRowHeight(28);
+
+$filasResumen = [
+    ['IRA (SKU sin diferencias)', number_format($r['ira'] * 100, 4) . '%', 'Total SKU', $r['total_sku'], 'SKU sin diferencias', $r['total_sku_sin_diferencias']],
+    ['Indicador Unidades', number_format($r['indicador_unidades'] * 100, 4) . '%', 'Total SAP (PZA)', number_format($r['total_und_sap'], 0), 'Total Físico (PZA)', number_format($r['total_und_fisico'], 0)],
+    ['Indicador Costo', number_format($r['indicador_costo'] * 100, 4) . '%', 'Valor Total SAP', number_format($r['total_valor_sap'], 2), 'Valor Total Físico', number_format($r['total_valor_fisico'], 2)],
+    ['Sobrante (Unidades)', number_format($r['sobrante_unidades'], 0), 'Faltante (Unidades)', number_format($r['faltante_unidades'], 0), 'Diferencia (Unidades)', number_format($r['diferencia_unidades'], 0)],
+    ['Sobrante (Costo $)', number_format($r['sobrante_costo'], 2), 'Faltante (Costo $)', number_format($r['faltante_costo'], 2), 'Diferencia (Costo $)', number_format($r['diferencia_costo'], 2)],
+];
+$filaResumen = 2;
+foreach ($filasResumen as $datosFila) {
+    $col = 'A';
+    foreach ($datosFila as $i => $valor) {
+        $hojaAvance->setCellValueExplicit("{$col}{$filaResumen}", $valor, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        if ($i % 2 === 0) {
+            $hojaAvance->getStyle("{$col}{$filaResumen}")->getFont()->setBold(true);
+        }
+        $col++;
+    }
+    $filaResumen++;
 }
-escribirHoja($hojaAvance, 'Avance Del Conteo (Vs. Stock SAP)', $encabezadosAvance, $filasAvance, $estiloTitulo, $estiloEncabezado, $estiloCelda);
+
+$filaTabla = $filaResumen + 1;
+$encabezadosAvance = ['SKU', 'Descripción', 'Marca', 'Presentación', 'Total SAP (PZA)', 'Total Físico (PZA)', 'Diferencia (PZA)', 'Diferencia (CJA)', 'Diferencia (ETBA)', 'Valor Unt.', 'Valor Total SAP', 'Total Inventario', 'Valor Diferencia', 'Observación', 'Justificación'];
+$ultimaColumnaAvance = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($encabezadosAvance));
+foreach ($encabezadosAvance as $i => $texto) {
+    $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
+    $hojaAvance->setCellValue("{$col}{$filaTabla}", $texto);
+}
+$hojaAvance->getStyle("A{$filaTabla}:{$ultimaColumnaAvance}{$filaTabla}")->applyFromArray($estiloEncabezado);
+
+$fila = $filaTabla + 1;
+foreach ($reconciliacion as $f) {
+    $datosFila = [
+        $f['sku'], $f['descripcion'] ?? '', $f['marca'] ?? '', $f['presentacion'] ?? '',
+        $f['stock_total'], $f['total_fisico'], $f['diferencia_pza'],
+        $f['diferencia_cja'] ?? 'N/A', $f['diferencia_etba'] ?? 'N/A',
+        $f['valor_unitario'] ?? 'N/A', $f['valor_total_sap'] ?? 'N/A', $f['total_inventario'] ?? 'N/A', $f['valor_dif'] ?? 'N/A',
+        $f['observacion'], $f['justificacion'] ?? '',
+    ];
+    foreach ($datosFila as $i => $valor) {
+        $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
+        $hojaAvance->setCellValueExplicit("{$col}{$fila}", $valor, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    }
+    $fila++;
+}
+if ($fila > $filaTabla + 1) {
+    $hojaAvance->getStyle("A" . ($filaTabla + 1) . ":{$ultimaColumnaAvance}" . ($fila - 1))->applyFromArray($estiloCelda);
+}
+foreach (range(1, count($encabezadosAvance)) as $i) {
+    $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i);
+    $hojaAvance->getColumnDimension($col)->setAutoSize(true);
+}
 
 // ---------- HOJA 3: ASIGNACIONES ----------
 $hojaAsig = $spreadsheet->createSheet();

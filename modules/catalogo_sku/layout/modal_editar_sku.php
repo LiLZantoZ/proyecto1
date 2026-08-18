@@ -28,6 +28,16 @@
                 </div>
 
                 <div class="form-group">
+                    <label for="editar_sku_negocio">Negocio:</label>
+                    <input type="text" id="editar_sku_negocio" name="negocio" placeholder="Ej: TOMATE, MOSTAZA, ATUN">
+                </div>
+
+                <div class="form-group">
+                    <label for="editar_sku_marca">Marca:</label>
+                    <input type="text" id="editar_sku_marca" name="marca" placeholder="Ej: Bary, Pompeya">
+                </div>
+
+                <div class="form-group">
                     <label for="editar_sku_und_caja">Unidades por Caja:</label>
                     <input type="number" id="editar_sku_und_caja" name="unidades_por_caja" min="0">
                 </div>

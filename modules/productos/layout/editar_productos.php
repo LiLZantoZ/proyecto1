@@ -16,12 +16,13 @@
                 <div class="form-group">
                     <label for="edit_sku">SKU: <span class="required">*</span></label>
                     <input type="text" id="edit_sku" name="sku" required placeholder="Ej: PROD-001" autocomplete="off">
+                    <span id="edit_sku_estado" class="form-text"></span>
                 </div>
 
                 <!-- Nombre del Producto -->
                 <div class="form-group">
                     <label for="edit_nombre_producto">Nombre del Producto: <span class="required">*</span></label>
-                    <input type="text" id="edit_nombre_producto" name="nombre_producto" required placeholder="Ej: Leche Entera 1L" autocomplete="off">
+                    <input type="text" id="edit_nombre_producto" name="nombre_producto" required readonly placeholder="Se completa al escribir el SKU" autocomplete="off">
                 </div>
 
                 <!-- Lote -->
@@ -39,17 +40,17 @@
                 <!-- Contenido Neto -->
                 <div class="form-group">
                     <label for="edit_cont_neto">Contenido Neto:</label>
-                    <input type="text" id="edit_cont_neto" name="cont_neto" placeholder="Ej: 1000 ml / 500 g">
+                    <input type="text" id="edit_cont_neto" name="cont_neto" readonly placeholder="Se completa al escribir el SKU">
                 </div>
 
                 <!-- Estado -->
                 <div class="form-group">
                     <label for="edit_estado">Estado: <span class="required">*</span></label>
                     <select id="edit_estado" name="estado" required>
-                        <option value="" disabled hidden>Selecciona Estado</option>
-                        <option value="Liberado">Liberado</option>
-                        <option value="Bloqueado">Bloqueado</option>
-                        <option value="En Control De Calidad">En Control De Calidad</option>
+                        <option value="" selected disabled hidden>Selecciona Estado</option>
+                        <?php foreach (obtenerEstadosProducto() as $estadoOpcion): ?>
+                            <option value="<?php echo htmlspecialchars($estadoOpcion); ?>"><?php echo htmlspecialchars($estadoOpcion); ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
             </div>

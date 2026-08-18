@@ -36,7 +36,9 @@ body {
     border-radius: 12px;
     box-shadow: 0 4px 20px rgba(0,0,0,0.08);
     text-align: center;
-    max-width: 700px;
+    /* Ampliado de 700px: con 4 roles las columnas quedaban tan angostas que las etiquetas
+       largas ("CONTROL DE ALMACENAMIENTO") se desbordaban sobre la columna vecina. */
+    max-width: 860px;
     width: 90%;
 }
 
@@ -52,8 +54,9 @@ body {
 .buttons-container {
     display: flex;
     justify-content: center;
+    align-items: flex-start;
     flex-wrap: wrap;
-    gap: 40px;
+    gap: 32px;
 }
 
 /* Grupo que contiene el botón y su texto debajo */
@@ -61,8 +64,8 @@ body {
     display: flex;
     flex-direction: column;
     align-items: center;
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 0 0 160px;
+    width: 160px;
 }
 
 /* Estilo de los botones */
@@ -91,12 +94,27 @@ body {
 /* Estilo de las etiquetas debajo de los botones */
 .role-label {
     color: #4a5568;
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
     width: 100%;
+    margin: 0;
     text-align: center;
+    line-height: 1.3;
+    min-height: 2.6em;
+    overflow-wrap: break-word;
+}
+
+/* Cuando la ventana no da para las 4 columnas (por debajo de ~906px), se limita la fila al ancho
+   de 2 columnas para que queden 2 y 2. Sin esto el navegador acomoda 3 arriba y deja 1 solo
+   abajo, que se ve desbalanceado. 352px = 2 columnas de 160px + los 32px de separacion. */
+@media (max-width: 906px) {
+    .buttons-container {
+        max-width: 352px;
+        margin-left: auto;
+        margin-right: auto;
+    }
 }
 
 /* =========================================
@@ -527,17 +545,32 @@ body.body-bg.profile-standalone {
 }
 
 /* ==========================================================================
-   1. CONTENEDOR PRINCIPAL DEL CRUD (Subido 9 cm)
+   1. CONTENEDOR PRINCIPAL DEL CRUD
    ========================================================================== */
 
+/* El <body> global centra verticalmente su contenido (display:flex; align-items:center
+   en un contenedor de 100vh) — Posiciones y Productos ya se anclan arriba con
+   align-self:flex-start (ver .content-area-posiciones / .card-productos-container). Esta
+   caja no lo tenía, así que quedaba centrada verticalmente y alguien la "corrigió" a mano
+   con un margin-top de -5cm (de ahí el "Subido 9 cm" del comentario viejo) — un parche que
+   además le impedía hacer scroll propio si el contenido era más alto que la pantalla.
+   Mismos valores de margen/padding/borde que Posiciones y Productos para que las 3
+   pantallas se vean alineadas igual, sin el hack. */
 .content-area-crud {
-    background: var(--blanco);
-    border: 3px solid var(--verde-primario);
-    border-radius: var(--radio-grande);
-    padding: 32px 40px;
-    box-shadow: var(--sombra-suave);
+    flex-grow: 1;
+    align-self: flex-start;
+    margin: 15px 25px 25px 10px;
+    padding: 30px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    max-height: calc(100vh - 40px);
     max-width: 1400px;
-    margin: -9cm auto 24px auto;
+
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-radius: 16px;
+    border: 3.5px solid var(--verde-primario);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
 }
 
 /* Reserva espacio a la derecha de la cabecera del CRUD (p.ej. el botón "Agregar Nuevo
@@ -639,7 +672,7 @@ body.body-bg.profile-standalone {
 
 .table-container {
     border-radius: var(--radio-medio);
-    overflow: hidden;
+    overflow-x: auto;
     border: 1px solid #e6e6e6;
 }
 
@@ -693,6 +726,49 @@ body.body-bg.profile-standalone {
     text-align: center;
 }
 
+/* Semáforo de vencimiento (Administrar Productos): rojo = vencido, amarillo = entre 6 meses y
+   1 año de vida útil, verde = cualquier otro caso sin vencer. */
+.semaforo-vencimiento {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.semaforo-vencimiento.rojo {
+    background-color: #e53935;
+}
+
+.semaforo-vencimiento.amarillo {
+    background-color: #f9a825;
+}
+
+.semaforo-vencimiento.verde {
+    background-color: #2e7d32;
+}
+
+.dias-restantes-vencimiento {
+    font-size: 12px;
+    color: #6b7280;
+    margin-left: 4px;
+}
+
+/* Tinte suave en toda la fila según el semáforo de vencimiento (además del punto de color) —
+   colores pastel, no tan marcados, para que siga siendo fácil leer el texto encima. */
+.tabla-productos tbody tr.fila-semaforo-rojo {
+    background-color: #fdecea;
+}
+
+.tabla-productos tbody tr.fila-semaforo-amarillo {
+    background-color: #fff8e1;
+}
+
+.tabla-productos tbody tr.fila-semaforo-verde {
+    background-color: var(--verde-claro);
+}
+
 .table-avatar {
     width: 38px;
     height: 38px;
@@ -701,6 +777,45 @@ body.body-bg.profile-standalone {
     border: 2px solid var(--verde-borde);
     display: block;
     margin: 0 auto;
+}
+
+.paginacion-controles {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 16px;
+    padding: 12px;
+}
+
+.paginacion-controles button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border: 1px solid var(--verde-borde);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--verde-primario);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.paginacion-controles button:hover:not(:disabled) {
+    background: var(--verde-claro);
+}
+
+.paginacion-controles button:disabled {
+    color: #aaa;
+    border-color: #ddd;
+    cursor: not-allowed;
+}
+
+.paginacion-controles span {
+    color: #555;
+    font-size: 14px;
+    font-weight: 600;
 }
 
 .dato-destacado {
@@ -773,7 +888,6 @@ body.body-bg.profile-standalone {
     justify-content: center;
     z-index: 9999; /* Z-index alto para evitar solapamientos con el margen negativo */
     padding: 20px;
-    animation: fondoAparece 0.2s ease-out;
 }
 
 /* Soporte para mostrar el overlay mediante clases de control en JS */
@@ -792,17 +906,6 @@ body.body-bg.profile-standalone {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: modalAparece 0.25s ease-out;
-}
-
-@keyframes fondoAparece {
-    from { opacity: 0; }
-    to   { opacity: 1; }
-}
-
-@keyframes modalAparece {
-    from { opacity: 0; transform: translateY(16px) scale(0.98); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /* ---- Cabecera del modal ---- */
@@ -1000,7 +1103,6 @@ body.body-bg.profile-standalone {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: modalAparece 0.25s ease-out;
     max-height: 85vh;
 }
 
@@ -1121,10 +1223,9 @@ body.body-bg.profile-standalone {
         text-align: center;
     }
 
-    .table-container {
-        overflow-x: auto;
-    }
-
+    /* .table-container ya tiene overflow-x:auto en todos los tamaños (ver regla base más
+       arriba) — acá solo se fuerza un ancho mínimo para que las columnas no se aplasten
+       demasiado en pantallas angostas, dejando que el scroll horizontal haga el resto. */
     .styled-table,
     .tabla-productos {
         min-width: 700px;
@@ -1163,6 +1264,24 @@ body.body-bg.profile-standalone {
 
 .content-area-trazabilidad .crud-header {
     margin-bottom: 20px;
+}
+
+/* Leyenda de responsables/códigos en Formato Conciliador (mismo bloque que aparece en el
+   encabezado del documento de Excel original). */
+.leyenda-formato-conciliador {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    background-color: var(--verde-claro);
+    border: 1px solid var(--verde-borde);
+    border-radius: 8px;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+
+.leyenda-formato-conciliador .leyenda-item {
+    color: #1b4d1f;
 }
 
 /* =========================================
@@ -1261,6 +1380,11 @@ body.body-bg.profile-standalone {
     color: #6b21a8;
 }
 
+.stat-pill.stat-conflicto {
+    background-color: #fffbeb;
+    color: #b45309;
+}
+
 .stat-pill.stat-estibas {
     background-color: #fff4e5;
     color: #b45309;
@@ -1295,6 +1419,23 @@ body.body-bg.profile-standalone {
     position: relative;
     margin-bottom: 25px;
     width: 100%;
+}
+
+/* Buscador de Posiciones dividido en 3 partes (Pasillo / Sección / Ubicación) */
+.search-container-posiciones-grupo {
+    display: flex;
+    gap: 14px;
+}
+
+.search-input-posiciones-wrap {
+    position: relative;
+    flex: 1;
+}
+
+@media (max-width: 720px) {
+    .search-container-posiciones-grupo {
+        flex-direction: column;
+    }
 }
 
 .search-input-posiciones {
@@ -1341,14 +1482,41 @@ body.body-bg.profile-standalone {
 
 /* Tarjeta individual con bordes y sombreado suave */
 .card-posicion {
+    position: relative;
     border: 2px solid #e5e7eb;
     border-radius: 12px;
     background-color: #ffffff;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    cursor: pointer;
     transition: all 0.2s ease;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+/* Ícono de editar posición, superpuesto en la esquina de la tarjeta */
+.btn-editar-posicion {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #e5e7eb;
+    border-radius: 50%;
+    color: #2563eb;
+    font-size: 12px;
+    cursor: pointer;
+    transition: transform 0.15s, background 0.15s;
+}
+
+.btn-editar-posicion:hover {
+    background: #ffffff;
+    transform: scale(1.12);
 }
 
 .card-posicion:hover {
@@ -1422,10 +1590,25 @@ body.body-bg.profile-standalone {
     transition: all 0.2s ease;
 }
 
+/* Subtítulo con el pasillo/sección física a la que pertenece la ubicación */
+.label-posicion-pasillo {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    color: #6b7280;
+    text-transform: none;
+}
+
 .card-posicion:hover .label-posicion {
     border-top-color: #2e7d32;
     background-color: #2e7d32;
     color: #ffffff;
+}
+
+.card-posicion:hover .label-posicion-pasillo {
+    color: #d1fae5;
 }
 
 /* Posiciones ocupadas: resaltadas en verde permanentemente, no solo al hover */
@@ -1443,6 +1626,10 @@ body.body-bg.profile-standalone {
     border-top-color: #2e7d32;
     background-color: #2e7d32;
     color: #ffffff;
+}
+
+.card-posicion.ocupada .label-posicion-pasillo {
+    color: #d1fae5;
 }
 
 /* --- Módulo de Confirmación de Inventario --- */
@@ -1525,19 +1712,7 @@ body.body-bg.profile-standalone {
     border-radius: 12px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
     overflow: hidden;
-    animation: modalFadeIn 0.25s ease-out;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-}
-
-@keyframes modalFadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(-15px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
 }
 
 .btn-rendimiento {
@@ -1697,12 +1872,25 @@ body.body-bg.profile-standalone {
     background: #ffffff;
     width: 95%;
     max-width: 650px;
+    max-height: 90vh;
     border-radius: 12px;
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* En varios de estos modales (Registrar Conteo, Agregar Producto a Posición/Tienda), el
+   <form> envuelve el cuerpo Y el pie — sin esto, el <form> no participa del layout flex del
+   contenedor y su contenido (incluido el pie con los botones) se desborda por fuera del
+   modal en vez de quedar acotado con scroll interno. */
+.modal-container-detalles > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
 }
 
 /* Cabecera */
@@ -1712,6 +1900,7 @@ body.body-bg.profile-standalone {
     align-items: center;
     padding: 20px 28px 16px 28px;
     border-bottom: 1px solid #e9ecef;
+    flex-shrink: 0;
 }
 
 .modal-header-detalles h3 {
@@ -1738,6 +1927,9 @@ body.body-bg.profile-standalone {
 /* Cuerpo */
 .modal-body-detalles {
     padding: 20px 28px;
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 /* Cabecera Interna (Ícono + Ubicación) */
@@ -1890,6 +2082,7 @@ body.body-bg.profile-standalone {
     gap: 12px;
     padding: 16px 28px 24px 28px;
     border-top: 1px solid #e9ecef;
+    flex-shrink: 0;
 }
 
 /* Estilo unificado para los tres botones del modal */
@@ -2053,6 +2246,45 @@ input[type="checkbox"]:disabled {
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
 }
 
+/* Botones de filtro por semáforo de vencimiento (Administrar Productos) — mismos colores que
+   .semaforo-vencimiento/.fila-semaforo-*, para que el botón se reconozca de inmediato con la fila
+   que filtra. Toggle: un clic activa el filtro (.activo), otro clic sobre el mismo lo quita. */
+.btn-filtro-semaforo {
+    color: #ffffff;
+    border: 2px solid transparent;
+    padding: 9px 18px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+
+.btn-filtro-semaforo:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.btn-filtro-semaforo.activo {
+    border-color: #1f2937;
+    box-shadow: 0 0 0 2px #ffffff inset, 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+.btn-filtro-semaforo.rojo { background-color: #e53935; }
+.btn-filtro-semaforo.amarillo { background-color: #f9a825; }
+.btn-filtro-semaforo.verde { background-color: #2e7d32; }
+
+/* Separador vertical entre grupos de botones de una cabecera (ej. Administrar Productos: crear
+   vs. ver/exportar/filtrar) — una barra "|" discreta, alineada con la altura de los botones. */
+.separador-botones-header {
+    display: inline-block;
+    width: 1px;
+    align-self: stretch;
+    background-color: #d1d5db;
+    margin: 0 4px;
+}
+
 /* --- 2. BARRA DE BÚSQUEDA --- */
 .search-container-productos {
     position: relative;
@@ -2109,6 +2341,73 @@ input[type="checkbox"]:disabled {
 .badge-estado {
     font-weight: 600;
     color: #374151;
+}
+
+/* --- RECONCILIACIÓN (Confirmación de Inventario) ---
+   Dashboard = réplica exacta de la cuadrícula de la hoja "ORIGINAL" del Excel real
+   (5 grupos de columnas UNIDADES/COSTO/SAP/FÍSICO/INDICADOR + Total SKU), no un rediseño
+   propio — por eso es una tabla normal (.styled-table) con clases solo para las celdas
+   que en el Excel llevan relleno de color. */
+.reconciliacion-dashboard-excel th {
+    white-space: nowrap;
+}
+
+.reconciliacion-dashboard-excel td {
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.celda-positiva {
+    background-color: #eaf6ec;
+    color: #1b5e20;
+}
+
+.celda-negativa {
+    background-color: #fdecea;
+    color: #b91c1c;
+}
+
+.celda-diferencia {
+    background-color: #eaf6ec;
+    color: #1b5e20;
+}
+
+.celda-indicador {
+    background-color: #eaf6ec;
+    color: #1b5e20;
+}
+
+.valor-positivo {
+    color: #2e7d32;
+    font-weight: 700;
+}
+
+.valor-negativo {
+    color: #d32f2f;
+    font-weight: 700;
+}
+
+.badge-observacion {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 12px;
+}
+
+.badge-observacion.ok {
+    background-color: #e8f5e9;
+    color: #1b5e20;
+}
+
+.badge-observacion.sobrante {
+    background-color: #eef2ff;
+    color: #3730a3;
+}
+
+.badge-observacion.faltante {
+    background-color: #fef2f2;
+    color: #b91c1c;
 }
 
 .badge-movimiento {
@@ -2205,10 +2504,13 @@ input[type="checkbox"]:disabled {
     background: #ffffff;
     width: 100%;
     max-width: 620px;
+    max-height: 90vh;
     border-radius: 12px;
     border: none;
     box-shadow: 0 15px 30px rgba(0, 0, 0, 0.18);
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
     transform: translateY(-15px);
     transition: transform 0.25s ease;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -2226,6 +2528,7 @@ input[type="checkbox"]:disabled {
     justify-content: space-between;
     align-items: center;
     border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
 }
 
 .modal-header h3 {
@@ -2256,6 +2559,9 @@ input[type="checkbox"]:disabled {
 /* Formulario Interior */
 .modal-form {
     padding: 24px 26px 20px;
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 /* Distribución en Grid de 2 Columnas */
@@ -2326,6 +2632,7 @@ input[type="checkbox"]:disabled {
     gap: 12px;
     border-top: 1px solid #e2e8f0;
     padding-top: 18px;
+    flex-shrink: 0;
 }
 
 /* Botón Cerrar (Gris pizarra) */
@@ -2618,6 +2925,20 @@ input[type="checkbox"]:disabled {
     color: #1b5e20;
 }
 
+/* Conteo #3 (desempate): solo aparece cuando #1 y #2 no coinciden, en naranja para que
+   se note que la posición está en conflicto hasta que se resuelva. */
+.btn-conteo-num.conflicto {
+    border-color: #b45309;
+    background-color: #fffbeb;
+    color: #b45309;
+}
+
+.btn-conteo-num.conflicto.hecho {
+    border-color: #2e7d32;
+    background-color: #e8f5e9;
+    color: #1b5e20;
+}
+
 .asignaciones-container,
 .stock-sap-container {
     display: flex;
@@ -2751,8 +3072,23 @@ input[type="checkbox"]:disabled {
     background-color: #eceef1;
 }
 
-.campana-notif-card.urgente {
+/* Mismos colores que el semáforo de vencimiento de Administrar Productos. */
+.campana-notif-card.rojo {
     border-left-color: #d32f2f;
+    background-color: #fdecea;
+}
+
+.campana-notif-card.amarillo {
+    border-left-color: #f9a825;
+    background-color: #fff8e1;
+}
+
+.campana-notif-card.rojo:hover {
+    background-color: #fbdedb;
+}
+
+.campana-notif-card.amarillo:hover {
+    background-color: #fff2c4;
 }
 
 .campana-notif-card.personal {
@@ -2959,4 +3295,270 @@ input[type="checkbox"]:disabled {
     background: #2e7d32;
     color: #ffffff;
     border-color: #2e7d32;
+}
+/* ==========================================================================
+   RÓTULO DE PRODUCCIÓN (Formato Conciliador)
+   Réplica de la hoja "ROTULO" del Excel de notificación de producción.
+   Medidas tomadas 1:1 del original: la hoja mide 27.7cm x 17.6cm (misma
+   proporción que el rango B1:M22 del Excel) y cada bloque conserva el mismo
+   cuerpo de letra en pt que tenía allá, para que impreso salga idéntico.
+   ========================================================================== */
+
+.rotulo-hoja {
+    width: 27.7cm;
+    height: 17.6cm;
+    /* Sin esto, al ser hijo flex de .rotulo-escala el navegador lo encoge para que entre en el
+       modal y se pierde la proporción real del rótulo (27.7 x 17.6 cm). El tamaño visible en
+       pantalla lo maneja el scale() del contenedor, no el ancho del elemento. */
+    flex-shrink: 0;
+    display: grid;
+    /* Anchos reales del Excel: columnas B..L = 123.63 unidades, M = 26 */
+    grid-template-columns: 82.6% 17.4%;
+    /* Alturas reales del Excel, normalizadas sobre 498.75pt totales */
+    grid-template-rows: 7.37% 26.5% 5.4% 28.6% 4.5% 27.7%;
+    background: #ffffff;
+    box-sizing: border-box;
+}
+
+.rotulo-celda {
+    border: 2px solid #000000;
+    /* Los bordes internos se comparten para no duplicar grosor */
+    margin: -1px 0 0 -1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    padding: 2px 6px;
+    box-sizing: border-box;
+    font-family: Calibri, 'Segoe UI', sans-serif;
+    font-weight: bold;
+    color: #000000;
+    line-height: 1;
+}
+
+/* Etiquetas (SKU / LOTE / FECHA VENCIMIENTO / Descripción / Día Juliano / N° Cajas) */
+.rotulo-lbl { font-size: 22pt; }
+.rotulo-hoja > .rotulo-lbl:nth-child(even) { font-size: 18pt; } /* etiquetas del bloque derecho */
+
+/* La etiqueta SKU comparte fila con la fecha de emisión, como en el original */
+.rotulo-lbl-sku {
+    justify-content: space-between;
+    padding: 2px 14px;
+}
+
+.rotulo-fecha-hoy {
+    font-size: 14pt;
+    font-weight: bold;
+}
+
+/* Valores — mismos cuerpos que el Excel */
+.rotulo-val-sku     { font-size: 170pt; }
+.rotulo-val-lote    { font-size: 140pt; }
+.rotulo-val-venc    { font-size: 100pt; }
+.rotulo-val-cajas   { font-size: 72pt; }
+.rotulo-val-desc    { font-size: 21pt; }
+.rotulo-val-juliano { font-size: 24pt; }
+
+/* Los textos largos del bloque derecho sí pueden partirse en varias líneas */
+.rotulo-val-desc,
+.rotulo-val-juliano {
+    white-space: normal;
+    line-height: 1.15;
+}
+
+/* Valores grandes: siempre en una sola línea.
+   line-height reducido a propósito — con line-height:1 la caja de línea mide lo mismo que el
+   cuerpo de la letra (incluyendo espacio para ascendentes/descendentes que estos valores no
+   usan, son dígitos y mayúsculas), y el texto quedaba recortado por el overflow:hidden de la
+   celda. Bajando la altura de línea el glifo se sigue viendo del MISMO tamaño que en el Excel,
+   pero su caja entra en la celda. */
+.rotulo-val-sku,
+.rotulo-val-lote,
+.rotulo-val-venc,
+.rotulo-val-cajas {
+    white-space: nowrap;
+    line-height: 0.75;
+}
+
+/* ---- Vista previa en pantalla: el rótulo real (27.7cm) no entra en un modal,
+        así que se escala. Al imprimir se quita la escala (ver @media print). ---- */
+.rotulo-escala {
+    transform: scale(0.62);
+    transform-origin: top center;
+    /* Compensa el hueco que deja el escalado para que el modal no quede con
+       un espacio vacío enorme debajo del rótulo */
+    height: calc(17.6cm * 0.62);
+    display: flex;
+    justify-content: center;
+}
+
+.rotulo-scroll {
+    overflow-x: auto;
+    overflow-y: auto;
+}
+
+.modal-container-rotulo {
+    max-width: 760px;
+}
+
+.rotulo-nota {
+    margin: 14px 0 0;
+    font-size: 13px;
+    color: #6b7280;
+    text-align: center;
+}
+
+.rotulo-nota.rotulo-nota-alerta {
+    color: #c77700;
+    font-weight: 600;
+}
+
+/* Botón "Generar Rótulo" de la tabla */
+.btn-rotulo {
+    background-color: #2e7d32;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background-color 0.2s ease;
+    white-space: nowrap;
+}
+
+.btn-rotulo:hover { background-color: #1b4d1f; }
+
+/* ==========================================================================
+   IMPRESIÓN DEL RÓTULO
+   Al imprimir se oculta TODO menos el rótulo, y este sale a tamaño real
+   (sin la escala de la vista previa), en una hoja horizontal.
+   ========================================================================== */
+@media print {
+    /* Oculta toda la aplicación (sidebar, tablas, campana, el modal entero...) MENOS el
+       contenedor de impresión. Ojo: un elemento con un ancestro en display:none no se puede
+       volver a mostrar desde el descendiente — por eso el JS MUEVE el rótulo a
+       #rotulo-print-area (hijo directo de <body>) antes de imprimir, y lo devuelve después. */
+    body.imprimiendo-rotulo > *:not(#rotulo-print-area) { display: none !important; }
+
+    #rotulo-print-area {
+        display: block !important;
+        position: absolute;
+        top: 0;
+        left: 0;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Sin escala al imprimir: el rótulo sale a tamaño real (27.7cm x 17.6cm) */
+    #rotulo-print-area .rotulo-hoja {
+        transform: none !important;
+        page-break-inside: avoid;
+    }
+
+    @page {
+        size: landscape;
+        margin: 8mm;
+    }
+}
+
+/* Fuera de impresión el contenedor no ocupa lugar ni se ve */
+#rotulo-print-area { display: none; }
+
+/* --- COLOR DE LA TARJETA DE POSICIÓN SEGÚN EL ESTADO DEL PRODUCTO ---
+   .ocupada ya deja la tarjeta verde (= Disponible, el caso normal). Las clases de abajo solo
+   se agregan cuando el estado es distinto de Disponible, y pisan ese verde. La clase sale de
+   `estado-` + el estado en minúsculas con guiones (mismo criterio en el render de PHP y en el
+   de JS), así que agregar un estado nuevo a obtenerEstadosProducto() solo pide sumar un bloque
+   acá — nada de lógica de colores desperdigada en el PHP o el JS. */
+
+/* Bloqueado → negro */
+.card-posicion.ocupada.estado-bloqueado {
+    border-color: #1f2937;
+    background-color: #f4f4f5;
+}
+.card-posicion.ocupada.estado-bloqueado .slot-box {
+    border-color: #1f2937;
+    background-color: #e4e4e7;
+}
+.card-posicion.ocupada.estado-bloqueado .label-posicion {
+    border-top-color: #1f2937;
+    background-color: #1f2937;
+}
+.card-posicion.ocupada.estado-bloqueado .label-posicion-pasillo { color: #d4d4d8; }
+.card-posicion.ocupada.estado-bloqueado .marca-agua-estado { color: #1f2937; }
+
+/* En Control De Calidad → azul */
+.card-posicion.ocupada.estado-en-control-de-calidad {
+    border-color: #1565c0;
+    background-color: #eff6ff;
+}
+.card-posicion.ocupada.estado-en-control-de-calidad .slot-box {
+    border-color: #1565c0;
+    background-color: #dbeafe;
+}
+.card-posicion.ocupada.estado-en-control-de-calidad .label-posicion {
+    border-top-color: #1565c0;
+    background-color: #1565c0;
+}
+.card-posicion.ocupada.estado-en-control-de-calidad .label-posicion-pasillo { color: #dbeafe; }
+.card-posicion.ocupada.estado-en-control-de-calidad .marca-agua-estado { color: #1565c0; }
+
+/* Defectuoso → rojo */
+.card-posicion.ocupada.estado-defectuoso {
+    border-color: #c62828;
+    background-color: #fef2f2;
+}
+.card-posicion.ocupada.estado-defectuoso .slot-box {
+    border-color: #c62828;
+    background-color: #fee2e2;
+}
+.card-posicion.ocupada.estado-defectuoso .label-posicion {
+    border-top-color: #c62828;
+    background-color: #c62828;
+}
+.card-posicion.ocupada.estado-defectuoso .label-posicion-pasillo { color: #fee2e2; }
+.card-posicion.ocupada.estado-defectuoso .marca-agua-estado { color: #c62828; }
+
+/* Marca de agua con el nombre del estado, superpuesta sobre los datos de la tarjeta.
+   Va ARRIBA de los slots (no detrás: los slot-box tienen fondo opaco y la taparían), pero con
+   opacidad baja y `pointer-events: none` para que se siga leyendo y se pueda seguir clickeando
+   la tarjeta a través de ella. Se posiciona solo sobre la grilla de datos — el footer con la
+   ubicación queda limpio, que es el dato que más se busca de un vistazo. */
+.marca-agua-estado {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    pointer-events: none;
+    padding: 0 6px 52px;
+    font-size: clamp(11px, 2.6vw, 17px);
+    font-weight: 800;
+    line-height: 1.1;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.22;
+    transform: rotate(-16deg);
+    user-select: none;
+}
+
+/* El footer con la ubicación se pinta por encima de la marca de agua: así la marca nunca
+   se le monta al dato más importante de la tarjeta, sin depender de calcular su alto. */
+.label-posicion {
+    position: relative;
+    z-index: 3;
+}
+
+.btn-editar-posicion {
+    z-index: 3;
 }

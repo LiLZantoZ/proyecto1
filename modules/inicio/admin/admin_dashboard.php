@@ -3,8 +3,14 @@
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
 
-// 2. Validar si el rol actual tiene acceso a este panel (1: Administrador, 2: Empleado)
-if (($_SESSION['usuario_rol'] ?? null) != 1 && ($_SESSION['usuario_rol'] ?? null) != 2) {
+// 2. Validar si el rol actual tiene acceso a este panel.
+// OJO: esta lista debe coincidir con el enrutamiento tras el login (UsuarioController.php,
+// auth.php y public/login.php). Si un rol se enruta aquí pero no figura en esta lista, se
+// produce un bucle infinito de redirecciones: el panel lo manda a login.php y login.php,
+// al ver la sesión activa, lo devuelve al panel.
+// 1: Administrador · 2: Empleado · 5: Notificador
+$rolesConAccesoAlPanel = [1, 2, 5];
+if (!in_array(($_SESSION['usuario_rol'] ?? null), $rolesConAccesoAlPanel)) {
     header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
     exit();
 }
@@ -25,8 +31,6 @@ if (!empty($imagenBD)) {
 } else {
     $imagenRuta = $imagenDefault;
 }
-include __DIR__ . '/../../inicio/layout/sidebar.php';
-
 ?>
 
 <!DOCTYPE html>
@@ -52,11 +56,20 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <!-- SCRIPT PARA BLOQUEAR LA FLECHA ATRÁS -->
 </head>
 <body>
+
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — ver nota en formato_conciliador.php sobre el
+// bug de Quirks Mode que causaba incluirlo antes del <!DOCTYPE html>.
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
+
     <!-- Contenedor del contenido principal (al lado del sidebar) -->
     <div class="content-area">
         <!-- Caja blanca para centrar el texto -->
         <div class="welcome-box">
-            <h1>Bienvenido Administrativo: <?php echo htmlspecialchars($nombreUsuario); ?></h1>
+            <!-- Encabezado neutro: a este panel llegan Administrador, Empleado y Notificador.
+                 El rol real se muestra en la línea de abajo. -->
+            <h1>Bienvenido: <?php echo htmlspecialchars($nombreUsuario); ?></h1>
             <p>Tu rol en el sistema es: <strong><?php echo htmlspecialchars($rolUsuario); ?></strong></p>
         </div>
     </div>

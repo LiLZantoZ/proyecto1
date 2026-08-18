@@ -2,14 +2,11 @@
 // 1. Protección de sesión y carga de configuración del sistema
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
+require_once __DIR__ . '/../../../config/permisos.php';
 require_once __DIR__ . '/../model_rendimiento.php';
 require_once __DIR__ . '/../../usuarios/model_usuarios.php';
 
-// Exclusivo del rol Administrador (1) — Empleado ya no tiene acceso a rendimiento
-if (($_SESSION['usuario_rol'] ?? null) != 1) {
-    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
-    exit();
-}
+requierePermiso('modulo_rendimiento', BASE_URL . '/public/login.php');
 
 // 2. Datos de la vista general (se renderizan directo, sin round-trip AJAX)
 $ranking = obtenerRankingUsuarios($pdo);
@@ -35,8 +32,6 @@ if (!empty($imagenBD)) {
     $imagenRuta = $imagenDefault;
 }
 
-// Incluir el sidebar
-include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -48,6 +43,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
+// antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
 
     <!-- TARJETA CONTENEDORA FLOTANTE -->
     <div class="card-productos-container">

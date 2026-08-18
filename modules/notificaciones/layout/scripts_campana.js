@@ -6,21 +6,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (!btn || !panel || !body) return;
 
-    const CLAVE_DESCARTADAS = 'campana_notif_descartadas_' + CAMPANA_USUARIO_ID;
     let ultimaListaNotificaciones = Array.isArray(CAMPANA_DATOS_INICIALES) ? CAMPANA_DATOS_INICIALES : [];
     let ultimaListaPersonales = Array.isArray(CAMPANA_DATOS_PERSONALES) ? CAMPANA_DATOS_PERSONALES : [];
-
-    function obtenerDescartadas() {
-        try {
-            return new Set(JSON.parse(localStorage.getItem(CLAVE_DESCARTADAS) || '[]'));
-        } catch (e) {
-            return new Set();
-        }
-    }
-
-    function guardarDescartadas(set) {
-        localStorage.setItem(CLAVE_DESCARTADAS, JSON.stringify(Array.from(set)));
-    }
 
     function escaparHtml(texto) {
         const div = document.createElement('div');
@@ -42,7 +29,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Notificaciones personales (ej. asignaciones): tienen dueño en el servidor (id_usuario_receptor),
-    // así que "descartar" marca leido=1 en la BD en vez de solo guardar en localStorage.
+    // así que "descartar" marca leido=1 en la BD.
     function marcarPersonalLeida(idNotificacion) {
         const params = new URLSearchParams();
         params.set('id_notificacion', idNotificacion);
@@ -70,9 +57,6 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     function renderizarNotificaciones() {
-        const descartadas = obtenerDescartadas();
-        const visiblesVencimiento = ultimaListaNotificaciones.filter(n => !descartadas.has(String(n.id)));
-
         const tarjetasPersonales = ultimaListaPersonales.map(n => `
             <div class="campana-notif-card personal" data-id="${n.id}">
                 <button type="button" class="campana-notif-cerrar campana-marcar-leida" data-id="${n.id}" title="Marcar como leída">
@@ -84,20 +68,23 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
         `);
 
-        const tarjetasVencimiento = visiblesVencimiento.map(n => {
-            const urgente = n.dias_restantes !== null && n.dias_restantes <= 210;
+        const tarjetasVencimiento = ultimaListaNotificaciones.map(n => {
+            // Mismos umbrales que clasificarSemaforoVencimiento() en model_productos.php —
+            // cada tarjeta se colorea según el semáforo real del producto, no un umbral aparte.
+            const semaforo = n.dias_restantes < 0 ? 'rojo' : 'amarillo';
+            const tituloVencimiento = semaforo === 'rojo' ? 'Vencido' : 'Por vencer';
             const fechaTexto = n.fecha_vencimiento ? formatearFecha(n.fecha_vencimiento) : 'N/A';
             const posicion = n.posicion_asignada ? n.posicion_asignada : 'Libre';
+            const diasTexto = n.dias_restantes !== null && n.dias_restantes !== undefined
+                ? (n.dias_restantes < 0 ? ` · ${Math.abs(n.dias_restantes)} días vencido` : ` · ${n.dias_restantes} días restantes`)
+                : '';
 
             return `
-                <div class="campana-notif-card${urgente ? ' urgente' : ''}" data-id="${n.id}" role="button" title="Ver en Notificaciones">
-                    <button type="button" class="campana-notif-cerrar" data-id="${n.id}" title="Descartar">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                    <p class="campana-notif-titulo">Por vencer: "${escaparHtml(n.nombre_producto)}"</p>
+                <div class="campana-notif-card ${semaforo}" data-id="${n.id}" role="button" title="Ver en Notificaciones">
+                    <p class="campana-notif-titulo">${tituloVencimiento}: "${escaparHtml(n.nombre_producto)}"</p>
                     <p class="campana-notif-meta">SKU: ${escaparHtml(n.Sku)}${n.lote ? ' · Lote: ' + escaparHtml(n.lote) : ''}</p>
                     <p class="campana-notif-meta">Posición: ${escaparHtml(posicion)}</p>
-                    <p class="campana-notif-fecha">Vence: ${fechaTexto}${n.dias_restantes !== null && n.dias_restantes !== undefined ? ' · ' + n.dias_restantes + ' días restantes' : ''}</p>
+                    <p class="campana-notif-fecha">Vence: ${fechaTexto}${diasTexto}</p>
                 </div>
             `;
         });
@@ -126,16 +113,8 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
 
-        body.querySelectorAll('.campana-notif-cerrar:not(.campana-marcar-leida)').forEach(botonCerrar => {
-            botonCerrar.addEventListener('click', function (e) {
-                e.stopPropagation();
-                const descartadas = obtenerDescartadas();
-                descartadas.add(this.dataset.id);
-                guardarDescartadas(descartadas);
-                renderizarNotificaciones();
-            });
-        });
-
+        // Las tarjetas de vencimiento ya no tienen botón de descartar (a pedido del usuario): solo
+        // desaparecen cuando el producto se elimina de verdad en Administrar Productos.
         body.querySelectorAll('.campana-notif-card:not(.personal)').forEach(tarjeta => {
             tarjeta.addEventListener('click', function () {
                 window.location.href = CAMPANA_BASE_URL + '/modules/notificaciones/views/notificaciones.php';
@@ -162,7 +141,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     renderizarNotificaciones();
-    setInterval(actualizarNotificaciones, 60000);
+    // Mismo ritmo de 15s que usa la tabla en vivo de Administrar Productos (y Posiciones,
+    // Conteo, etc.) — antes eran 60s, mucho más lento que el resto del sistema, así que un
+    // producto recién editado ahí podía tardar hasta un minuto en reflejarse acá.
+    setInterval(actualizarNotificaciones, 15000);
 
     btn.addEventListener('click', function (e) {
         e.stopPropagation();

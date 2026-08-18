@@ -192,6 +192,22 @@ function enviarFormularioAgregarTienda() {
         form.action = '../controller_tienda.php?accion=agregar_detalle';
         const inputs = form.querySelectorAll('input, textarea');
         inputs.forEach(input => { input.disabled = false; });
+
+        // Botón type="button" -> form.submit() salta la validación nativa de los `required`.
+        // Solo se puede agregar el producto si el SKU, el lote y la fecha de vencimiento están completos.
+        const sku = document.getElementById('sku_producto_tienda');
+        const lote = document.getElementById('lote_tienda');
+        const fecha = document.getElementById('fecha_vencimiento_tienda');
+        if (!sku?.value.trim() || !lote?.value.trim() || !fecha?.value.trim()) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Faltan datos',
+                text: 'Para agregar un producto se requieren el SKU, el lote y la fecha de vencimiento.',
+                confirmButtonColor: '#2e7d32'
+            });
+            return;
+        }
+
         form.submit();
     }
 }
@@ -352,9 +368,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 if (elTotal) elTotal.textContent = data.total;
                 if (elLibres) elLibres.textContent = data.libres;
-                if (elLibresPct) elLibresPct.textContent = data.porcentaje_libres;
+                if (elLibresPct) elLibresPct.textContent = data.porcentaje_libres.toFixed(2);
                 if (elOcupadas) elOcupadas.textContent = data.ocupadas;
-                if (elOcupadasPct) elOcupadasPct.textContent = data.porcentaje_ocupadas;
+                if (elOcupadasPct) elOcupadasPct.textContent = data.porcentaje_ocupadas.toFixed(2);
             })
             .catch(error => console.error('Error al actualizar estadísticas de tienda:', error));
     }
@@ -399,6 +415,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (error === 'vacio') mensajeError = 'Por favor completa los campos obligatorios.';
         else if (error === 'duplicado') mensajeError = 'Esta ubicación ya se encuentra registrada en el sistema.';
         else if (error === 'seccion_duplicada') mensajeError = 'Ya existe una sección con ese nombre.';
+        else if (error === 'sku_no_catalogado') mensajeError = 'Ese SKU no existe en el catálogo. Créalo primero en Administrar Productos → Agregar SKU.';
         else if (error === 'bd') mensajeError = 'Ocurrió un error al procesar la operación en la base de datos.';
         else mensajeError = 'Ocurrió un error inesperado.';
 

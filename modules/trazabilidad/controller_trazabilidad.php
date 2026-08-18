@@ -2,18 +2,25 @@
 // modules/trazabilidad/controller_trazabilidad.php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/../../config/helper_xlsx.php';
 require_once __DIR__ . '/model_trazabilidad.php';
 
-// Exclusivo del rol Administrador (1) — Empleado ya no tiene acceso a trazabilidad
-if (($_SESSION['usuario_rol'] ?? null) != 1) {
-    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
-    exit();
-}
+requierePermiso('modulo_trazabilidad', BASE_URL . '/public/login.php');
 
 $accion = $_GET['accion'] ?? '';
 
 switch ($accion) {
+
+    // -------------------------------------------------------------
+    // AJAX: PÁGINA DE LA TABLA (con búsqueda server-side)
+    // -------------------------------------------------------------
+    case 'obtener_pagina':
+        header('Content-Type: application/json');
+        $busqueda = trim($_GET['busqueda'] ?? '');
+        $pagina = (int) ($_GET['pagina'] ?? 1);
+        echo json_encode(obtenerTrazabilidadPaginada($pdo, $busqueda, $pagina));
+        exit();
 
     // -------------------------------------------------------------
     // EXPORTAR A EXCEL (.xlsx real: título, logo y bordes)

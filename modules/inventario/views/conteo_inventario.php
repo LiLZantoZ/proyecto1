@@ -2,23 +2,34 @@
 // 1. Protección de sesión y carga de configuración del sistema
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
+require_once __DIR__ . '/../../../config/permisos.php';
 require_once __DIR__ . '/../model_conteo_inventario.php';
-
-// Este módulo es exclusivo del rol Administrador (id_rol = 1)
-if (($_SESSION['usuario_rol'] ?? null) != 1) {
-    header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
-    exit();
-}
 
 $model = new ConteoInventarioModel();
 
 // Conteo (ciclo de 20 días) vigente; se crea uno nuevo automáticamente si el anterior ya venció
 $conteo = $model->obtenerOCrearConteoActual();
-$infoConteo = $model->obtenerInfoConteo($conteo);
-$colaboradores = $model->obtenerColaboradores();
-$usuarios = $model->obtenerUsuariosActivos();
 
-$tabActiva = $_GET['tab'] ?? 'conteo';
+// Acceso: el permiso estático 'modulo_inventario' (hoy solo Administrador) da acceso completo.
+// Sin ese permiso, igual se puede entrar SI un administrador asignó a este usuario algún
+// pasillo/sección en "Asignación De Personal" para el ciclo de conteo actual — pero en ese caso
+// el acceso queda limitado a la pestaña Conteo únicamente (ver más abajo).
+$accesoCompleto = tienePermiso('modulo_inventario');
+$accesoSoloAsignado = false;
+if (!$accesoCompleto) {
+    if ($model->tieneAsignacionActiva($_SESSION['usuario_id'] ?? null, $conteo['id_conteo'])) {
+        $accesoSoloAsignado = true;
+    } else {
+        header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
+        exit();
+    }
+}
+$puedeEditarConteo = tienePermiso('inventario_editar_conteo');
+
+$infoConteo = $model->obtenerInfoConteo($conteo);
+$usuarios = $accesoCompleto ? $model->obtenerUsuariosActivos() : [];
+
+$tabActiva = $accesoSoloAsignado ? 'conteo' : ($_GET['tab'] ?? 'conteo');
 if (!in_array($tabActiva, ['conteo', 'asignaciones', 'stock-sap', 'reconciliacion'], true)) {
     $tabActiva = 'conteo';
 }
@@ -33,6 +44,8 @@ if ($tabActiva === 'conteo') {
     $ultimaCarga = $model->obtenerUltimaCargaStock($conteo['id_conteo']);
 } elseif ($tabActiva === 'reconciliacion') {
     $reconciliacion = $model->obtenerReconciliacion($conteo['id_conteo']);
+    $resumenReconciliacion = $model->obtenerResumenReconciliacion($conteo['id_conteo']);
+    $stats = $model->obtenerEstadisticasConteo($conteo['id_conteo']);
 }
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
@@ -50,8 +63,6 @@ if (!empty($imagenBD)) {
     $imagenRuta = $imagenDefault;
 }
 
-// Incluir el sidebar
-include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -63,6 +74,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+
+<?php
+// Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
+// antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+include __DIR__ . '/../../inicio/layout/sidebar.php';
+?>
 
     <main class="content-area-tienda">
 
@@ -76,12 +93,23 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 </p>
             </div>
 
+            <?php if (!$accesoSoloAsignado): ?>
             <a href="<?php echo BASE_URL; ?>/modules/inventario/controller_conteo_inventario.php?accion=exportar_excel" class="btn-crear-posicion" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
                 <i class="fa-solid fa-file-excel"></i> Exportar Excel
             </a>
+            <?php endif; ?>
         </header>
 
-        <!-- 2. PESTAÑAS -->
+        <!-- 2. PESTAÑAS: si el acceso es solo por asignación (sin el permiso completo), únicamente
+             se muestra "Conteo" — el resto del módulo (asignar personal, cargar SAP, reconciliación)
+             queda fuera de alcance para ese usuario. -->
+        <?php if ($accesoSoloAsignado): ?>
+        <nav class="tabs-inventario">
+            <a href="?tab=conteo" class="tab-inventario activa">
+                <i class="fa-solid fa-clipboard-check"></i> Conteo
+            </a>
+        </nav>
+        <?php else: ?>
         <nav class="tabs-inventario">
             <a href="?tab=conteo" class="tab-inventario<?php echo $tabActiva === 'conteo' ? ' activa' : ''; ?>">
                 <i class="fa-solid fa-clipboard-check"></i> Conteo
@@ -96,6 +124,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <i class="fa-solid fa-scale-balanced"></i> Reconciliación
             </a>
         </nav>
+        <?php endif; ?>
 
         <?php if ($tabActiva === 'conteo'): ?>
             <?php include __DIR__ . '/partials/tab_conteo.php'; ?>
@@ -117,6 +146,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
     <script>
         const BASE_URL = '<?php echo BASE_URL; ?>';
         const CSRF_TOKEN = '<?php echo generarTokenCSRF(); ?>';
+        const INVENTARIO_PUEDE_EDITAR = <?php echo $puedeEditarConteo ? 'true' : 'false'; ?>;
     </script>
     <script src="<?php echo BASE_URL; ?>/modules/inventario/layouts/scripts_conteo_inventario.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/inventario/layouts/scripts_conteo_inventario.js'); ?>"></script>
 

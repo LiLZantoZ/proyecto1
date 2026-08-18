@@ -1,8 +1,14 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/model_posiciones.php';
 require_once __DIR__ . '/model_movimientos.php';
+require_once __DIR__ . '/../catalogo_sku/model_catalogo_sku.php';
+require_once __DIR__ . '/../../config/helper_xlsx.php';
+require_once __DIR__ . '/../../vendor/autoload.php';
+
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 $idActividad = registrarRendimientoAutomatico($conexion);
 
@@ -18,26 +24,22 @@ function describirEstiba($ubicacion, $sku, $lote, $cantidadCajas, $estibaComplet
     return implode(', ', $partes);
 }
 
-// Identificar rol del usuario actual (por ID, no por el nombre del rol que puede cambiar)
-$esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
-$esDespacho = (($_SESSION['usuario_rol'] ?? 0) == 4);
-$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
+// Cada acción de escritura exige su propio permiso — agregar_detalle/eliminar_detalle usan
+// un permiso distinto de crear/eliminar/actualizar_detalle porque Elevador y Despacho SÍ
+// pueden mover estibas (es su trabajo) aunque no puedan crear/eliminar posiciones ni editar
+// una estiba ya registrada; Empleado no tiene ninguno de los dos.
+$permisoRequeridoPorAccion = [
+    'crear'              => 'posiciones_crear',
+    'actualizar'         => 'posiciones_crear',
+    'importar'           => 'posiciones_crear',
+    'eliminar'           => 'posiciones_eliminar',
+    'actualizar_detalle' => 'posiciones_editar_detalle',
+    'agregar_detalle'    => 'posiciones_mover_estibas',
+    'eliminar_detalle'   => 'posiciones_mover_estibas',
+];
 
-// ACCIONES RESTRINGIDAS PARA EL ELEVADOR Y DESPACHO (Solo Administrador)
-$accionesRestringidasElevador = ['crear', 'eliminar', 'actualizar_detalle'];
-
-if (($esElevador || $esDespacho) && in_array($accion, $accionesRestringidasElevador)) {
-    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=acceso_denegado");
-    exit();
-}
-
-// EMPLEADO ES DE SOLO LECTURA EN ESTE MÓDULO: a diferencia de Elevador (que sí puede
-// agregar/sacar estibas como parte de su trabajo), Empleado no puede modificar nada aquí.
-$accionesEscrituraEmpleado = ['crear', 'eliminar', 'actualizar_detalle', 'agregar_detalle', 'eliminar_detalle'];
-
-if ($esEmpleado && in_array($accion, $accionesEscrituraEmpleado)) {
-    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=acceso_denegado");
-    exit();
+if (isset($permisoRequeridoPorAccion[$accion])) {
+    requierePermiso($permisoRequeridoPorAccion[$accion], BASE_URL . '/modules/posiciones/views/posiciones.php');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' || $accion === 'eliminar') {
@@ -50,24 +52,116 @@ switch ($accion) {
     case 'crear':
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ubicacion   = trim($_POST['ubicacion'] ?? '');
+            $pasillo     = trim($_POST['pasillo'] ?? '');
+            $seccion     = trim($_POST['seccion'] ?? '');
             $id_producto = $_POST['id_producto'] ?? null;
             $estado      = $_POST['estado'] ?? 'Disponible';
 
-            if (empty($ubicacion)) {
+            if (empty($ubicacion) || empty($pasillo) || empty($seccion)) {
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=vacio");
                 exit();
             }
 
-            if ($model->existeUbicacion($ubicacion)) {
+            if ($model->existeUbicacion($ubicacion, $pasillo, $seccion)) {
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=duplicado");
                 exit();
             }
 
-            if ($model->crear($ubicacion, $id_producto, $estado)) {
-                actualizarDetalleActividad($pdo, $idActividad, "Creó la posición {$ubicacion} (estado: {$estado})");
+            if ($model->crear($ubicacion, $pasillo, $seccion, $id_producto, $estado)) {
+                actualizarDetalleActividad($pdo, $idActividad, "Creó la posición {$ubicacion} (pasillo {$pasillo}, sección {$seccion}, estado: {$estado})");
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?exito=creada");
             } else {
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=bd");
+            }
+            exit();
+        }
+        break;
+
+    // --- EDITAR POSICIÓN (ubicación/pasillo/sección/estado de una posición ya creada) ---
+    case 'actualizar':
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $id_posicion = $_POST['id_posicion'] ?? null;
+            $ubicacion   = trim($_POST['ubicacion'] ?? '');
+            $pasillo     = trim($_POST['pasillo'] ?? '');
+            $seccion     = trim($_POST['seccion'] ?? '');
+            $estado      = $_POST['estado'] ?? 'Disponible';
+
+            if (empty($id_posicion) || empty($ubicacion) || empty($pasillo) || empty($seccion)) {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=vacio");
+                exit();
+            }
+
+            if ($model->existeUbicacion($ubicacion, $pasillo, $seccion, $id_posicion)) {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=duplicado");
+                exit();
+            }
+
+            if ($model->actualizar($id_posicion, $ubicacion, $pasillo, $seccion, $estado)) {
+                actualizarDetalleActividad($pdo, $idActividad, "Editó la posición #{$id_posicion}: ahora {$ubicacion} (pasillo {$pasillo}, sección {$seccion}, estado: {$estado})");
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?exito=actualizada");
+            } else {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=bd");
+            }
+            exit();
+        }
+        break;
+
+    // --- IMPORTAR POSICIONES DESDE EXCEL (crea las que faltan, actualiza pasillo/sección de las existentes) ---
+    case 'importar':
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (empty($_FILES['archivo_ubicaciones']['tmp_name'])) {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=archivo");
+                exit();
+            }
+
+            $extension = strtolower(pathinfo($_FILES['archivo_ubicaciones']['name'], PATHINFO_EXTENSION));
+            if (!in_array($extension, ['xlsx', 'xls'], true)) {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=formato");
+                exit();
+            }
+
+            try {
+                $spreadsheet = IOFactory::load($_FILES['archivo_ubicaciones']['tmp_name']);
+                $hoja = $spreadsheet->getActiveSheet();
+                $filasCrudas = $hoja->toArray(null, false, true, false);
+
+                if (empty($filasCrudas)) {
+                    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=vacio");
+                    exit();
+                }
+
+                $filas = [];
+                foreach ($filasCrudas as $i => $fila) {
+                    if ($i === 0) {
+                        continue; // encabezado: Pasillo / Sección / Ubicación
+                    }
+                    $ubicacion = trim((string) ($fila[2] ?? ''));
+                    if ($ubicacion === '') {
+                        continue; // fila separadora vacía
+                    }
+                    $filas[] = [
+                        'pasillo'   => trim((string) ($fila[0] ?? '')),
+                        'seccion'   => trim((string) ($fila[1] ?? '')),
+                        'ubicacion' => $ubicacion,
+                    ];
+                }
+
+                if (empty($filas)) {
+                    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=sin_datos");
+                    exit();
+                }
+
+                $resultado = $model->importarUbicaciones($filas);
+
+                if ($resultado !== false) {
+                    actualizarDetalleActividad($pdo, $idActividad, "Importó ubicaciones desde Excel: {$resultado['insertadas']} creadas, {$resultado['actualizadas']} actualizadas, {$resultado['ya_existian']} sin cambios");
+                    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?exito=ubicaciones_importadas&creadas={$resultado['insertadas']}&actualizadas={$resultado['actualizadas']}");
+                } else {
+                    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=bd");
+                }
+            } catch (\Throwable $e) {
+                error_log("Error al importar ubicaciones: " . $e->getMessage());
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=lectura");
             }
             exit();
         }
@@ -150,12 +244,20 @@ switch ($accion) {
             $observaciones     = trim($_POST['observaciones'] ?? '');
             $id_usuario_registro = $_SESSION['usuario_id'] ?? null;
 
-            if (empty($id_posicion) || empty($sku_producto)) {
+            if (empty($id_posicion) || empty($sku_producto) || empty($lote) || empty($fecha_vencimiento)) {
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=vacio");
                 exit();
             }
 
-            if ($model->agregarProductos($id_posicion, $sku_producto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote, $id_usuario_registro)) {
+            // El SKU debe existir en el catálogo: cada estiba nueva crea su propia fila de
+            // producto (enlazada por id_producto), así que necesita nombre/cont. neto reales.
+            $skuCatalogo = obtenerSkuPorCodigo($pdo, $sku_producto);
+            if (!$skuCatalogo) {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=sku_no_catalogado");
+                exit();
+            }
+
+            if ($model->agregarProductos($id_posicion, $sku_producto, $skuCatalogo['nombre_producto'], $skuCatalogo['cont_neto'], $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote, $id_usuario_registro)) {
                 $posicionActual = $model->obtenerPorId($id_posicion);
                 $ubicacionTexto = $posicionActual['ubicacion'] ?? "#{$id_posicion}";
                 $detalle = "Agregó una estiba: " . describirEstiba($ubicacionTexto, $sku_producto, $lote, $cantidad_cajas, $estiba_completa, $fecha_vencimiento);
@@ -172,6 +274,40 @@ switch ($accion) {
         }
         break;
 
+    // --- EXPORTAR EXCEL (todas las posiciones, sin filtrar ni paginar) ---
+    case 'exportar_excel':
+        $registros = $model->obtenerTodasParaExportar();
+        $logoPath  = __DIR__ . '/../../assets/img/logonutrium.png';
+
+        $encabezados = ['Pasillo', 'Sección', 'Ubicación', 'Estado', 'SKU', 'Cajas', 'Lote', 'Vence'];
+        $filas = [];
+        foreach ($registros as $reg) {
+            $cajasTexto = $reg['estiba_completa'] == 1
+                ? 'Estiba completa'
+                : (!empty($reg['cantidad_cajas']) ? $reg['cantidad_cajas'] : '');
+            $filas[] = [
+                $reg['pasillo'] ?? '',
+                $reg['seccion_fisica'] ?? '',
+                $reg['ubicacion'],
+                $reg['estado'],
+                $reg['skus_asignados'] ?? '',
+                $cajasTexto,
+                $reg['lote'] ?? '',
+                !empty($reg['fecha_vencimiento']) ? date('d/m/Y', strtotime($reg['fecha_vencimiento'])) : ''
+            ];
+        }
+
+        generarXlsxDescargable(
+            'posiciones_' . date('Y-m-d_His') . '.xlsx',
+            'Posiciones',
+            'Posiciones De Bodega',
+            $encabezados,
+            $filas,
+            $logoPath,
+            [0 => 10, 1 => 10, 2 => 16, 3 => 14, 4 => 16, 5 => 16, 6 => 18, 7 => 14]
+        );
+        break;
+
     // --- ESTADÍSTICAS DE OCUPACIÓN (JSON para el panel en tiempo real) ---
     case 'estadisticas':
         header('Content-Type: application/json');
@@ -179,11 +315,25 @@ switch ($accion) {
         exit();
         break;
 
-    // --- RESUMEN DE CAJAS Y ESTIBAS SEGÚN EL BUSCADOR (JSON en tiempo real) ---
+    // --- RESUMEN DE CAJAS Y ESTIBAS SEGÚN LOS 3 BUSCADORES + ESTADO (JSON en tiempo real) ---
     case 'resumen_busqueda':
         header('Content-Type: application/json');
-        $busqueda = trim($_GET['busqueda'] ?? '');
-        echo json_encode($model->obtenerResumenCajasEstibas($busqueda));
+        $busquedaPasillo   = trim($_GET['pasillo'] ?? '');
+        $busquedaSeccion   = trim($_GET['seccion'] ?? '');
+        $busquedaUbicacion = trim($_GET['ubicacion'] ?? '');
+        $estadoFiltro      = trim($_GET['estado'] ?? 'total');
+        echo json_encode($model->obtenerResumenCajasEstibas($busquedaPasillo, $busquedaSeccion, $busquedaUbicacion, $estadoFiltro));
+        exit();
+
+    // --- PÁGINA DE POSICIONES SEGÚN LOS 3 BUSCADORES + ESTADO (JSON para la grilla AJAX) ---
+    case 'obtener_pagina':
+        header('Content-Type: application/json');
+        $busquedaPasillo   = trim($_GET['pasillo'] ?? '');
+        $busquedaSeccion   = trim($_GET['seccion'] ?? '');
+        $busquedaUbicacion = trim($_GET['ubicacion'] ?? '');
+        $estadoFiltro      = trim($_GET['estado'] ?? 'total');
+        $pagina            = $_GET['pagina'] ?? 1;
+        echo json_encode($model->obtenerTodasPaginado($busquedaPasillo, $busquedaSeccion, $busquedaUbicacion, $estadoFiltro, $pagina));
         exit();
 
     // --- OBTENER DETALLE (JSON para modales) ---
@@ -198,8 +348,6 @@ switch ($accion) {
     // --- ACCIÓN POR DEFECTO ---
     case 'index':
     default:
-        $busqueda = $_GET['busqueda'] ?? '';
-        $posiciones = $model->obtenerTodas($busqueda);
         break;
 
     // --- ACCIÓN: ACTUALIZAR DETALLE DE POSICIÓN (UPDATE) ---
@@ -218,7 +366,13 @@ switch ($accion) {
                 exit();
             }
 
-            if ($model->actualizarDetalle($id_posicion, $sku_producto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote)) {
+            $skuCatalogo = obtenerSkuPorCodigo($pdo, $sku_producto);
+            if (!$skuCatalogo) {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=sku_no_catalogado");
+                exit();
+            }
+
+            if ($model->actualizarDetalle($id_posicion, $sku_producto, $skuCatalogo['nombre_producto'], $skuCatalogo['cont_neto'], $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote)) {
                 $posicionActual = $model->obtenerPorId($id_posicion);
                 $ubicacionTexto = $posicionActual['ubicacion'] ?? "#{$id_posicion}";
                 $detalle = "Editó una estiba: " . describirEstiba($ubicacionTexto, $sku_producto, $lote, $cantidad_cajas, $estiba_completa, $fecha_vencimiento);

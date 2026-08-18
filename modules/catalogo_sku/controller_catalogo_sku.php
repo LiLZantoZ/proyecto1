@@ -2,6 +2,7 @@
 // modules/catalogo_sku/controller_catalogo_sku.php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/model_catalogo_sku.php';
 require_once __DIR__ . '/../../vendor/autoload.php';
 
@@ -9,19 +10,13 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 
 $idActividad = registrarRendimientoAutomatico($conexion);
 
-// Identificar el rol por ID (no por el nombre del rol, que puede cambiar)
-$esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
-$esDespacho = (($_SESSION['usuario_rol'] ?? 0) == 4);
-$esEmpleado = (($_SESSION['usuario_rol'] ?? 0) == 2);
-
-// ACCIONES RESTRINGIDAS PARA EL ELEVADOR, DESPACHO Y EMPLEADO (igual que en Administrar Productos)
-$accionesRestringidasElevador = ['crear', 'editar', 'importar'];
+// Acciones de escritura del catálogo de SKU (igual que en Administrar Productos)
+$accionesDeEscritura = ['crear', 'editar', 'importar'];
 
 $accion = $_GET['accion'] ?? $_POST['accion'] ?? '';
 
-if (($esElevador || $esDespacho || $esEmpleado) && in_array($accion, $accionesRestringidasElevador)) {
-    header("Location: " . BASE_URL . "/modules/productos/views/productos.php?error=acceso_denegado");
-    exit();
+if (in_array($accion, $accionesDeEscritura)) {
+    requierePermiso('productos_escribir', BASE_URL . '/modules/productos/views/productos.php');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -94,6 +89,8 @@ switch ($accion) {
             $unidades_por_caja   = trim($_POST['unidades_por_caja'] ?? '');
             $cajas_por_estiba    = trim($_POST['cajas_por_estiba'] ?? '');
             $unidades_por_estiba = trim($_POST['unidades_por_estiba'] ?? '');
+            $negocio             = trim($_POST['negocio'] ?? '');
+            $marca               = trim($_POST['marca'] ?? '');
 
             if (empty($sku) || empty($nombre_producto)) {
                 header("Location: {$redirectUrl}?error=vacio");
@@ -105,7 +102,7 @@ switch ($accion) {
                 exit;
             }
 
-            $resultado = actualizarSku($pdo, $sku, $nombre_producto, $cont_neto, $unidades_por_caja, $cajas_por_estiba, $unidades_por_estiba);
+            $resultado = actualizarSku($pdo, $sku, $nombre_producto, $cont_neto, $unidades_por_caja, $cajas_por_estiba, $unidades_por_estiba, $negocio, $marca);
 
             if ($resultado) {
                 actualizarDetalleActividad($pdo, $idActividad, "Editó el SKU {$sku}: \"{$nombre_producto}\"" . (!empty($cont_neto) ? ", cont. neto {$cont_neto}" : ''));
@@ -188,6 +185,16 @@ switch ($accion) {
             exit();
         }
         break;
+
+    // -------------------------------------------------------------
+    // AJAX: PÁGINA DEL CATÁLOGO (con búsqueda server-side)
+    // -------------------------------------------------------------
+    case 'obtener_pagina':
+        header('Content-Type: application/json');
+        $busqueda = trim($_GET['busqueda'] ?? '');
+        $pagina = (int) ($_GET['pagina'] ?? 1);
+        echo json_encode(obtenerCatalogoSkuPaginado($pdo, $busqueda, $pagina));
+        exit();
 
     // -------------------------------------------------------------
     // CONSULTA AJAX

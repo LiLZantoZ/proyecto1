@@ -198,14 +198,61 @@ class TiendaModel {
     // DETALLE / ESTIBAS
     // ============================================================
 
-    public function agregarDetalle($id_posicion, $sku_producto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null, $id_usuario_registro = null) {
+    // La columna posiciones_tienda.estado es un espejo de la ocupación real (tener o no filas en
+    // detalle_posiciones_tienda); no se calcula al leer, así que hay que refrescarla después de cada
+    // alta/baja de estiba. Si se queda vieja, el Excel exportado reporta como "Disponible"
+    // posiciones que ya tienen producto encima — la UI de tarjetas no lo delata porque se guía
+    // por skus_asignados, no por esta columna.
+    private function sincronizarEstado($id_posicion) {
         try {
-            $sql = "INSERT INTO detalle_posiciones_tienda (id_posicion, sku_producto, lote, cantidad_cajas, estiba_completa, fecha_vencimiento, observaciones, id_usuario_registro)
-                    VALUES (:id_posicion, :sku_producto, :lote, :cantidad_cajas, :estiba_completa, :fecha_vencimiento, :observaciones, :id_usuario_registro)";
+            $sql = "UPDATE posiciones_tienda p
+                    SET p.estado = CASE
+                            WHEN EXISTS (SELECT 1 FROM detalle_posiciones_tienda d WHERE d.id_posicion = p.id_posicion)
+                                THEN 'Ocupado'
+                            ELSE 'Disponible'
+                        END
+                    WHERE p.id_posicion = :id_posicion";
             $stmt = $this->db->prepare($sql);
-            return $stmt->execute([
+            return $stmt->execute([':id_posicion' => $id_posicion]);
+        } catch (PDOException $e) {
+            error_log("Error en sincronizarEstado: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    // Crea también su propia fila en `productos` (enlazada por id_producto, FK real) para que
+    // esta posición aparezca en Administrar Productos como una fila propia, editable/eliminable
+    // sin afectar a otras posiciones con el mismo SKU — un mismo producto se duplica tantas veces
+    // como se guarde en distintas posiciones (a pedido explícito del usuario 2026-08-14,
+    // revirtiendo el bloqueo de la pasada anterior del mismo día). Mismo criterio que en Bodega
+    // (model_posiciones.php::agregarProductos()). $nombreProducto/$contNeto vienen del catálogo de
+    // SKU (el llamador ya validó que el SKU existe).
+    public function agregarDetalle($id_posicion, $sku_producto, $nombreProducto, $contNeto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null, $id_usuario_registro = null) {
+        try {
+            $this->db->beginTransaction();
+
+            $stmtProducto = $this->db->prepare(
+                "INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto)
+                 VALUES (:sku, :nombre, :lote, :fecha, 'Disponible', :cont_neto)"
+            );
+            $stmtProducto->execute([
+                ':sku'       => $sku_producto,
+                ':nombre'    => $nombreProducto,
+                // productos.lote es NOT NULL (a diferencia de detalle_posiciones_tienda.lote,
+                // que sí acepta NULL) — de ahí el fallback a '' solo para esta tabla.
+                ':lote'      => $lote ?: '',
+                ':fecha'     => $fecha_vencimiento,
+                ':cont_neto' => $contNeto,
+            ]);
+            $idProducto = (int) $this->db->lastInsertId();
+
+            $sql = "INSERT INTO detalle_posiciones_tienda (id_posicion, sku_producto, id_producto, lote, cantidad_cajas, estiba_completa, fecha_vencimiento, observaciones, id_usuario_registro)
+                    VALUES (:id_posicion, :sku_producto, :id_producto, :lote, :cantidad_cajas, :estiba_completa, :fecha_vencimiento, :observaciones, :id_usuario_registro)";
+            $stmt = $this->db->prepare($sql);
+            $exito = $stmt->execute([
                 ':id_posicion'         => $id_posicion,
                 ':sku_producto'        => $sku_producto,
+                ':id_producto'         => $idProducto,
                 ':lote'                => !empty($lote) ? $lote : null,
                 ':cantidad_cajas'      => $cantidad_cajas,
                 ':estiba_completa'     => $estiba_completa,
@@ -213,17 +260,64 @@ class TiendaModel {
                 ':observaciones'       => $observaciones,
                 ':id_usuario_registro' => $id_usuario_registro
             ]);
+
+            if (!$exito) {
+                $this->db->rollBack();
+                return false;
+            }
+
+            $this->sincronizarEstado($id_posicion);
+
+            $this->db->commit();
+            return true;
         } catch (PDOException $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             error_log("Error en agregarDetalle: " . $e->getMessage());
             return false;
         }
     }
 
-    // No modifica id_usuario_registro: conserva siempre a quien agregó la estiba originalmente
-    public function actualizarDetalle($id_posicion, $sku_producto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null) {
+    // No modifica id_usuario_registro: conserva siempre a quien agregó la estiba originalmente.
+    // Si la posición ya tiene una fila de producto propia enlazada (id_producto), se actualiza esa
+    // misma fila; si no (fila vieja no migrada), se crea y se enlaza en este momento.
+    public function actualizarDetalle($id_posicion, $sku_producto, $nombreProducto, $contNeto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null) {
         try {
+            $this->db->beginTransaction();
+
+            // detalle_posiciones_tienda.lote acepta NULL; productos.lote es NOT NULL, de ahí
+            // las dos variantes (mismo caso que en agregarDetalle()).
+            $loteFinal = !empty($lote) ? $lote : null;
+            $loteProducto = $lote ?: '';
+
+            $stmtActual = $this->db->prepare("SELECT id_producto FROM detalle_posiciones_tienda WHERE id_posicion = :id_posicion LIMIT 1");
+            $stmtActual->execute([':id_posicion' => $id_posicion]);
+            $idProducto = $stmtActual->fetchColumn();
+
+            if ($idProducto) {
+                $stmtProducto = $this->db->prepare(
+                    "UPDATE productos SET Sku = :sku, nombre_producto = :nombre, lote = :lote, fecha_vencimiento = :fecha, cont_neto = :cont_neto WHERE id = :id_producto"
+                );
+                $stmtProducto->execute([
+                    ':sku' => $sku_producto, ':nombre' => $nombreProducto, ':lote' => $loteProducto,
+                    ':fecha' => $fecha_vencimiento, ':cont_neto' => $contNeto, ':id_producto' => $idProducto,
+                ]);
+            } else {
+                $stmtProducto = $this->db->prepare(
+                    "INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto)
+                     VALUES (:sku, :nombre, :lote, :fecha, 'Disponible', :cont_neto)"
+                );
+                $stmtProducto->execute([
+                    ':sku' => $sku_producto, ':nombre' => $nombreProducto, ':lote' => $loteProducto,
+                    ':fecha' => $fecha_vencimiento, ':cont_neto' => $contNeto,
+                ]);
+                $idProducto = (int) $this->db->lastInsertId();
+            }
+
             $sql = "UPDATE detalle_posiciones_tienda
                     SET sku_producto = :sku_producto,
+                        id_producto = :id_producto,
                         lote = :lote,
                         cantidad_cajas = :cantidad_cajas,
                         estiba_completa = :estiba_completa,
@@ -231,16 +325,30 @@ class TiendaModel {
                         observaciones = :observaciones
                     WHERE id_posicion = :id_posicion";
             $stmt = $this->db->prepare($sql);
-            return $stmt->execute([
+            $exito = $stmt->execute([
                 ':id_posicion'       => $id_posicion,
                 ':sku_producto'      => $sku_producto,
-                ':lote'              => !empty($lote) ? $lote : null,
+                ':id_producto'       => $idProducto,
+                ':lote'              => $loteFinal,
                 ':cantidad_cajas'    => $cantidad_cajas,
                 ':estiba_completa'   => $estiba_completa,
                 ':fecha_vencimiento' => $fecha_vencimiento,
                 ':observaciones'     => $observaciones
             ]);
+
+            if (!$exito) {
+                $this->db->rollBack();
+                return false;
+            }
+
+            $this->sincronizarEstado($id_posicion);
+
+            $this->db->commit();
+            return true;
         } catch (PDOException $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             error_log("Error en actualizarDetalle: " . $e->getMessage());
             return false;
         }
@@ -268,7 +376,11 @@ class TiendaModel {
         try {
             $sql = "DELETE FROM detalle_posiciones_tienda WHERE id_posicion = :id_posicion";
             $stmt = $this->db->prepare($sql);
-            return $stmt->execute([':id_posicion' => $id_posicion]);
+            $exito = $stmt->execute([':id_posicion' => $id_posicion]);
+            if ($exito) {
+                $this->sincronizarEstado($id_posicion);
+            }
+            return $exito;
         } catch (PDOException $e) {
             error_log("Error en eliminarDetallePorPosicion: " . $e->getMessage());
             return false;
@@ -313,12 +425,13 @@ class TiendaModel {
             $ocupadas = (int) $this->db->query("SELECT COUNT(DISTINCT id_posicion) FROM detalle_posiciones_tienda")->fetchColumn();
             $libres = $total - $ocupadas;
 
+            // Porcentajes SIN redondear (valor exacto) — la vista decide cuántos decimales mostrar.
             return [
                 'total'               => $total,
                 'ocupadas'            => $ocupadas,
                 'libres'              => $libres,
-                'porcentaje_ocupadas' => $total > 0 ? round(($ocupadas / $total) * 100) : 0,
-                'porcentaje_libres'   => $total > 0 ? round(($libres / $total) * 100) : 0,
+                'porcentaje_ocupadas' => $total > 0 ? ($ocupadas / $total) * 100 : 0,
+                'porcentaje_libres'   => $total > 0 ? ($libres / $total) * 100 : 0,
             ];
         } catch (PDOException $e) {
             error_log("Error en obtenerEstadisticas: " . $e->getMessage());

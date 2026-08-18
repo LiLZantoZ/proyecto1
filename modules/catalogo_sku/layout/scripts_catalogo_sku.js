@@ -18,6 +18,8 @@ function abrirModalEditarSku(datos) {
     document.getElementById('editar_sku_sku').value = datos.sku;
     document.getElementById('editar_sku_nombre').value = datos.nombre_producto || '';
     document.getElementById('editar_sku_cont_neto').value = datos.cont_neto || '';
+    document.getElementById('editar_sku_negocio').value = datos.negocio || '';
+    document.getElementById('editar_sku_marca').value = datos.marca || '';
     document.getElementById('editar_sku_und_caja').value = datos.unidades_por_caja || '';
     document.getElementById('editar_sku_cajas_estiba').value = datos.cajas_por_estiba || '';
     document.getElementById('editar_sku_und_estiba').value = datos.unidades_por_estiba || '';
@@ -42,14 +44,94 @@ function cerrarModalVerSkus() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-    // Búsqueda en tiempo real dentro del catálogo de SKU
+    // --- BÚSQUEDA + PAGINACIÓN SERVER-SIDE (483+ SKU reales — antes se cargaban todos de
+    // una vez en el modal y el buscador solo filtraba lo ya cargado en el HTML) ---
+    const tbodyCatalogo = document.getElementById('tbody-catalogo-sku');
     const buscadorSku = document.getElementById('buscador-catalogo-sku');
+    const catalogoTextoPaginacion = document.getElementById('catalogo-paginacion-texto');
+    const btnCatalogoPaginaAnterior = document.getElementById('btn-catalogo-pagina-anterior');
+    const btnCatalogoPaginaSiguiente = document.getElementById('btn-catalogo-pagina-siguiente');
+
+    // Arrancan sincronizadas con lo que ya renderizó PHP (no en 1/1 a secas) — si no,
+    // "Siguiente" no hace nada la primera vez porque catalogoPaginaActual < catalogoTotalPaginas da falso.
+    let catalogoPaginaActual = CATALOGO_SKU_PAGINA_ACTUAL;
+    let catalogoTotalPaginas = CATALOGO_SKU_TOTAL_PAGINAS;
+    let temporizadorBusquedaCatalogo;
+
+    function escaparHtmlCatalogo(texto) {
+        const div = document.createElement('div');
+        div.textContent = texto ?? '';
+        return div.innerHTML;
+    }
+
+    function puedeEscribirCatalogo() {
+        return document.querySelector('#tabla-catalogo-sku thead th:last-child')?.textContent.trim() === 'Acciones';
+    }
+
+    function renderizarFilasCatalogo(filas) {
+        const conAcciones = puedeEscribirCatalogo();
+
+        if (!filas.length) {
+            tbodyCatalogo.innerHTML = `<tr><td colspan="${conAcciones ? 6 : 5}" class="sin-registros">No hay SKU que coincidan con la búsqueda.</td></tr>`;
+            return;
+        }
+
+        tbodyCatalogo.innerHTML = filas.map(s => `
+            <tr data-sku="${escaparHtmlCatalogo(s.sku)}">
+                <td><strong>${escaparHtmlCatalogo(s.sku)}</strong></td>
+                <td>${escaparHtmlCatalogo(s.nombre_producto)}</td>
+                <td>${s.cont_neto ? escaparHtmlCatalogo(s.cont_neto) : 'N/A'}</td>
+                <td>${s.unidades_por_caja ?? 'N/A'}</td>
+                <td>${s.cajas_por_estiba ?? 'N/A'}</td>
+                ${conAcciones ? `
+                <td class="acciones-cell">
+                    <button type="button" class="btn-accion-icon btn-editar btn-editar-sku" title="Editar SKU" data-sku="${escaparHtmlCatalogo(s.sku)}">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                    </button>
+                </td>` : ''}
+            </tr>
+        `).join('');
+    }
+
+    function cargarPaginaCatalogo(pagina) {
+        const params = new URLSearchParams({ accion: 'obtener_pagina', pagina: pagina, busqueda: buscadorSku.value.trim() });
+
+        fetch(`${BASE_URL}/modules/catalogo_sku/controller_catalogo_sku.php?${params.toString()}`)
+            .then(response => response.json())
+            .then(data => {
+                catalogoPaginaActual = data.pagina_actual;
+                catalogoTotalPaginas = data.total_paginas;
+                CATALOGO_SKU_FILAS_ACTUALES = data.filas;
+
+                renderizarFilasCatalogo(data.filas);
+                catalogoTextoPaginacion.textContent = `Página ${catalogoPaginaActual} de ${catalogoTotalPaginas} (${data.total} SKU)`;
+                btnCatalogoPaginaAnterior.disabled = catalogoPaginaActual <= 1;
+                btnCatalogoPaginaSiguiente.disabled = catalogoPaginaActual >= catalogoTotalPaginas;
+            })
+            .catch(error => console.error('Error al cargar el catálogo de SKU:', error));
+    }
+
     if (buscadorSku) {
         buscadorSku.addEventListener('input', function () {
-            const filtro = this.value.toLowerCase().trim();
-            document.querySelectorAll('#tabla-catalogo-sku tbody tr').forEach(fila => {
-                fila.style.display = fila.textContent.toLowerCase().includes(filtro) ? '' : 'none';
-            });
+            clearTimeout(temporizadorBusquedaCatalogo);
+            temporizadorBusquedaCatalogo = setTimeout(() => cargarPaginaCatalogo(1), 300);
+        });
+    }
+
+    if (btnCatalogoPaginaAnterior) {
+        btnCatalogoPaginaAnterior.addEventListener('click', () => { if (catalogoPaginaActual > 1) cargarPaginaCatalogo(catalogoPaginaActual - 1); });
+    }
+    if (btnCatalogoPaginaSiguiente) {
+        btnCatalogoPaginaSiguiente.addEventListener('click', () => { if (catalogoPaginaActual < catalogoTotalPaginas) cargarPaginaCatalogo(catalogoPaginaActual + 1); });
+    }
+
+    if (tbodyCatalogo) {
+        tbodyCatalogo.addEventListener('click', function (e) {
+            const btnEditar = e.target.closest('.btn-editar-sku');
+            if (btnEditar) {
+                const sku = CATALOGO_SKU_FILAS_ACTUALES.find(s => String(s.sku) === btnEditar.dataset.sku);
+                if (sku) abrirModalEditarSku(sku);
+            }
         });
     }
 

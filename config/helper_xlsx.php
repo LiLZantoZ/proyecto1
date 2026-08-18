@@ -3,6 +3,8 @@
 // Generador reutilizable de archivos .xlsx reales (formato OOXML nativo de Excel,
 // sin advertencias de "el formato no coincide con la extensión"), con título,
 // logo embebido, encabezados en negrita y bordes en toda la tabla.
+// Soporta una o varias hojas (generarXlsxDescargable = 1 hoja; generarXlsxMultiHojaDescargable
+// = N hojas, ej. "Productos" + "Skus" en un mismo archivo).
 
 // Escapa texto para insertarlo de forma segura dentro de XML (OOXML)
 function xmlEscape($texto) {
@@ -21,27 +23,15 @@ function columnaExcel($indice) {
     return $letra;
 }
 
-// Genera y envía al navegador un .xlsx descargable.
-// $encabezados: array de nombres de columna.
-// $filas: array de arrays (cada uno con la misma cantidad de valores que $encabezados).
-// $logoPath: ruta a una imagen (opcional) que se incrusta en la última columna de la fila 1.
-// $anchosColumnas: array opcional [indice => ancho] para ajustar el ancho de columnas.
-function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezados, $filas, $logoPath = null, $anchosColumnas = []) {
-    if (!class_exists('ZipArchive')) {
-        http_response_code(500);
-        echo "No se pudo generar el Excel: la extensión 'zip' de PHP no está habilitada en el servidor.";
-        exit();
-    }
-
+// Arma el XML de una sola hoja (worksheets/sheetN.xml). $conLogo indica si esta hoja debe
+// llevar la referencia al dibujo del logo (solo la primera hoja del archivo lo lleva).
+function construirHojaXml($titulo, $encabezados, $filas, $anchosColumnas, $conLogo) {
     $numColumnas = count($encabezados);
     $colLetras = [];
     for ($i = 0; $i < $numColumnas; $i++) {
         $colLetras[] = columnaExcel($i);
     }
 
-    $tieneLogo = !empty($logoPath) && file_exists($logoPath);
-
-    // ---------- xl/worksheets/sheet1.xml ----------
     $filasXml = '';
 
     // Fila 1: título (combinado) + celda del logo en la última columna
@@ -50,7 +40,7 @@ function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezad
 
     $filasXml .= '<row r="1" ht="40" customHeight="1">';
     $filasXml .= '<c r="A1" t="inlineStr" s="1"><is><t xml:space="preserve">' . xmlEscape($titulo) . '</t></is></c>';
-    if ($tieneLogo) {
+    if ($conLogo) {
         $filasXml .= '<c r="' . $colLogo . '1" s="4"/>';
     }
     $filasXml .= '</row>';
@@ -93,9 +83,9 @@ function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezad
         ? '<mergeCells count="1"><mergeCell ref="A1:' . $colTituloFin . '1"/></mergeCells>'
         : '';
 
-    $drawingRef = $tieneLogo ? '<drawing r:id="rId1"/>' : '';
+    $drawingRef = $conLogo ? '<drawing r:id="rId1"/>' : '';
 
-    $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
         . '<dimension ref="A1:' . $ultimaColumna . $ultimaFila . '"/>'
         . $colsXml
@@ -103,8 +93,26 @@ function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezad
         . $mergeXml
         . $drawingRef
         . '</worksheet>';
+}
 
-    // ---------- xl/styles.xml ----------
+// Genera y envía al navegador un .xlsx descargable con UNA O VARIAS hojas.
+// $hojas: array de ['nombreHoja'=>, 'titulo'=>, 'encabezados'=>, 'filas'=>, 'anchosColumnas'=>(opcional)].
+// $logoPath: ruta a una imagen (opcional), se incrusta solo en la PRIMERA hoja.
+function generarXlsxMultiHojaDescargable($nombreArchivo, array $hojas, $logoPath = null) {
+    if (!class_exists('ZipArchive')) {
+        http_response_code(500);
+        echo "No se pudo generar el Excel: la extensión 'zip' de PHP no está habilitada en el servidor.";
+        exit();
+    }
+    if (empty($hojas)) {
+        http_response_code(500);
+        echo "No hay hojas para generar el Excel.";
+        exit();
+    }
+
+    $tieneLogo = !empty($logoPath) && file_exists($logoPath);
+
+    // ---------- xl/styles.xml (compartido entre todas las hojas) ----------
     $stylesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         . '<fonts count="3">'
@@ -131,14 +139,41 @@ function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezad
         . '</cellXfs>'
         . '</styleSheet>';
 
-    // ---------- resto de partes fijas del paquete OOXML ----------
+    // ---------- una hoja por elemento de $hojas ----------
+    $numHojas = count($hojas);
+    $sheetsXml = '';
+    $workbookRelsXml = '';
+    $contentTypesSheets = '';
+
+    foreach ($hojas as $i => $hoja) {
+        $numHoja = $i + 1;
+        $conLogoEstaHoja = $tieneLogo && $i === 0;
+
+        $sheetsXml .= '<sheet name="' . xmlEscape($hoja['nombreHoja']) . '" sheetId="' . $numHoja . '" r:id="rId' . $numHoja . '"/>';
+        $workbookRelsXml .= '<Relationship Id="rId' . $numHoja . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $numHoja . '.xml"/>';
+        $contentTypesSheets .= '<Override PartName="/xl/worksheets/sheet' . $numHoja . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+    }
+    // rId de styles.xml va después de todas las hojas
+    $rIdStyles = $numHojas + 1;
+    $workbookRelsXml .= '<Relationship Id="rId' . $rIdStyles . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+
+    $workbookXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        . '<sheets>' . $sheetsXml . '</sheets>'
+        . '</workbook>';
+
+    $workbookRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        . $workbookRelsXml
+        . '</Relationships>';
+
     $contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         . '<Default Extension="xml" ContentType="application/xml"/>'
         . '<Default Extension="png" ContentType="image/png"/>'
         . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-        . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        . $contentTypesSheets
         . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
         . ($tieneLogo ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : '')
         . '</Types>';
@@ -148,23 +183,16 @@ function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezad
         . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
         . '</Relationships>';
 
-    $workbookXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        . '<sheets><sheet name="' . xmlEscape($tituloHoja) . '" sheetId="1" r:id="rId1"/></sheets>'
-        . '</workbook>';
-
-    $workbookRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-        . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-        . '</Relationships>';
+    // Relación e imagen del logo, solo para la hoja 1
+    $primerHoja = $hojas[0];
+    $numColumnasPrimerHoja = count($primerHoja['encabezados']);
+    $colIndiceLogo = $numColumnasPrimerHoja - 1;
 
     $sheetRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>'
         . '</Relationships>';
 
-    $colIndiceLogo = $numColumnas - 1;
     $drawingXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
         . '<xdr:oneCellAnchor>'
@@ -194,10 +222,25 @@ function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezad
     $zip->addFromString('xl/workbook.xml', $workbookXml);
     $zip->addFromString('xl/_rels/workbook.xml.rels', $workbookRels);
     $zip->addFromString('xl/styles.xml', $stylesXml);
-    $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
+
+    foreach ($hojas as $i => $hoja) {
+        $numHoja = $i + 1;
+        $conLogoEstaHoja = $tieneLogo && $i === 0;
+        $sheetXml = construirHojaXml(
+            $hoja['titulo'],
+            $hoja['encabezados'],
+            $hoja['filas'],
+            $hoja['anchosColumnas'] ?? [],
+            $conLogoEstaHoja
+        );
+        $zip->addFromString('xl/worksheets/sheet' . $numHoja . '.xml', $sheetXml);
+
+        if ($conLogoEstaHoja) {
+            $zip->addFromString('xl/worksheets/_rels/sheet' . $numHoja . '.xml.rels', $sheetRels);
+        }
+    }
 
     if ($tieneLogo) {
-        $zip->addFromString('xl/worksheets/_rels/sheet1.xml.rels', $sheetRels);
         $zip->addFromString('xl/drawings/drawing1.xml', $drawingXml);
         $zip->addFromString('xl/drawings/_rels/drawing1.xml.rels', $drawingRels);
         $zip->addFile($logoPath, 'xl/media/image1.png');
@@ -214,5 +257,23 @@ function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezad
     readfile($rutaTemporal);
     unlink($rutaTemporal);
     exit();
+}
+
+// Genera y envía al navegador un .xlsx descargable de UNA sola hoja (atajo sobre
+// generarXlsxMultiHojaDescargable, se mantiene por compatibilidad con los llamadores existentes).
+// $encabezados: array de nombres de columna.
+// $filas: array de arrays (cada uno con la misma cantidad de valores que $encabezados).
+// $logoPath: ruta a una imagen (opcional) que se incrusta en la última columna de la fila 1.
+// $anchosColumnas: array opcional [indice => ancho] para ajustar el ancho de columnas.
+function generarXlsxDescargable($nombreArchivo, $tituloHoja, $titulo, $encabezados, $filas, $logoPath = null, $anchosColumnas = []) {
+    generarXlsxMultiHojaDescargable($nombreArchivo, [
+        [
+            'nombreHoja'     => $tituloHoja,
+            'titulo'         => $titulo,
+            'encabezados'    => $encabezados,
+            'filas'          => $filas,
+            'anchosColumnas' => $anchosColumnas,
+        ],
+    ], $logoPath);
 }
 ?>
