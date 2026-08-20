@@ -64,6 +64,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $usuarioModel->actualizarUltimoAcceso($usuario['id_usuario']);
 
+            // Recordatorio de pedidos sin despachar al empezar el día. Se emite UNA vez por día
+            // por usuario (ver notificarPedidosPendientes): iniciar sesión tres veces no debe
+            // dejar tres avisos iguales en la campana.
+            if (tienePermiso('modulo_despacho_programacion')) {
+                require_once __DIR__ . '/../../despacho/model_despacho_avisos.php';
+                notificarPedidosPendientes($pdo, $usuario['id_usuario']);
+            }
+
             // Registrar el inicio de sesión en historial_actividades (modulo='Login'). No se
             // puede usar registrarRendimientoAutomatico() para esto porque ese helper lee
             // $_SESSION['usuario_id'] y en este punto del flujo de login ya está seteado, pero

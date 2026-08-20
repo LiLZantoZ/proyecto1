@@ -38,8 +38,14 @@ if (sesionUsuarioActiva()) {
     
     <!-- Enlace al archivo de estilos externo usando BASE_URL -->
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
+    <!-- Necesario para el icono del aviso flotante: esta pantalla no carga el sidebar -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+
+<!-- Aviso de por qué se llegó acá (sesión vencida, acceso denegado...). Antes esos redirect
+     traían ?error= y esta pantalla no lo miraba: el usuario aterrizaba sin ninguna explicación. -->
+<?php include ROOT_PATH . '/modules/inicio/layout/mensaje_sistema.php'; ?>
 
     <div class="main-container">
         <!-- Título superior centrado -->

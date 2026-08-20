@@ -55,6 +55,10 @@ if (!empty($imagenBD)) {
 <?php
 // Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
 // antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+// Esta pantalla ya muestra los ?exito=/?error= con su propio SweetAlert (scripts_productos.js + scripts_catalogo_sku.js),
+// así que el aviso flotante del sidebar se limita al flash de sesión — si no, el mismo
+// mensaje aparecería dos veces (ver config/mensajes.php).
+$mensajeSistemaSoloFlash = true;
 include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 
@@ -77,9 +81,11 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <button type="button" class="btn-crear-producto" onclick="abrirModalVerSkus()">
                     Ver SKUs
                 </button>
-                <a href="<?php echo BASE_URL; ?>/modules/productos/controller_productos.php?accion=exportar_excel" class="btn-crear-producto" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
-                    <i class="fa-solid fa-file-excel"></i> Exportar Excel
-                </a>
+                <?php if (tienePermiso('productos_exportar')): ?>
+                    <a href="<?php echo BASE_URL; ?>/modules/productos/controller_productos.php?accion=exportar_excel" class="btn-crear-producto" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-file-excel"></i> Exportar Excel
+                    </a>
+                <?php endif; ?>
                 <button type="button" class="btn-filtro-semaforo rojo" id="btn-filtro-rojo" onclick="filtrarPorSemaforo('rojo')" title="Mostrar solo productos vencidos">
                     Vencidos
                 </button>

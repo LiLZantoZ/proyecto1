@@ -78,7 +78,10 @@ function crearGraficoDia(canvasId, filas) {
 // Gráfico de barras "Estibas Agregadas / Sacadas por Día" — reporte especializado de
 // Control De Almacenamiento. Recibe las filas en el mismo orden que las devuelve el backend
 // (día más reciente primero) y las invierte para que el gráfico se lea de izquierda a derecha.
-function crearGraficoEstibas(canvasId, filas) {
+// Barras de actividad por día. `series` dice qué campo del reporte pintar y con qué color, así el
+// mismo gráfico sirve para las estibas del Elevador (dos series) y para los registros del
+// Notificador (una sola).
+function crearGraficoActividadDiaria(canvasId, filas, series) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return null;
 
@@ -92,18 +95,11 @@ function crearGraficoEstibas(canvasId, filas) {
         type: 'bar',
         data: {
             labels: filasOrdenadas.map(f => formatearDia(f.dia)),
-            datasets: [
-                {
-                    label: 'Agregadas',
-                    data: filasOrdenadas.map(f => Number(f.estibas_agregadas) || 0),
-                    backgroundColor: '#2e7d32',
-                },
-                {
-                    label: 'Sacadas',
-                    data: filasOrdenadas.map(f => Number(f.estibas_sacadas) || 0),
-                    backgroundColor: '#d32f2f',
-                }
-            ]
+            datasets: series.map(serie => ({
+                label: serie.etiqueta,
+                data: filasOrdenadas.map(f => Number(f[serie.campo]) || 0),
+                backgroundColor: serie.color,
+            }))
         },
         options: {
             responsive: true,
@@ -228,10 +224,46 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    function pintarReporteElevador(reporte) {
+    // Todo lo que cambia entre un rol y otro en la vista de jornada. Sumar un rol nuevo con
+    // reporte diario es agregar una entrada acá (más su función en el modelo).
+    const REPORTES_DIARIOS = {
+        elevador: {
+            columnas: ['estibas_agregadas', 'estibas_sacadas'],
+            encabezados: ['th-estibas-agregadas', 'th-estibas-sacadas'],
+            tituloGrafico: 'Estibas por Día (Agregadas / Sacadas)',
+            series: [
+                { etiqueta: 'Agregadas', campo: 'estibas_agregadas', color: '#2e7d32' },
+                { etiqueta: 'Sacadas', campo: 'estibas_sacadas', color: '#d32f2f' },
+            ],
+        },
+        notificador: {
+            columnas: ['registros_agregados'],
+            encabezados: ['th-registros-agregados'],
+            tituloGrafico: 'Registros Agregados por Día',
+            series: [
+                { etiqueta: 'Registros', campo: 'registros_agregados', color: '#2e7d32' },
+            ],
+        },
+    };
+
+    const ENCABEZADOS_VARIABLES = ['th-estibas-agregadas', 'th-estibas-sacadas', 'th-registros-agregados'];
+
+    function pintarReporteDiario(reporte, tipo) {
+        const config = REPORTES_DIARIOS[tipo] || REPORTES_DIARIOS.elevador;
+
+        // Solo quedan visibles los encabezados del rol que se está mirando
+        ENCABEZADOS_VARIABLES.forEach(function (id) {
+            const th = document.getElementById(id);
+            if (th) th.style.display = config.encabezados.includes(id) ? '' : 'none';
+        });
+
+        const tituloGrafico = document.getElementById('titulo-grafico-actividad');
+        if (tituloGrafico) tituloGrafico.textContent = config.tituloGrafico;
+
         const tbody = document.getElementById('tbody-reporte-elevador');
         if (!reporte || reporte.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="sin-registros">No hay actividad registrada en este periodo.</td></tr>';
+            const columnas = 3 + config.columnas.length;
+            tbody.innerHTML = `<tr><td colspan="${columnas}" class="sin-registros">No hay actividad registrada en este periodo.</td></tr>`;
             return;
         }
 
@@ -243,12 +275,15 @@ document.addEventListener('DOMContentLoaded', function () {
             const ultimoLogin = fila.ultimo_login
                 ? new Date(fila.ultimo_login).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
                 : 'N/A';
+            const celdasMetricas = config.columnas
+                .map(campo => `<td class="text-center dato-destacado">${fila[campo] ?? 0}</td>`)
+                .join('');
+
             return `<tr>
                 <td>${dia}</td>
                 <td>${primerLogin}</td>
                 <td>${ultimoLogin}</td>
-                <td class="text-center dato-destacado">${fila.estibas_agregadas ?? 0}</td>
-                <td class="text-center dato-destacado">${fila.estibas_sacadas ?? 0}</td>
+                ${celdasMetricas}
             </tr>`;
         }).join('');
     }
@@ -267,16 +302,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 actualizarHrefExportar(idUsuario, rango);
 
-                if (data.es_elevador) {
-                    // --- Vista especializada: Control De Almacenamiento (Elevador) ---
+                if (data.tipo_reporte) {
+                    // --- Vista de jornada: Elevador (estibas) o Notificador (registros) ---
+                    const config = REPORTES_DIARIOS[data.tipo_reporte] || REPORTES_DIARIOS.elevador;
+
                     document.getElementById('elevador-nombre').textContent = data.resumen.nombre || 'N/A';
                     document.getElementById('elevador-rol').textContent = data.resumen.nombre_rol || 'Sin rol';
-                    pintarReporteElevador(data.reporte_diario);
+                    pintarReporteDiario(data.reporte_diario, data.tipo_reporte);
 
                     document.querySelectorAll('#vista-usuario-elevador .grafico-sin-datos').forEach(el => el.remove());
 
                     if (data.reporte_diario.length > 0) {
-                        crearGraficoEstibas('canvas-estibas-elevador', data.reporte_diario);
+                        crearGraficoActividadDiaria('canvas-estibas-elevador', data.reporte_diario, config.series);
                         crearGraficoLoginHoras('canvas-login-elevador', data.reporte_diario);
                     } else {
                         ['canvas-estibas-elevador', 'canvas-login-elevador'].forEach(function (id) {

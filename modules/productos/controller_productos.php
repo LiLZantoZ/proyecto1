@@ -6,6 +6,8 @@ require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/model_productos.php';
 require_once __DIR__ . '/../catalogo_sku/model_catalogo_sku.php';
 require_once __DIR__ . '/model_kardex.php';
+// notificarProductoNuevo() — avisa al Notificador que hay un producto para pasar al conciliador
+require_once __DIR__ . '/../notificaciones/model_notificaciones.php';
 require_once __DIR__ . '/../../config/helper_xlsx.php';
 
 $idActividad = registrarRendimientoAutomatico($conexion);
@@ -34,6 +36,13 @@ if (in_array($accion, $accionesDeEscritura)) {
 // con un GET que se puede escribir a mano en la barra de direcciones).
 if ($accion === 'eliminar') {
     requierePermiso('productos_eliminar', BASE_URL . '/modules/productos/views/productos.php');
+}
+
+// Exportar es de solo lectura, pero igual lleva su propio permiso: el Notificador entra al módulo
+// a consultar y no debe poder bajarse la base entera de productos y SKU. Como el enlace es un GET,
+// ocultar el botón no alcanza — hay que cortarlo también acá.
+if ($accion === 'exportar_excel') {
+    requierePermiso('productos_exportar', BASE_URL . '/modules/productos/views/productos.php');
 }
 
 // Protección CSRF: toda petición que modifique datos (POST, o el enlace GET de eliminar) debe traer el token
@@ -83,6 +92,12 @@ switch ($accion) {
             if ($resultado) {
                 $detalle = "Creó el producto: " . describirProducto($sku, $nombre_producto, $lote, $fecha_vencimiento, $estado, $cont_neto);
                 actualizarDetalleActividad($pdo, $idActividad, $detalle);
+
+                // El producto queda pendiente de registrarse en el Formato Conciliador: se le avisa
+                // a quien tenga ese trabajo a cargo. Va después de actualizar la actividad y nunca
+                // corta el flujo — si el aviso fallara, el producto igual se creó.
+                notificarProductoNuevo($pdo, $_SESSION['usuario_id'] ?? null, $sku, $nombre_producto, $lote);
+
                 header("Location: {$redirectUrl}?exito=creado");
             } else {
                 header("Location: {$redirectUrl}?error=bd");

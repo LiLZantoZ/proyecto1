@@ -470,6 +470,73 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // --- CUPO DEL FORMATO CONCILIADOR (aviso en vivo dentro del modal de agregar estiba) ---
+    // Una estiba solo se puede ubicar si ese producto exacto (SKU + lote + vencimiento) fue
+    // registrado en el conciliador, y como maximo tantas veces como registros tenga. Esto avisa
+    // antes de enviar; la validacion de verdad la hace el controlador.
+    const inputCupoSku = document.getElementById('sku_producto');
+    const inputCupoLote = document.getElementById('lote');
+    const inputCupoVenc = document.getElementById('fecha_vencimiento');
+    const filaCupo = document.getElementById('fila-cupo-conciliador');
+    const textoCupo = document.getElementById('texto-cupo-conciliador');
+    let temporizadorCupo;
+
+    function consultarCupoConciliador() {
+        if (!filaCupo || !textoCupo) return;
+
+        const sku = (inputCupoSku?.value || '').trim();
+        const lote = (inputCupoLote?.value || '').trim();
+        const venc = (inputCupoVenc?.value || '').trim();
+
+        // Los tres datos definen el cupo: sin alguno no hay nada que consultar todavia.
+        if (!sku || !lote || !venc) {
+            filaCupo.style.display = 'none';
+            return;
+        }
+
+        const params = new URLSearchParams({
+            accion: 'consultar_cupo',
+            sku: sku,
+            lote: lote,
+            fecha_vencimiento: venc
+        });
+
+        fetch(`../controller_posiciones.php?${params.toString()}`)
+            .then(response => response.json())
+            .then(data => {
+                filaCupo.style.display = '';
+
+                if (!data || data.cupo === 0) {
+                    textoCupo.textContent = 'Sin registro en el Formato Conciliador: todavía no se puede ubicar este producto.';
+                    textoCupo.style.color = '#c62828';
+                    return;
+                }
+
+                if (data.disponibles <= 0) {
+                    textoCupo.textContent = `Cupo agotado: las ${data.cupo} estiba(s) registradas ya están ubicadas.`;
+                    textoCupo.style.color = '#c62828';
+                    return;
+                }
+
+                textoCupo.textContent = `Quedan ${data.disponibles} de ${data.cupo} estiba(s) registradas por ubicar.`;
+                textoCupo.style.color = '#2e7d32';
+            })
+            .catch(error => {
+                console.error('Error al consultar el cupo del conciliador:', error);
+                filaCupo.style.display = 'none';
+            });
+    }
+
+    function programarConsultaCupo() {
+        clearTimeout(temporizadorCupo);
+        temporizadorCupo = setTimeout(consultarCupoConciliador, 300);
+    }
+
+    [inputCupoSku, inputCupoLote, inputCupoVenc].forEach(input => {
+        input?.addEventListener('input', programarConsultaCupo);
+        input?.addEventListener('change', programarConsultaCupo);
+    });
+
     // --- ESTADÍSTICAS DE OCUPACIÓN EN TIEMPO REAL ---
     function actualizarEstadisticasPosiciones() {
         fetch('../controller_posiciones.php?accion=estadisticas')
@@ -486,6 +553,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (elLibresPct) elLibresPct.textContent = data.porcentaje_libres.toFixed(2);
                 if (elOcupadas) elOcupadas.textContent = data.ocupadas;
                 if (elOcupadasPct) elOcupadasPct.textContent = data.porcentaje_ocupadas.toFixed(2);
+
+                // Contadores de las píldoras por estado de producto. Se recorre lo que manda el
+                // backend (no una lista fija acá) para que sumar un estado nuevo no pida tocar
+                // este archivo: el id del <span> es stat-estado- + el mismo slug del filtro.
+                Object.entries(data.por_estado || {}).forEach(([slug, cantidad]) => {
+                    const elEstado = document.getElementById(`stat-estado-${slug}`);
+                    if (elEstado) elEstado.textContent = cantidad;
+                });
             })
             .catch(error => console.error('Error al actualizar estadísticas de posiciones:', error));
     }
@@ -561,6 +636,8 @@ document.addEventListener('DOMContentLoaded', function () {
         else if (error === 'sin_datos') mensajeError = 'El archivo no tiene filas válidas para importar.';
         else if (error === 'lectura') mensajeError = 'No se pudo leer el archivo Excel. Verifica que no esté dañado.';
         else if (error === 'sku_no_catalogado') mensajeError = 'Ese SKU no existe en el catálogo. Créalo primero en Administrar Productos → Agregar SKU.';
+        else if (error === 'sin_registro_conciliador') mensajeError = 'Ese producto (SKU, lote y vencimiento) no está registrado en el Formato Conciliador. Regístralo primero y vuelve a intentarlo.';
+        else if (error === 'cupo_conciliador_agotado') mensajeError = 'Ya se ubicaron todas las estibas de ese producto registradas en el Formato Conciliador. Para guardar otra, primero hay que registrarla ahí.';
         else if (error === 'bd') mensajeError = 'Ocurrió un error al procesar la operación en la base de datos.';
         else mensajeError = 'Ocurrió un error inesperado.';
 

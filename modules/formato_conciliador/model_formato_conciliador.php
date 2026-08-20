@@ -21,10 +21,13 @@ function obtenerCodigoResponsablePorRol($nombreRol) {
 // nocturno) por ser el más cercano; si en la planta ese tramo pertenece a otro turno, avisar para
 // ajustar este mapeo.
 function calcularTurnoActual() {
-    $hora = (int) date('G');
-    if ($hora >= 6 && $hora < 12) return 1;
-    if ($hora >= 12 && $hora < 18) return 2;
-    return 3; // 18:00-23:59 y, por asunción, 00:00-05:59
+    // Forzamos la zona horaria exacta de Colombia independientemente del servidor
+    $fecha_hora = new DateTime("now", new DateTimeZone('America/Bogota'));
+    $hora = (int) $fecha_hora->format('Hi');
+    
+    if ($hora >= 530 && $hora < 1230) return 1;
+    if ($hora >= 1230 && $hora < 2100) return 2;
+    return 3; // 21:00-23:59 y 00:00-05:29
 }
 
 // Estados posibles de un registro del Formato Conciliador. Es la UNICA fuente de verdad: la
@@ -56,12 +59,17 @@ function buscarProductoParaFormatoConciliador($pdo, $sku, $lote) {
     }
 }
 
-function crearRegistroFormatoConciliador($pdo, $fecha, $sku, $descripcion, $lote, $fechaVencimiento, $cantidad, $responsable, $codigoResponsable, $turno, $novedades, $estado, $idUsuarioRegistro) {
+// $cajas = cajas completas y $saldos = las unidades que NO alcanzan a formar una caja para ese
+// SKU (así se les dice en planta). $cantidad es el total en unidades ya resuelto por el llamador
+// (cajas * unidades_por_caja + saldos). El total se GUARDA en vez de calcularse al leer a
+// propósito: es la foto de lo que se produjo ese día, y no tiene que cambiar retroactivamente si
+// mañana se corrige la maestra de materiales.
+function crearRegistroFormatoConciliador($pdo, $fecha, $sku, $descripcion, $lote, $fechaVencimiento, $cajas, $saldos, $cantidad, $responsable, $codigoResponsable, $turno, $novedades, $estado, $idUsuarioRegistro) {
     try {
         $sql = "INSERT INTO formato_conciliador
-                    (fecha, sku, descripcion, lote, fecha_vencimiento, cantidad, responsable, codigo_responsable, turno, novedades, estado, id_usuario_registro)
+                    (fecha, sku, descripcion, lote, fecha_vencimiento, cajas, saldos, cantidad, responsable, codigo_responsable, turno, novedades, estado, id_usuario_registro)
                 VALUES
-                    (:fecha, :sku, :descripcion, :lote, :fecha_vencimiento, :cantidad, :responsable, :codigo_responsable, :turno, :novedades, :estado, :id_usuario_registro)";
+                    (:fecha, :sku, :descripcion, :lote, :fecha_vencimiento, :cajas, :saldos, :cantidad, :responsable, :codigo_responsable, :turno, :novedades, :estado, :id_usuario_registro)";
         $stmt = $pdo->prepare($sql);
         return $stmt->execute([
             ':fecha'              => $fecha,
@@ -69,6 +77,8 @@ function crearRegistroFormatoConciliador($pdo, $fecha, $sku, $descripcion, $lote
             ':descripcion'        => $descripcion,
             ':lote'               => $lote,
             ':fecha_vencimiento'  => $fechaVencimiento ?: null,
+            ':cajas'              => $cajas,
+            ':saldos'             => $saldos,
             ':cantidad'           => $cantidad,
             ':responsable'        => $responsable,
             ':codigo_responsable' => $codigoResponsable,
@@ -83,46 +93,110 @@ function crearRegistroFormatoConciliador($pdo, $fecha, $sku, $descripcion, $lote
     }
 }
 
-// Convierte la CANTIDAD de un registro (que está en UNIDADES) al número de CAJAS que
-// corresponde, usando `unidades_por_caja` de la maestra de materiales (catalogo_sku).
+// Tope de filas que puede generar un solo envío del formulario. Existe para que un cero de más al
+// tipear no meta miles de filas en la tabla. Es la ÚNICA fuente del límite: el atributo max del
+// campo y la validación del servidor salen los dos de acá.
+function maxEstibasPorRegistro() {
+    return 100;
+}
+
+// Crea el mismo registro tantas veces como estibas se hayan indicado: cuando una producción sale
+// en varias estibas idénticas (mismo SKU, lote, cajas y saldos), se carga una sola vez y el
+// formulario dice cuántas son, en vez de repetir la carga a mano.
+// Va en una transacción para que no queden 3 filas de 5 si algo falla a mitad de camino.
+function crearRegistrosFormatoConciliador($pdo, $fecha, $sku, $descripcion, $lote, $fechaVencimiento, $cajas, $saldos, $cantidad, $responsable, $codigoResponsable, $turno, $novedades, $estado, $idUsuarioRegistro, $cantidadEstibas = 1) {
+    $cantidadEstibas = min(maxEstibasPorRegistro(), max(1, (int) $cantidadEstibas));
+
+    try {
+        $pdo->beginTransaction();
+
+        for ($i = 0; $i < $cantidadEstibas; $i++) {
+            $exito = crearRegistroFormatoConciliador(
+                $pdo, $fecha, $sku, $descripcion, $lote, $fechaVencimiento, $cajas, $saldos,
+                $cantidad, $responsable, $codigoResponsable, $turno, $novedades, $estado, $idUsuarioRegistro
+            );
+            if (!$exito) {
+                $pdo->rollBack();
+                return false;
+            }
+        }
+
+        $pdo->commit();
+        return true;
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log("Error en crearRegistrosFormatoConciliador: " . $e->getMessage());
+        return false;
+    }
+}
+
+// Cuántas unidades trae una caja de ese SKU, según la maestra de materiales (catalogo_sku).
+// Es lo que permite pasar de "10 cajas + 16 saldos" al total en unidades.
 //
-// Confirmado con el Excel original: el registro de SKU 18031 con cantidad 144 y 4 unidades por
-// caja da 36 cajas, que es exactamente el "N° Cajas = 36" que muestra la hoja ROTULO.
-//
-// Devuelve null si no se conoce `unidades_por_caja` para ese SKU — mejor dejar el rótulo en
-// blanco que imprimir un número de cajas inventado en una etiqueta que se pega a la estiba.
-function calcularCajasDesdeUnidades($pdo, $sku, $cantidadUnidades) {
-    if (empty($sku) || !is_numeric($cantidadUnidades)) return null;
+// Devuelve null si el SKU no tiene el dato cargado: en ese caso el llamador NO debe inventar la
+// conversión — antes el rótulo redondeaba (256 unidades / 24 daba "11 cajas" cuando en realidad
+// son 10 cajas y 16 saldos) y esa etiqueta se pega a la estiba.
+function obtenerUnidadesPorCaja($pdo, $sku) {
+    if (empty($sku)) return null;
     try {
         $stmt = $pdo->prepare('SELECT unidades_por_caja FROM catalogo_sku WHERE sku = :sku LIMIT 1');
         $stmt->execute([':sku' => $sku]);
-        $unidadesPorCaja = $stmt->fetchColumn();
-
-        if (!$unidadesPorCaja || (int) $unidadesPorCaja <= 0) return null;
-        return (int) round($cantidadUnidades / (int) $unidadesPorCaja);
+        $unidadesPorCaja = (int) $stmt->fetchColumn();
+        return $unidadesPorCaja > 0 ? $unidadesPorCaja : null;
     } catch (PDOException $e) {
-        error_log('Error en calcularCajasDesdeUnidades: ' . $e->getMessage());
+        error_log('Error en obtenerUnidadesPorCaja: ' . $e->getMessage());
         return null;
     }
 }
 
-function obtenerFormatoConciliadorPaginado($pdo, $busqueda, $pagina, $porPagina = 50) {
+// $filtros acepta las claves: fecha, sku, lote, responsable y general (esta última busca en TODAS
+// las demás columnas de la tabla a la vez). Los cuatro primeros se combinan con AND entre sí —
+// escribir en dos cajas achica el resultado, no lo amplía.
+function obtenerFormatoConciliadorPaginado($pdo, array $filtros, $pagina, $porPagina = 50) {
     $pagina = max(1, (int) $pagina);
     $porPagina = max(1, (int) $porPagina);
     $offset = ($pagina - 1) * $porPagina;
+    $valor = function ($clave) use ($filtros) { return trim((string) ($filtros[$clave] ?? '')); };
 
     // PDO::ATTR_EMULATE_PREPARES=false no permite repetir un placeholder con nombre varias
     // veces en la misma consulta — un placeholder distinto por cada columna que se busca.
-    $condicionBusqueda = '';
-    $params = [];
     // Las columnas van calificadas con `fc.` porque la consulta principal hace JOIN con
     // catalogo_sku, que también tiene una columna `sku` (sin calificar sería ambigua).
-    if (!empty($busqueda)) {
-        $condicionBusqueda = "WHERE (fc.sku LIKE :busqueda1 OR fc.descripcion LIKE :busqueda2
-            OR fc.lote LIKE :busqueda3 OR fc.responsable LIKE :busqueda4)";
-        $comodin = '%' . $busqueda . '%';
-        $params = [':busqueda1' => $comodin, ':busqueda2' => $comodin, ':busqueda3' => $comodin, ':busqueda4' => $comodin];
+    $condiciones = [];
+    $params = [];
+
+    // Fecha: coincidencia exacta, no LIKE. El campo del formulario es un selector de fecha, así
+    // que siempre llega en formato ISO y no hay ambigüedad dd/mm vs mm/dd.
+    if ($valor('fecha') !== '') {
+        $condiciones[] = "fc.fecha = :ffecha";
+        $params[':ffecha'] = $valor('fecha');
     }
+    foreach (['sku' => 'fc.sku', 'lote' => 'fc.lote', 'responsable' => 'fc.responsable'] as $clave => $columna) {
+        if ($valor($clave) !== '') {
+            $condiciones[] = "{$columna} LIKE :f{$clave}";
+            $params[":f{$clave}"] = '%' . $valor($clave) . '%';
+        }
+    }
+
+    // Caja general = el resto de las columnas de la tabla. Las fechas se comparan ya formateadas
+    // (dd/mm/aaaa) para que se pueda buscar tal como se ve en pantalla, no en formato ISO.
+    if ($valor('general') !== '') {
+        $columnasResto = [
+            'fc.id', 'fc.descripcion', "DATE_FORMAT(fc.fecha_vencimiento, '%d/%m/%Y')",
+            'fc.cajas', 'fc.saldos', 'fc.cantidad', 'fc.codigo_responsable',
+            'fc.turno', 'fc.novedades', 'fc.estado',
+        ];
+        $ors = [];
+        foreach ($columnasResto as $i => $columna) {
+            $ors[] = "{$columna} LIKE :fgen{$i}";
+            $params[":fgen{$i}"] = '%' . $valor('general') . '%';
+        }
+        $condiciones[] = '(' . implode(' OR ', $ors) . ')';
+    }
+
+    $condicionBusqueda = $condiciones ? ('WHERE ' . implode(' AND ', $condiciones)) : '';
 
     try {
         // El COUNT lleva el mismo alias `fc` para que la condición de búsqueda calificada sirva igual
@@ -132,17 +206,16 @@ function obtenerFormatoConciliadorPaginado($pdo, $busqueda, $pagina, $porPagina 
 
         // LIMIT/OFFSET van interpolados directo (no como parámetro): ya están castados a
         // (int) arriba, sin riesgo de inyección.
-        // `cajas` sale de la maestra de materiales (catalogo_sku.unidades_por_caja): la cantidad
-        // del registro está en UNIDADES y el rótulo necesita CAJAS. Se resuelve con un LEFT JOIN
-        // para no hacer una consulta por fila.
+        // `cajas` y `saldos` ahora son columnas guardadas (cajas completas + saldos), no un
+        // cálculo al vuelo: antes se derivaban con ROUND(cantidad / unidades_por_caja) y eso
+        // redondeaba mal las cajas incompletas. El JOIN con la maestra queda solo para mostrar
+        // cuántas unidades trae una caja de ese SKU.
         $stmt = $pdo->prepare(
             "SELECT fc.id, fc.fecha, fc.sku, fc.descripcion, fc.lote, fc.fecha_vencimiento,
-                    fc.cantidad, fc.responsable, fc.codigo_responsable, fc.turno,
+                    fc.cajas, fc.saldos, fc.cantidad,
+                    fc.responsable, fc.codigo_responsable, fc.turno,
                     fc.novedades, fc.estado,
-                    cs.unidades_por_caja,
-                    CASE WHEN cs.unidades_por_caja > 0
-                         THEN ROUND(fc.cantidad / cs.unidades_por_caja)
-                         ELSE NULL END AS cajas
+                    cs.unidades_por_caja
              FROM formato_conciliador fc
              LEFT JOIN catalogo_sku cs ON cs.sku = fc.sku
              {$condicionBusqueda}

@@ -232,6 +232,19 @@ switch ($accion) {
         exit();
         break;
 
+    // --- CONSULTA DEL CUPO DEL CONCILIADOR (AJAX, para avisar en el modal ANTES de guardar) ---
+    // Es solo de lectura y devuelve conteos, no datos del producto. La validación de verdad está
+    // en 'agregar_detalle' / 'actualizar_detalle': esto es para no hacerle perder el viaje al
+    // usuario, no la barrera.
+    case 'consultar_cupo':
+        header('Content-Type: application/json');
+        echo json_encode($model->cupoConciliador(
+            trim($_GET['sku'] ?? ''),
+            trim($_GET['lote'] ?? ''),
+            !empty($_GET['fecha_vencimiento']) ? $_GET['fecha_vencimiento'] : null
+        ));
+        exit();
+
     // --- AGREGAR PRODUCTOS / DETALLE A POSICIÓN ---
     case 'agregar_detalle':
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -254,6 +267,19 @@ switch ($accion) {
             $skuCatalogo = obtenerSkuPorCodigo($pdo, $sku_producto);
             if (!$skuCatalogo) {
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=sku_no_catalogado");
+                exit();
+            }
+
+            // Una estiba solo se puede ubicar si ese producto exacto (SKU + lote + vencimiento) fue
+            // registrado en el Formato Conciliador, y como máximo tantas veces como registros tenga
+            // ahí. Ver cupoConciliador() en el modelo para el detalle de la regla.
+            $cupo = $model->cupoConciliador($sku_producto, $lote, $fecha_vencimiento);
+            if ($cupo['cupo'] === 0) {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=sin_registro_conciliador");
+                exit();
+            }
+            if ($cupo['disponibles'] <= 0) {
+                header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=cupo_conciliador_agotado");
                 exit();
             }
 
@@ -370,6 +396,28 @@ switch ($accion) {
             if (!$skuCatalogo) {
                 header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=sku_no_catalogado");
                 exit();
+            }
+
+            // El cupo del conciliador solo se revisa si la edición CAMBIA el producto (SKU, lote o
+            // vencimiento): esa fila ya ocupa su lugar, así que corregir cajas u observaciones no
+            // tiene por qué pedir cupo. Sin esta distinción, las estibas anteriores a esta regla
+            // —que no tienen registro en el conciliador— quedarían imposibles de editar.
+            $detalleActual = $model->obtenerDetallePorPosicion($id_posicion);
+            $cambioDeProducto = !$detalleActual
+                || (string) $detalleActual['sku_producto'] !== (string) $sku_producto
+                || trim((string) $detalleActual['lote']) !== trim((string) $lote)
+                || (string) $detalleActual['fecha_vencimiento'] !== (string) $fecha_vencimiento;
+
+            if ($cambioDeProducto) {
+                $cupo = $model->cupoConciliador($sku_producto, $lote, $fecha_vencimiento, $id_posicion);
+                if ($cupo['cupo'] === 0) {
+                    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=sin_registro_conciliador");
+                    exit();
+                }
+                if ($cupo['disponibles'] <= 0) {
+                    header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=cupo_conciliador_agotado");
+                    exit();
+                }
             }
 
             if ($model->actualizarDetalle($id_posicion, $sku_producto, $skuCatalogo['nombre_producto'], $skuCatalogo['cont_neto'], $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote)) {

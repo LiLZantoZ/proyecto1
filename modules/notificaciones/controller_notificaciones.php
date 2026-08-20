@@ -3,6 +3,7 @@
 // Endpoint JSON usado por la campana de notificaciones global (polling en tiempo real)
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';
+require_once __DIR__ . '/../../config/permisos.php';
 require_once __DIR__ . '/model_notificaciones.php';
 
 $accion = $_GET['accion'] ?? '';
@@ -10,7 +11,9 @@ $accion = $_GET['accion'] ?? '';
 switch ($accion) {
     case 'obtener_notificaciones':
         header('Content-Type: application/json');
-        echo json_encode(obtenerNotificacionesVencimiento($pdo));
+        // Mismo permiso que la vista y la campana: si el rol no ve vencimientos, el refresco cada
+        // 15 s tampoco se los puede devolver (si no, reaparecerían solos en la campana).
+        echo json_encode(tienePermiso('notificaciones_vencimiento') ? obtenerNotificacionesVencimiento($pdo) : []);
         exit();
 
     // Notificaciones dirigidas al usuario logueado (ej. asignaciones), a diferencia de las

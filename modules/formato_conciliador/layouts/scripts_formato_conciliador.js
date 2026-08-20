@@ -53,6 +53,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (data.encontrado) {
                     inputDescripcion.value = data.descripcion || '';
                     inputFechaVencimiento.value = data.fecha_vencimiento || '';
+                    unidadesPorCajaActual = data.unidades_por_caja ? parseInt(data.unidades_por_caja, 10) : null;
+                    actualizarTotalUnidades();
                     mensajeBusqueda.textContent = 'Producto encontrado en Administrar Productos.';
                     mensajeBusqueda.style.color = '#2e7d32';
                 } else {
@@ -66,9 +68,111 @@ document.addEventListener('DOMContentLoaded', function () {
     inputSku?.addEventListener('blur', buscarProductoParaAutocompletar);
     inputLote?.addEventListener('blur', buscarProductoParaAutocompletar);
 
+    // --- TOTAL EN UNIDADES EN VIVO (cajas completas + sueltas) ---
+    // Solo informativo: el total que se guarda lo vuelve a calcular el servidor con la maestra de
+    // materiales, nunca se confia en un numero que venga del formulario.
+    let unidadesPorCajaActual = null;
+    const inputCajas = document.getElementById('fc_cajas');
+    const inputSaldos = document.getElementById('fc_saldos');
+    const textoTotal = document.getElementById('fc_total_unidades');
+
+    function actualizarTotalUnidades() {
+        if (!textoTotal) return;
+
+        const cajas = parseInt(inputCajas?.value, 10) || 0;
+        const saldos = parseInt(inputSaldos?.value, 10) || 0;
+
+        if (!unidadesPorCajaActual) {
+            textoTotal.textContent = cajas > 0
+                ? 'Falta cargar las unidades por caja de este SKU en la maestra de materiales.'
+                : '';
+            textoTotal.style.color = '#c77700';
+            return;
+        }
+
+        const total = cajas * unidadesPorCajaActual + saldos;
+        let mensaje = 'Total: ' + total + ' unidades (' + unidadesPorCajaActual + ' por caja).';
+        let color = '#2e7d32';
+
+        // Un saldo es lo que NO alcanza a formar una caja: si llega a una caja entera, lo que se
+        // esta cargando en realidad es una caja mas.
+        if (saldos >= unidadesPorCajaActual) {
+            const cajasEscondidas = Math.floor(saldos / unidadesPorCajaActual);
+            mensaje += ' Ojo: ' + saldos + ' de saldo equivalen a ' + cajasEscondidas + ' caja(s) completa(s).';
+            color = '#c77700';
+        }
+
+        textoTotal.textContent = mensaje;
+        textoTotal.style.color = color;
+    }
+
+    inputCajas?.addEventListener('input', actualizarTotalUnidades);
+    inputSaldos?.addEventListener('input', actualizarTotalUnidades);
+
+    // --- CANTIDAD DE ESTIBAS (se puede escribir o usar los botones de los costados) ---
+    // El servidor crea una fila por estiba. El tope viene del atributo max del propio campo, que
+    // lo pone maxEstibasPorRegistro() en PHP: no hay un numero repetido aca.
+    const inputEstibas = document.getElementById('fc_cantidad_estibas');
+    const btnEstibasMenos = document.getElementById('fc_estibas_menos');
+    const btnEstibasMas = document.getElementById('fc_estibas_mas');
+    const textoEstibas = document.getElementById('fc_estibas_ayuda');
+
+    function limitesEstibas() {
+        return {
+            min: parseInt(inputEstibas?.min, 10) || 1,
+            max: parseInt(inputEstibas?.max, 10) || 100,
+        };
+    }
+
+    function normalizarEstibas(mostrarVacio) {
+        if (!inputEstibas) return;
+        const { min, max } = limitesEstibas();
+
+        // Mientras se esta escribiendo se respeta el campo vacio: forzar un 1 no dejaria borrar
+        // el numero para tipear otro.
+        if (mostrarVacio && inputEstibas.value.trim() === '') {
+            if (textoEstibas) textoEstibas.textContent = '';
+            return;
+        }
+
+        let cantidad = parseInt(inputEstibas.value, 10);
+        if (isNaN(cantidad)) cantidad = min;
+        cantidad = Math.min(max, Math.max(min, cantidad));
+        inputEstibas.value = cantidad;
+
+        if (btnEstibasMenos) btnEstibasMenos.disabled = cantidad <= min;
+        if (btnEstibasMas) btnEstibasMas.disabled = cantidad >= max;
+
+        if (textoEstibas) {
+            textoEstibas.textContent = cantidad === 1
+                ? 'Se creara 1 fila con estos datos.'
+                : 'Se crearan ' + cantidad + ' filas identicas con estos datos.';
+        }
+    }
+
+    function moverEstibas(paso) {
+        if (!inputEstibas) return;
+        const { min } = limitesEstibas();
+        const actual = parseInt(inputEstibas.value, 10);
+        inputEstibas.value = (isNaN(actual) ? min : actual) + paso;
+        normalizarEstibas(false);
+    }
+
+    btnEstibasMenos?.addEventListener('click', () => moverEstibas(-1));
+    btnEstibasMas?.addEventListener('click', () => moverEstibas(1));
+    inputEstibas?.addEventListener('input', () => normalizarEstibas(true));
+    inputEstibas?.addEventListener('blur', () => normalizarEstibas(false));
+    normalizarEstibas(false);
+
     // --- TABLA PAGINADA (con búsqueda server-side) ---
     const tbody = document.getElementById('tbody-formato-conciliador');
-    const buscador = document.getElementById('buscador-formato-conciliador');
+    const buscadores = {
+        fecha:       document.getElementById('buscador-fecha'),
+        sku:         document.getElementById('buscador-sku'),
+        lote:        document.getElementById('buscador-lote'),
+        responsable: document.getElementById('buscador-responsable'),
+        general:     document.getElementById('buscador-general'),
+    };
     const textoPaginacion = document.getElementById('paginacion-texto');
     const btnAnterior = document.getElementById('btn-pagina-anterior');
     const btnSiguiente = document.getElementById('btn-pagina-siguiente');
@@ -92,7 +196,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderizarFilas(filas) {
         if (!filas.length) {
-            tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; padding: 20px;">No hay registros que coincidan con la búsqueda.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="15" style="text-align: center; padding: 20px;">No hay registros que coincidan con la búsqueda.</td></tr>';
             return;
         }
 
@@ -104,6 +208,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 <td style="min-width: 220px;">${escaparHtml(reg.descripcion)}</td>
                 <td style="white-space: nowrap;">${escaparHtml(reg.lote)}</td>
                 <td style="white-space: nowrap;">${formatearFecha(reg.fecha_vencimiento)}</td>
+                <td style="white-space: nowrap; text-align: right;">${reg.cajas}</td>
+                <td style="white-space: nowrap; text-align: right;">${reg.saldos}</td>
                 <td style="white-space: nowrap; text-align: right;">${reg.cantidad}</td>
                 <td style="white-space: nowrap;">${escaparHtml(reg.responsable)}</td>
                 <td style="white-space: nowrap; text-align: center;">${reg.codigo_responsable}</td>
@@ -125,7 +231,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function cargarPagina(pagina) {
-        const params = new URLSearchParams({ accion: 'obtener_pagina', pagina: pagina, busqueda: buscador.value.trim() });
+        const params = new URLSearchParams({ accion: 'obtener_pagina', pagina: pagina });
+        Object.entries(buscadores).forEach(([clave, input]) => {
+            params.set(clave, input ? input.value.trim() : '');
+        });
 
         fetch(`${BASE_URL}/modules/formato_conciliador/controller_formato_conciliador.php?${params.toString()}`)
             .then(response => response.json())
@@ -141,9 +250,13 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(error => console.error('Error al cargar el Formato Conciliador:', error));
     }
 
-    buscador?.addEventListener('input', function () {
-        clearTimeout(temporizadorBusqueda);
-        temporizadorBusqueda = setTimeout(() => cargarPagina(1), 300);
+    // Cualquiera de las cinco cajas vuelve a pedir la primera página. El mismo retardo de 300 ms
+    // que usan los buscadores de Posiciones, para no disparar una consulta por tecla.
+    Object.values(buscadores).forEach(input => {
+        input?.addEventListener('input', function () {
+            clearTimeout(temporizadorBusqueda);
+            temporizadorBusqueda = setTimeout(() => cargarPagina(1), 300);
+        });
     });
 
     btnAnterior?.addEventListener('click', function () {

@@ -20,7 +20,13 @@ function campoCSRF() {
 }
 
 // Valida el token recibido (POST o, para enlaces de eliminar, GET) contra el de la sesión.
-// Si no coincide, corta la ejecución con 403 en vez de dejar continuar la acción.
+// Si no coincide, la acción NO se ejecuta: se responde 403 y se devuelve al usuario a la pantalla
+// de donde vino con un aviso, en vez de dejarlo en una página en blanco con un texto suelto (que
+// era lo que pasaba antes y no daba ninguna salida).
+//
+// Las peticiones hechas por fetch() reciben JSON en lugar de una redirección: ahí no hay navegación
+// que seguir y una redirección les llegaría como HTML imposible de interpretar. Se distinguen por
+// la cabecera Sec-Fetch-Dest, que el navegador manda solo (document = navegación normal).
 function validarCSRF() {
     if (session_status() === PHP_SESSION_NONE) {
         session_start();
@@ -29,8 +35,19 @@ function validarCSRF() {
     $tokenSesion = $_SESSION['csrf_token'] ?? '';
 
     if (empty($tokenSesion) || empty($tokenRecibido) || !hash_equals($tokenSesion, $tokenRecibido)) {
+        require_once __DIR__ . '/mensajes.php';
         http_response_code(403);
-        die('Solicitud rechazada: el token de seguridad no es válido o expiró. Vuelve a cargar la página e inténtalo de nuevo.');
+
+        $destino = $_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document';
+        if ($destino !== 'document') {
+            header('Content-Type: application/json');
+            echo json_encode(['exito' => false, 'error' => textoMensajeSistema('error', 'csrf')]);
+            exit();
+        }
+
+        guardarMensajeFlash('error', 'csrf');
+        header('Location: ' . urlSeguraDeRetorno(BASE_URL . '/public/login.php'));
+        exit();
     }
 }
 ?>

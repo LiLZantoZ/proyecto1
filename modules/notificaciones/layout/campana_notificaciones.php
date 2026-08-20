@@ -3,7 +3,9 @@
 // superpuesta en todos los módulos. Reutiliza la misma consulta del panel
 // "Notificaciones de Vencimiento" (productos entre 6 meses y 1 año de vencer).
 require_once __DIR__ . '/../../notificaciones/model_notificaciones.php';
-$notificacionesCampana = obtenerNotificacionesVencimiento($pdo);
+// Las alertas de vencimiento van con permiso: el Notificador no las ve ni en la pantalla de
+// Notificaciones ni acá, así que su campana muestra solo sus avisos personales.
+$notificacionesCampana = tienePermiso('notificaciones_vencimiento') ? obtenerNotificacionesVencimiento($pdo) : [];
 $notificacionesPersonalesCampana = obtenerNotificacionesPersonales($pdo, $_SESSION['usuario_id'] ?? 0);
 ?>
 <div class="campana-flotante">
@@ -25,5 +27,8 @@ $notificacionesPersonalesCampana = obtenerNotificacionesPersonales($pdo, $_SESSI
     const CAMPANA_CSRF_TOKEN = '<?php echo generarTokenCSRF(); ?>';
     const CAMPANA_DATOS_INICIALES = <?php echo json_encode($notificacionesCampana, JSON_UNESCAPED_UNICODE); ?>;
     const CAMPANA_DATOS_PERSONALES = <?php echo json_encode($notificacionesPersonalesCampana, JSON_UNESCAPED_UNICODE); ?>;
+    // Misma regla que la columna "Posición Asignada" de las tablas: quien no tenga permiso sobre
+    // Posiciones tampoco ve la ubicación en la tarjeta de la campana.
+    const CAMPANA_VER_POSICION = <?php echo tienePermiso('productos_ver_posicion') ? 'true' : 'false'; ?>;
 </script>
 <script src="<?php echo BASE_URL; ?>/modules/notificaciones/layout/scripts_campana.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/notificaciones/layout/scripts_campana.js'); ?>"></script>

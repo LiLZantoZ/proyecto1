@@ -35,15 +35,19 @@ final class HttpClient {
         }
     }
 
-    public function get(string $ruta): HttpResponse {
-        return $this->ejecutar('GET', $ruta);
+    public function get(string $ruta, array $headers = []): HttpResponse {
+        return $this->ejecutar('GET', $ruta, [], $headers);
     }
 
-    public function post(string $ruta, array $datos): HttpResponse {
-        return $this->ejecutar('POST', $ruta, $datos);
+    // $headers acepta líneas crudas de cabecera (ej. 'Referer: ...', 'Sec-Fetch-Dest: empty') —
+    // sirve para simular un envío de formulario real (con Referer) o una llamada fetch()
+    // (con Sec-Fetch-Dest: empty), que es justo la distinción de la que depende validarCSRF()
+    // para decidir si rechaza con una redirección o con JSON.
+    public function post(string $ruta, array $datos, array $headers = []): HttpResponse {
+        return $this->ejecutar('POST', $ruta, $datos, $headers);
     }
 
-    private function ejecutar(string $metodo, string $ruta, array $datos = []): HttpResponse {
+    private function ejecutar(string $metodo, string $ruta, array $datos = [], array $headers = []): HttpResponse {
         $ch = curl_init(TEST_BASE_URL . $ruta);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
@@ -53,6 +57,10 @@ final class HttpClient {
             CURLOPT_COOKIEFILE     => $this->cookieJar,
             CURLOPT_TIMEOUT        => 10,
         ]);
+
+        if ($headers) {
+            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        }
 
         if ($metodo === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);

@@ -35,6 +35,11 @@ if ($esElevador) {
 <!-- Campana de notificaciones flotante (visible en todos los módulos) -->
 <?php include __DIR__ . '/../../notificaciones/layout/campana_notificaciones.php'; ?>
 
+<!-- Aviso flotante del resultado de la última acción (guardado, error, permiso denegado...).
+     Va acá porque el sidebar lo incluyen todas las vistas: así cualquier controlador que redirija
+     con ?error= o ?exito= muestra el aviso sin que haya que tocar su pantalla. -->
+<?php include __DIR__ . '/mensaje_sistema.php'; ?>
+
 <main class="body-bg">
     <aside class="sidebar">
         <!-- Cabecera / Logo -->
@@ -79,6 +84,17 @@ if ($esElevador) {
                 </a>
             <?php endif; ?>
 
+            <!-- Notificaciones: lo ven todos MENOS Despacho, que no trabaja ni vencimientos ni
+                 productos nuevos (pedido del usuario 2026-08-19). La campana flotante sigue
+                 apareciendo para todos; esto solo saca el enlace del menú. Va justo debajo de
+                 Administrar Productos (pedido del usuario 2026-08-19, segunda pasada). -->
+            <?php if (tienePermiso('modulo_notificaciones')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/notificaciones/views/notificaciones.php" class="nav-link">
+                    <i class="fa-solid fa-bell"></i>
+                    <span>Notificaciones</span>
+                </a>
+            <?php endif; ?>
+
             <!-- Cada enlace verifica su propio permiso de módulo, hoy ambos solo Administrador -->
             <?php if (tienePermiso('modulo_tienda')): ?>
                 <a href="<?php echo BASE_URL; ?>/modules/tienda/views/tienda.php" class="nav-link">
@@ -92,12 +108,6 @@ if ($esElevador) {
                     <span>Confirmar Inventario</span>
                 </a>
             <?php endif; ?>
-
-            <!-- Nuevo Módulo de Notificaciones accesible para todos -->
-            <a href="<?php echo BASE_URL; ?>/modules/notificaciones/views/notificaciones.php" class="nav-link">
-                <i class="fa-solid fa-bell"></i>
-                <span>Notificaciones</span>
-            </a>
 
             <!-- Opción oculta para los roles Control De Almacenamiento, Despacho y Empleado (solo Administrador) -->
             <?php if (tienePermiso('modulo_trazabilidad')): ?>
@@ -120,6 +130,66 @@ if ($esElevador) {
                 <a href="<?php echo BASE_URL; ?>/modules/formato_conciliador/views/formato_conciliador.php" class="nav-link">
                     <i class="fa-solid fa-file-signature"></i>
                     <span>Formato Conciliador</span>
+                </a>
+            <?php endif; ?>
+
+            <!-- Módulo Despacho: replica el flujo del Excel "CONSOLIDADOS PLANILLA LOCALES"
+                 (Corte -> Programación). Cada pantalla tiene su propio permiso, hoy otorgados al
+                 Administrador y al rol Despacho. -->
+            <?php if (tienePermiso('modulo_despacho_corte')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/corte.php" class="nav-link">
+                    <i class="fa-solid fa-scissors"></i>
+                    <span>Corte</span>
+                </a>
+            <?php endif; ?>
+
+            <!-- Export crudo de SAP tal como lo entrega Mike, sin normalizar en la pestaña CORTE
+                 (ver nota en scripts/crear_tablas_despacho.php). Es solo de consulta. -->
+            <?php if (tienePermiso('modulo_despacho_pedidos')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/pedidos.php" class="nav-link">
+                    <i class="fa-solid fa-cart-shopping"></i>
+                    <span>Pedidos</span>
+                </a>
+            <?php endif; ?>
+
+            <?php if (tienePermiso('modulo_despacho_programacion')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/programacion.php" class="nav-link">
+                    <i class="fa-solid fa-truck-fast"></i>
+                    <span>Programación</span>
+                </a>
+            <?php endif; ?>
+
+            <?php if (tienePermiso('modulo_despacho_programacion')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/pendientes.php" class="nav-link">
+                    <i class="fa-solid fa-clipboard-list"></i>
+                    <span>Pedidos Pendientes</span>
+                </a>
+            <?php endif; ?>
+
+            <!-- Réplica de la hoja "FORMATO A": control de despacho por vehículo (conductor,
+                 horas, temperatura, precintos). A diferencia de Programación, esto SÍ se guarda
+                 como registro de auditoría. -->
+            <?php if (tienePermiso('modulo_despacho_formato_a')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/formato_a.php" class="nav-link">
+                    <i class="fa-solid fa-truck-ramp-box"></i>
+                    <span>Formato A</span>
+                </a>
+            <?php endif; ?>
+
+            <!-- Historial de Pedidos: los mismos controles de despacho de Formato A pero de solo
+                 lectura (única acción: ver/imprimir). Permiso propio para poder dar la consulta
+                 del histórico sin dejar crear ni borrar. -->
+            <?php if (tienePermiso('modulo_despacho_historial')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/historial.php" class="nav-link">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Historial de Pedidos</span>
+                </a>
+            <?php endif; ?>
+
+            <?php if (tienePermiso('modulo_despacho_clientes')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/clientes.php" class="nav-link">
+                    <i class="fa-solid fa-address-book"></i>
+                    <span>Clientes</span>
                 </a>
             <?php endif; ?>
 

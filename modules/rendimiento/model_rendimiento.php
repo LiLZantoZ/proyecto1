@@ -108,6 +108,53 @@ function obtenerResumenUsuario($pdo, $idUsuario) {
     }
 }
 
+// Qué reporte diario le corresponde a cada rol, o null si le toca el resumen genérico de
+// módulos/actividad. Centralizado acá porque lo consultan la vista por AJAX y la exportación a
+// Excel, y si se separaran, el Excel podría traer columnas distintas a las de la pantalla.
+function tipoReporteDiarioPorRol($idRol) {
+    switch ((int) $idRol) {
+        case 3: return 'elevador';      // Control De Almacenamiento: mueve estibas
+        case 5: return 'notificador';   // Notificador: carga registros en el Formato Conciliador
+        default: return null;
+    }
+}
+
+// Reporte diario del rol Notificador (id_rol=5): la misma jornada que el del Elevador (primera y
+// última hora de login) pero con la métrica que le corresponde — cuántos registros cargó ese día
+// en el Formato Conciliador. Ese conteo sale de la tabla real y no del texto de
+// historial_actividades: es el dato exacto y no depende de cómo esté redactado el mensaje de
+// actividad (que ya tiene dos formatos históricos, ver obtenerReporteElevador).
+// Los días salen de historial_actividades para que un día trabajado sin cargar nada aparezca
+// igual, con 0 registros.
+function obtenerReporteNotificador($pdo, $idUsuario, $dias = 1) {
+    try {
+        $sql = "SELECT
+                    DATE(ha.fecha_hora) AS dia,
+                    MIN(CASE WHEN ha.modulo = 'Login' THEN ha.fecha_hora END) AS primer_login,
+                    MAX(CASE WHEN ha.modulo = 'Login' THEN ha.fecha_hora END) AS ultimo_login,
+                    COALESCE(MAX(fc.registros), 0) AS registros_agregados
+                FROM historial_actividades ha
+                LEFT JOIN (
+                    SELECT DATE(fecha_creacion) AS dia, id_usuario_registro, COUNT(*) AS registros
+                    FROM formato_conciliador
+                    GROUP BY DATE(fecha_creacion), id_usuario_registro
+                ) fc ON fc.dia = DATE(ha.fecha_hora) AND fc.id_usuario_registro = ha.id_usuario
+                WHERE ha.id_usuario = :id_usuario
+                  AND ha.fecha_hora >= DATE_SUB(CURDATE(), INTERVAL :dias_atras DAY)
+                GROUP BY DATE(ha.fecha_hora)
+                ORDER BY dia DESC";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            ':id_usuario' => $idUsuario,
+            ':dias_atras' => max(0, (int) $dias - 1),
+        ]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("Error en obtenerReporteNotificador: " . $e->getMessage());
+        return [];
+    }
+}
+
 // Reporte especializado para el rol Control De Almacenamiento (Elevador, id_rol=3): por cada
 // día dentro del rango, primera y última hora de inicio de sesión (modulo='Login', ver
 // UsuarioController.php) y cantidad de estibas agregadas/sacadas (modulo='Posiciones'). El

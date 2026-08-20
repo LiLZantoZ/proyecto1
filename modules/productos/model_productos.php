@@ -92,8 +92,12 @@ function obtenerProductoPorId($pdo, $id) {
 // Crear un nuevo producto (Permite SKUs repetidos)
 function crearProducto($pdo, $sku, $nombre_producto, $lote, $fecha_vencimiento, $estado, $cont_neto) {
     try {
-        $sql = "INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto) 
-                VALUES (:sku, :nombre_producto, :lote, :fecha_vencimiento, :estado, :cont_neto)";
+        // `origen` marca que el alta se hizo a mano desde Administrar Productos. Las otras dos
+        // pantallas que insertan en `productos` (agregar estiba en Posiciones y en Tienda) lo dejan
+        // en NULL, y así la bandeja "Productos Nuevos" del Notificador puede excluirlas: a ese rol
+        // no le compete nada de Posiciones, por lo que una estiba nueva no es trabajo suyo.
+        $sql = "INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto, origen) 
+                VALUES (:sku, :nombre_producto, :lote, :fecha_vencimiento, :estado, :cont_neto, 'administrar_productos')";
         $stmt = $pdo->prepare($sql);
         
         $exito = $stmt->execute([
