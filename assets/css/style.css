@@ -1365,14 +1365,51 @@ body.body-bg.profile-standalone {
     color: #374151;
 }
 
+/* Libres/Ocupadas ya no pueden ser azul y verde: desde que hay píldoras que filtran por estado
+   del producto, el verde significa "Disponible" y el azul "En Control De Calidad". Se movieron a
+   dos tonos que NO aparecen en la paleta de estados (turquesa y frambuesa) para que el color de
+   una píldora signifique siempre una sola cosa. */
 .stat-pill.stat-libre {
-    background-color: #e8f0fe;
-    color: #1e4ed8;
+    background-color: #e0f2f1;
+    color: #0f766e;
 }
 
 .stat-pill.stat-ocupado {
+    background-color: #fce7f3;
+    color: #be185d;
+}
+
+/* Píldoras que filtran por estado del producto. Mismos colores que las tarjetas de posición
+   (ver "COLOR DE LA TARJETA DE POSICIÓN SEGÚN EL ESTADO DEL PRODUCTO" más abajo): la píldora y
+   la tarjeta que devuelve tienen que verse del mismo color o el filtro no se lee de un vistazo.
+   La clase sale de `stat-estado-` + el estado en minúsculas con guiones, igual que en la tarjeta,
+   así que sumar un estado a obtenerEstadosProducto() solo pide agregar un bloque acá. */
+.stat-pill.stat-estado-disponible {
     background-color: #e8f5e9;
-    color: #1b4d1f;
+    color: #2e7d32;
+}
+
+.stat-pill.stat-estado-bloqueado {
+    background-color: #e4e4e7;
+    color: #1f2937;
+}
+
+.stat-pill.stat-estado-en-control-de-calidad {
+    background-color: #dbeafe;
+    color: #1565c0;
+}
+
+.stat-pill.stat-estado-defectuoso {
+    background-color: #fee2e2;
+    color: #c62828;
+}
+
+/* Producto Vencido no es un estado que se elija a mano: lo calcula la consulta comparando la
+   fecha de vencimiento con hoy. Va en un rojo más oscuro que Defectuoso a propósito — los dos
+   son rojos, pero tienen que poder distinguirse de un vistazo cuando aparecen uno al lado del otro. */
+.stat-pill.stat-estado-producto-vencido {
+    background-color: #fecaca;
+    color: #7f1d1d;
 }
 
 .stat-pill.stat-cajas {
@@ -1436,6 +1473,135 @@ body.body-bg.profile-standalone {
     .search-container-posiciones-grupo {
         flex-direction: column;
     }
+}
+
+/* Cupo del Formato Conciliador dentro del modal de agregar estiba: cuántas estibas más de ese
+   producto se pueden ubicar. El color lo pone el JS según haya lugar o no. */
+.texto-cupo-conciliador {
+    display: inline-block;
+    padding: 6px 0;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+/* --- AVISO FLOTANTE DE RESULTADO (config/mensajes.php) ---
+   Aparece arriba y al centro, por encima de todo, y se va solo. Deliberadamente NO bloquea la
+   pantalla: informa el resultado de algo que ya ocurrió, no pide una decisión. */
+.mensaje-sistema {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4000;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: min(560px, calc(100vw - 32px));
+    padding: 14px 16px;
+    border-radius: 12px;
+    border-left: 5px solid;
+    background-color: #ffffff;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+    animation: mensaje-sistema-entra 0.22s ease-out;
+}
+
+@keyframes mensaje-sistema-entra {
+    from { opacity: 0; transform: translate(-50%, -14px); }
+    to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.mensaje-sistema.mensaje-sistema-saliendo {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.mensaje-sistema.mensaje-exito {
+    border-left-color: #2e7d32;
+}
+
+.mensaje-sistema.mensaje-error {
+    border-left-color: #c62828;
+}
+
+.mensaje-sistema-icono {
+    font-size: 20px;
+    line-height: 1.35;
+}
+
+.mensaje-exito .mensaje-sistema-icono { color: #2e7d32; }
+.mensaje-error .mensaje-sistema-icono { color: #c62828; }
+
+.mensaje-sistema-texto {
+    flex: 1;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #1f2937;
+}
+
+.mensaje-sistema-cerrar {
+    flex: none;
+    border: none;
+    background: none;
+    padding: 0 2px;
+    font-size: 22px;
+    line-height: 1;
+    color: #9ca3af;
+    cursor: pointer;
+}
+
+.mensaje-sistema-cerrar:hover {
+    color: #4b5563;
+}
+
+/* Selector de "Cantidad de estibas" del Formato Conciliador: el número se escribe directo y los
+   botones de los costados suman/restan de a uno. El input conserva el alto y el borde del resto de
+   los campos del modal, así que solo se le acomoda el ancho y la alineación. */
+.stepper-cantidad {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.stepper-cantidad input {
+    flex: 1;
+    text-align: center;
+}
+
+.stepper-btn {
+    width: 46px;
+    flex: none;
+    border: 1px solid #d1d5db;
+    background-color: #f3f4f6;
+    border-radius: 8px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1;
+    color: #374151;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.stepper-btn:hover {
+    background-color: #e5e7eb;
+}
+
+.stepper-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* El Formato Conciliador usa el mismo grupo pero con CINCO campos: a esa altura repartir el ancho
+   en partes iguales los deja ilegibles, así que se les da un mínimo y se permite que bajen de
+   línea. Solo aplica a ese módulo — Posiciones sigue con sus tres campos en una sola fila. */
+.search-container-conciliador-grupo {
+    flex-wrap: wrap;
+}
+
+.search-container-conciliador-grupo .search-input-posiciones-wrap {
+    min-width: 190px;
 }
 
 .search-input-posiciones {
@@ -2325,9 +2491,20 @@ input[type="checkbox"]:disabled {
 }
 
 /* --- 3. TABLA DE PRODUCTOS --- */
+/* Tablas con muchas columnas (Programación tiene 14, Corte 10). Sin un ancho mínimo, el navegador
+   comprime las columnas hasta volverlas ilegibles ANTES de desbordar, así que la barra de scroll
+   nunca aparece: se prefiere que la tabla mantenga un ancho cómodo y se desplace. */
+.tabla-productos.tabla-ancha {
+    min-width: 1180px;
+}
+
+/* `overflow-x: auto` y NO `overflow: hidden`: con hidden, una tabla más ancha que la pantalla
+   quedaba recortada y sin forma de llegar a las últimas columnas (le pasaba a Programación, que
+   tiene 14). Es el mismo criterio que .table-container, que ya scrolleaba bien. El redondeo de
+   esquinas se sigue respetando porque el desbordamiento se recorta igual en el eje horizontal. */
 .table-container-productos {
     border-radius: 10px;
-    overflow: hidden;
+    overflow-x: auto;
     border: 1px solid #e5e7eb;
     background: #ffffff;
 }
@@ -2341,6 +2518,34 @@ input[type="checkbox"]:disabled {
 .badge-estado {
     font-weight: 600;
     color: #374151;
+}
+
+/* --- BANDEJA DE PRODUCTOS NUEVOS (solo en la pantalla de Notificaciones) ---
+   Verde = el producto todavía no se pasó al Formato Conciliador; sin color = ya está registrado.
+   Este sombreado vive ÚNICAMENTE acá: Administrar Productos no cambia de aspecto para ningún rol,
+   y la sección entera depende del permiso notificaciones_productos_nuevos. */
+.tabla-productos tbody tr.fila-sin-conciliar {
+    background-color: var(--verde-claro);
+}
+
+.badge-estado.sin-conciliar {
+    color: #1b5e20;
+}
+
+.badge-estado.registrado {
+    color: #9ca3af;
+    font-weight: 500;
+}
+
+/* Quién pasó el producto al Formato Conciliador. Va en una línea aparte y en gris para que la
+   columna se siga leyendo de un vistazo como "registrado / sin registrar" y el nombre sea el
+   detalle, no el dato principal. */
+.responsable-conciliador {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #6b7280;
 }
 
 /* --- RECONCILIACIÓN (Confirmación de Inventario) ---
@@ -3469,6 +3674,52 @@ input[type="checkbox"]:disabled {
 /* Fuera de impresión el contenedor no ocupa lugar ni se ve */
 #rotulo-print-area { display: none; }
 
+/* ==========================================================================
+   IMPRESIÓN DE FORMATO A (control de despacho)
+   Mismo mecanismo que el rótulo del Conciliador: al imprimir se oculta todo menos el
+   contenedor, y el JS MUEVE #fa_hoja ahí antes de imprimir (un elemento con un ancestro en
+   display:none no se puede volver a mostrar desde el descendiente). Vertical, a diferencia
+   del rótulo — es un formulario, no una etiqueta apaisada.
+   ========================================================================== */
+@media print {
+    body.imprimiendo-formato-a > *:not(#formato-a-print-area) { display: none !important; }
+
+    #formato-a-print-area {
+        display: block !important;
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Horizontal como la hoja del Excel, que está configurada landscape + ajustar a 1 página
+       de ancho. En vertical las 10 columnas de la grilla quedan ilegibles. */
+    @page {
+        size: landscape;
+        margin: 8mm;
+    }
+
+    /* Sin esto el navegador descarta los fondos y la hoja sale en blanco y negro: el verde de
+       los rótulos es lo que hace reconocible al formato. */
+    #formato-a-print-area .fa-hoja,
+    #formato-a-print-area .fa-grilla th,
+    #formato-a-print-area .fa-grilla td {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    /* Los bloques de firmas no deben partirse a la mitad entre dos hojas */
+    #formato-a-print-area .fa-fila-firma,
+    #formato-a-print-area .fa-fila-preguntas,
+    #formato-a-print-area .fa-linea {
+        page-break-inside: avoid;
+    }
+}
+
+#formato-a-print-area { display: none; }
+
 /* --- COLOR DE LA TARJETA DE POSICIÓN SEGÚN EL ESTADO DEL PRODUCTO ---
    .ocupada ya deja la tarjeta verde (= Disponible, el caso normal). Las clases de abajo solo
    se agregan cuando el estado es distinto de Disponible, y pisan ese verde. La clase sale de
@@ -3524,6 +3775,24 @@ input[type="checkbox"]:disabled {
 .card-posicion.ocupada.estado-defectuoso .label-posicion-pasillo { color: #fee2e2; }
 .card-posicion.ocupada.estado-defectuoso .marca-agua-estado { color: #c62828; }
 
+/* Producto Vencido → rojo oscuro. Es el único estado que no sale de productos.estado sino de
+   comparar la fecha de vencimiento con hoy, y pisa a todos los demás (ver sqlEstadoProducto()).
+   Rojo más profundo que Defectuoso para que las dos alertas rojas no se confundan entre sí. */
+.card-posicion.ocupada.estado-producto-vencido {
+    border-color: #7f1d1d;
+    background-color: #fef2f2;
+}
+.card-posicion.ocupada.estado-producto-vencido .slot-box {
+    border-color: #7f1d1d;
+    background-color: #fecaca;
+}
+.card-posicion.ocupada.estado-producto-vencido .label-posicion {
+    border-top-color: #7f1d1d;
+    background-color: #7f1d1d;
+}
+.card-posicion.ocupada.estado-producto-vencido .label-posicion-pasillo { color: #fecaca; }
+.card-posicion.ocupada.estado-producto-vencido .marca-agua-estado { color: #7f1d1d; }
+
 /* Marca de agua con el nombre del estado, superpuesta sobre los datos de la tarjeta.
    Va ARRIBA de los slots (no detrás: los slot-box tienen fondo opaco y la taparían), pero con
    opacidad baja y `pointer-events: none` para que se siga leyendo y se pueda seguir clickeando
@@ -3561,4 +3830,254 @@ input[type="checkbox"]:disabled {
 
 .btn-editar-posicion {
     z-index: 3;
+}
+
+/* ============================================================
+   MODAL ANCHO CON TABLA ADENTRO (Gestionar Vehículos)
+   .modal-container tope en 620px, muy angosto para una tabla de 6 columnas. Este variante la
+   ensancha y acota el alto para que la lista scrollee DENTRO del modal en vez de estirarlo
+   fuera de la pantalla. El > form replica lo de .modal-container-detalles: sin eso el <form>
+   no participa del layout flex y su contenido se desborda por debajo del contenedor.
+   ============================================================ */
+.modal-container-ancho {
+    background-color: #ffffff;
+    width: 95%;
+    max-width: 980px;
+    max-height: 90vh;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.modal-container-ancho > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.modal-container-ancho .modal-body {
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* La fila que se está editando queda resaltada para no perderla de vista mientras se usa el
+   formulario de arriba, que es el mismo para alta y edición. */
+.fila-vehiculo-editando {
+    background-color: #fff8e1 !important;
+}
+
+/* ==========================================================================
+   FORMATO A — RÉPLICA DE LA PESTAÑA DEL EXCEL
+   Colores y tipografía tomados de la hoja real (CONSOLIDADOS PLANILLA LOCALES):
+     · rótulos      fondo #C5E0B4, Arial bold negro
+     · rótulos gris fondo #E7E6E6 (bloque higiénico-sanitario)
+     · "Si / No"    texto #8497B0
+     · bordes       1px negro fino, como la cuadrícula de Excel
+   La grilla son las columnas B..K de la hoja (10 columnas); las celdas combinadas del Excel se
+   replican con colspan/rowspan en modal_ver_formato_a.php.
+   ========================================================================== */
+.modal-container-formato-a {
+    max-width: 1180px;
+    width: 96%;
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-container-formato-a .modal-body {
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.fa-hoja {
+    background: #ffffff;
+    font-family: Arial, Helvetica, sans-serif;
+    color: #000000;
+}
+
+/* --- Encabezado (las filas 1-8 de la hoja: banner verde + logo) --- */
+.fa-encabezado {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    border: 1px solid #000000;
+    border-left: 6px solid #4e8c33;
+    background: linear-gradient(90deg, #ffffff 0%, #ffffff 55%, #e8f2e0 100%);
+}
+
+.fa-logo {
+    height: 46px;
+    width: auto;
+    flex-shrink: 0;
+}
+
+.fa-encabezado-titulo {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+    flex: 1 1 auto;
+}
+
+.fa-encabezado-nombre {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+
+.fa-encabezado-sub {
+    font-size: 12px;
+    color: #3f5d2c;
+    letter-spacing: 0.04em;
+}
+
+.fa-encabezado-meta {
+    font-size: 11px;
+    color: #444444;
+    text-align: right;
+    flex-shrink: 0;
+}
+
+/* --- Grilla --- */
+.fa-grilla {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 11px;
+}
+
+/* Explícita y no heredada: las reglas globales de tabla del sistema imponen Segoe UI, y la hoja
+   del Excel está en Arial — con otra tipografía deja de leerse como el mismo documento. */
+.fa-grilla th,
+.fa-grilla td {
+    font-family: Arial, Helvetica, sans-serif;
+    border: 1px solid #000000;
+    padding: 3px 5px;
+    vertical-align: middle;
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
+}
+
+/* Rótulo: el verde de la hoja */
+.fa-rotulo {
+    background: #C5E0B4;
+    font-weight: 700;
+    text-align: center;
+    font-size: 11px;
+}
+
+.fa-rotulo-gris {
+    background: #E7E6E6;
+    font-weight: 400;
+    text-align: center;
+    font-size: 11px;
+}
+
+.fa-izq { text-align: left; }
+
+/* Banda de sección a todo el ancho (PERSONAL RESPONSABLE, VERIFICACIÓN..., OBSERVACIONES) */
+.fa-banda {
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    padding: 5px;
+}
+
+.fa-dato {
+    background: #ffffff;
+    text-align: center;
+    height: 22px;
+}
+
+.fa-dato-grande { font-size: 17px; font-weight: 700; }
+.fa-dato-fuerte { font-weight: 700; font-size: 13px; }
+
+/* J14:K17 de la hoja: el recuadro grande con la placa */
+.fa-dato-placa { font-size: 20px; font-weight: 700; letter-spacing: 0.05em; }
+
+/* Las columnas de separación de la hoja (E, H, I en la fila 9) no llevan cuadrícula */
+.fa-hueco { border: none !important; background: transparent; }
+
+/* Filas en blanco entre bloques, como las filas vacías del Excel */
+.fa-separador td { border: none !important; height: 10px; background: transparent; }
+
+.fa-fila-alta td, .fa-fila-alta th { height: 46px; }
+.fa-fila-media td, .fa-fila-media th { height: 34px; }
+.fa-fila-firma td, .fa-fila-firma th { height: 24px; }
+.fa-fila-observaciones td { height: 90px; }
+
+/* pre-wrap: desde que Observaciones es un textarea se pueden escribir saltos de línea, y sin
+   esto el HTML los colapsa y la hoja impresa sale con todo en un solo renglón. */
+.fa-observaciones {
+    text-align: left;
+    vertical-align: top;
+    padding: 6px;
+    white-space: pre-wrap;
+}
+
+/* E20: "ESTACAS ( ) - FURGÓN ( ) - BOTELLERO ( ) - PLANCHÓN ( )" */
+.fa-carroceria { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
+.fa-carroceria .fa-marca {
+    color: #1b5e20;
+    display: inline-block;
+    min-width: 14px;
+    text-align: center;
+}
+
+.fa-fila-preguntas th { height: 88px; }
+
+.fa-pregunta {
+    background: #E7E6E6;
+    font-weight: 400;
+    font-size: 10px;
+    text-align: center;
+    vertical-align: middle;
+    line-height: 1.25;
+}
+
+.fa-sino { color: #8497B0; font-size: 11px; }
+
+/* Las líneas de pedidos: mismo tamaño y negrita que la hoja */
+.fa-grilla .fa-linea td { height: 22px; font-weight: 700; font-size: 11px; }
+.fa-grilla .fa-linea .fa-linea-texto { text-align: center; font-weight: 400; }
+
+/* ==========================================================================
+   TEXTAREA DENTRO DE UN MODAL (.form-group)
+   Clase propia y no `.form-group textarea` a secas: los textarea de Posiciones y Tienda también
+   viven en un .form-group pero traen su propio estilo (.input-detalles-box), y una regla genérica
+   les pisaría el borde y el padding. Copia los valores de `.form-group input` para que un campo
+   de texto y uno multilínea se vean iguales en el mismo formulario.
+   ========================================================================== */
+.form-group textarea.textarea-form {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #1e293b;
+    background-color: #ffffff;
+    box-sizing: border-box;
+    outline: none;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    /* Solo vertical: a lo ancho lo manda el modal, y dejar estirar en horizontal desarma el form */
+    resize: vertical;
+    min-height: 72px;
+    line-height: 1.4;
+}
+
+.form-group textarea.textarea-form::placeholder {
+    color: #9ca3af;
+    font-weight: 400;
+}
+
+.form-group textarea.textarea-form:focus {
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
 }

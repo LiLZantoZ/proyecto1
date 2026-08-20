@@ -78,6 +78,10 @@ if (!empty($imagenBD)) {
 <?php
 // Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
 // antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+// Esta pantalla ya muestra los ?exito=/?error= con su propio SweetAlert (scripts_conteo_inventario.js),
+// así que el aviso flotante del sidebar se limita al flash de sesión — si no, el mismo
+// mensaje aparecería dos veces (ver config/mensajes.php).
+$mensajeSistemaSoloFlash = true;
 include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 

@@ -100,6 +100,93 @@ function obtenerNotificacionesPersonales($pdo, $idUsuario) {
     }
 }
 
+// Productos creados recientemente, con la marca de si ya fueron registrados en el Formato
+// Conciliador. Es la bandeja de trabajo del rol Notificador: alguien crea el producto en
+// Administrar Productos y él tiene que pasarlo al conciliador; mientras no lo haga, la fila se
+// muestra sombreada en verde (pendiente) y cuando ya está registrada queda blanca.
+//
+// El cruce es por SKU + lote, que es lo que identifica una producción concreta (un mismo SKU se
+// registra muchas veces, una por lote). Se compara con TRIM porque el lote es texto libre en las
+// dos tablas y un espacio de más no debería contar como "todavía sin registrar".
+//
+// De los ya registrados se trae además QUIÉN los pasó al conciliador y cuándo. El nombre sale de
+// `formato_conciliador.responsable`, que es la foto del responsable al momento de registrar: si esa
+// persona después cambia de nombre o se da de baja, el registro histórico sigue diciendo quién fue.
+//
+// Solo entran productos con fecha_creacion NO NULA: esa columna se agregó el 2026-08-18 y las
+// filas anteriores quedaron en NULL a propósito, para que el histórico no aparezca de golpe como
+// "recién creado" el día que se activó esto.
+//
+// Y solo los de origen 'administrar_productos': agregar una estiba en Posiciones (o en Tienda)
+// también inserta una fila en `productos`, pero al Notificador no le compete nada de Posiciones,
+// así que esas altas no son trabajo suyo y no tienen por qué aparecerle en la bandeja.
+function obtenerProductosNuevosSinConciliar($pdo, $diasRecientes = 30) {
+    $dias = max(1, (int) $diasRecientes);
+
+    $sql = "SELECT
+                p.id,
+                p.Sku,
+                p.nombre_producto,
+                p.lote,
+                p.fecha_vencimiento,
+                p.estado,
+                p.cont_neto,
+                p.fecha_creacion,
+                (fc.id IS NOT NULL) AS en_conciliador,
+                fc.responsable       AS responsable_conciliador,
+                fc.fecha_creacion    AS fecha_conciliador
+            FROM productos p
+            -- Se engancha el PRIMER registro del conciliador para ese SKU + lote (MIN(id)): es el
+            -- que dice quién lo pasó. Un mismo SKU + lote puede tener varias filas — por ejemplo
+            -- cuando una producción se carga como varias estibas idénticas —, pero todas salen del
+            -- mismo movimiento, así que alcanza con el primero.
+            LEFT JOIN formato_conciliador fc ON fc.id = (
+                SELECT MIN(fc2.id) FROM formato_conciliador fc2
+                WHERE fc2.sku = p.Sku AND TRIM(fc2.lote) = TRIM(p.lote)
+            )
+            WHERE p.fecha_creacion IS NOT NULL
+              AND p.origen = 'administrar_productos'
+              AND p.fecha_creacion >= (NOW() - INTERVAL {$dias} DAY)
+            ORDER BY en_conciliador ASC, p.fecha_creacion DESC";
+
+    try {
+        return $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("Error en obtenerProductosNuevosSinConciliar: " . $e->getMessage());
+        return [];
+    }
+}
+
+// Avisa del alta de un producto a todo usuario cuyo ROL tenga el permiso
+// notificaciones_productos_nuevos (hoy solo el Notificador). Se resuelve por permiso y no por
+// id_rol para no volver a los chequeos de rol hardcodeados: si mañana otro rol necesita el aviso,
+// alcanza con otorgarle el permiso.
+function notificarProductoNuevo($pdo, $idEmisor, $sku, $nombreProducto, $lote = null) {
+    try {
+        $stmt = $pdo->query(
+            "SELECT u.id_usuario
+             FROM usuarios u
+             JOIN rolespermisos rp ON rp.id_rol = u.id_rol
+             JOIN permisos pe ON pe.id_permiso = rp.id_permiso
+             WHERE pe.nombre_permiso = 'notificaciones_productos_nuevos'"
+        );
+        $receptores = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {
+        error_log("Error al buscar receptores de producto nuevo: " . $e->getMessage());
+        return false;
+    }
+
+    $mensaje = "Nuevo producto: SKU {$sku} — {$nombreProducto}";
+    if (!empty($lote)) {
+        $mensaje .= " (lote {$lote})";
+    }
+
+    foreach ($receptores as $idReceptor) {
+        crearNotificacion($pdo, $idEmisor, $idReceptor, $mensaje, 'producto_nuevo');
+    }
+    return true;
+}
+
 // El filtro por id_usuario_receptor evita que alguien marque como leída una notificación ajena
 function marcarNotificacionLeida($pdo, $idNotificacion, $idUsuario) {
     try {

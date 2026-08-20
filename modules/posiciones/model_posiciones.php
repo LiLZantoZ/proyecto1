@@ -1,10 +1,68 @@
 <?php
+// La lista de estados de producto vive en model_productos.php (fuente única de verdad): de ahí
+// salen tanto los <select> de Agregar/Editar Producto como los filtros de esta pantalla.
+require_once __DIR__ . '/../productos/model_productos.php';
+
 class PosicionModel {
     private $db;
 
     public function __construct() {
         global $pdo;
         $this->db = $pdo;
+    }
+
+    // Estado derivado: NO se elige a mano en Agregar/Editar Producto (no está en
+    // obtenerEstadosProducto()), lo calcula la consulta comparando la fecha de vencimiento contra
+    // hoy. Pisa a cualquier otro estado porque es el aviso más urgente: un producto vencido hay
+    // que sacarlo aunque además esté Bloqueado o En Control De Calidad.
+    const ESTADO_VENCIDO = 'Producto Vencido';
+
+    // Estados que puede mostrar una tarjeta de la grilla = los que se guardan a mano + el
+    // derivado. Es la lista que recorren las píldoras de filtro.
+    public static function estadosGrilla() {
+        return array_merge(obtenerEstadosProducto(), [self::ESTADO_VENCIDO]);
+    }
+
+    // Expresión SQL que resuelve el estado de una posición. Una posición puede tener varias
+    // estibas con estados distintos, así que se queda con el MÁS grave (Producto Vencido >
+    // Defectuoso > Bloqueado > En Control De Calidad > Disponible): el prefijo numérico ordena,
+    // MIN() elige y SUBSTRING_INDEX devuelve solo la etiqueta. Centralizada acá porque la usan la
+    // grilla, el filtro de las píldoras y sus contadores — si no usaran exactamente el mismo
+    // criterio, el número de la píldora no cuadraría con las tarjetas que muestra al filtrar.
+    // La fecha se lee del detalle (no de `productos`) porque es la que la tarjeta imprime en el
+    // recuadro "Vence": la marca de agua y la fecha de al lado tienen que contar lo mismo.
+    private function sqlEstadoProducto($alias = 'p', $aliasDetalle = 'dp') {
+        $vencido = "{$aliasDetalle}.fecha_vencimiento IS NOT NULL
+                    AND {$aliasDetalle}.fecha_vencimiento < CURDATE()";
+        $etiquetaVencido = self::ESTADO_VENCIDO;
+
+        return "SUBSTRING_INDEX(MIN(CONCAT(
+                    CASE
+                        WHEN {$vencido}                            THEN '0'
+                        WHEN {$alias}.estado = 'Defectuoso'            THEN '1'
+                        WHEN {$alias}.estado = 'Bloqueado'             THEN '2'
+                        WHEN {$alias}.estado = 'En Control De Calidad' THEN '3'
+                        ELSE '4'
+                    END, '|',
+                    CASE WHEN {$vencido} THEN '{$etiquetaVencido}' ELSE {$alias}.estado END
+                )), '|', -1)";
+    }
+
+    // Slug con el que viaja un estado en data-filtro-estado / ?estado= — mismo formato que la
+    // clase CSS de la tarjeta (minúsculas y guiones). Pública porque la vista pinta las píldoras
+    // con este mismo identificador, que es el que después manda el filtro.
+    public static function slugEstado($etiqueta) {
+        return strtolower(str_replace(' ', '-', $etiqueta));
+    }
+
+    // slug => etiqueta tal como la devuelve sqlEstadoProducto(). Sale de estadosGrilla(), así que
+    // sumar un estado nuevo a obtenerEstadosProducto() lo habilita como filtro sin tocar nada acá.
+    private function filtrosEstadoProducto() {
+        $mapa = [];
+        foreach (self::estadosGrilla() as $etiqueta) {
+            $mapa[self::slugEstado($etiqueta)] = $etiqueta;
+        }
+        return $mapa;
     }
 
     // Obtener todas las posiciones o filtrar por búsqueda (se conserva tal cual por si algo
@@ -33,13 +91,7 @@ class PosicionModel {
         try {
             $sql = "SELECT
                         pos.*,
-                        SUBSTRING_INDEX(MIN(CONCAT(
-                            CASE p.estado
-                                WHEN 'Defectuoso'            THEN '1'
-                                WHEN 'Bloqueado'             THEN '2'
-                                WHEN 'En Control De Calidad' THEN '3'
-                                ELSE '4'
-                            END, '|', p.estado)), '|', -1) AS estado_producto,
+                        {$this->sqlEstadoProducto()} AS estado_producto,
                         GROUP_CONCAT(DISTINCT dp.sku_producto SEPARATOR ', ') AS skus_asignados,
                         MAX(dp.cantidad_cajas) AS cantidad_cajas,
                         MAX(dp.lote) AS lote,
@@ -85,10 +137,16 @@ class PosicionModel {
             $params[':bub1'] = '%' . $busquedaUbicacion . '%';
             $params[':bub2'] = '%' . $busquedaUbicacion . '%';
         }
+        $filtrosProducto = $this->filtrosEstadoProducto();
         if ($estado === 'ocupada') {
             $condicionesHaving[] = "skus_asignados IS NOT NULL";
         } elseif ($estado === 'libre') {
             $condicionesHaving[] = "skus_asignados IS NULL";
+        } elseif (isset($filtrosProducto[$estado])) {
+            // Filtro por estado del producto (Disponible / Bloqueado / En Control De Calidad /
+            // Defectuoso). Va en HAVING y no en WHERE porque estado_producto es un agregado.
+            $condicionesHaving[] = "estado_producto = :festado";
+            $params[':festado'] = $filtrosProducto[$estado];
         }
 
         $whereSql = $condicionesWhere ? ('WHERE ' . implode(' AND ', $condicionesWhere)) : '';
@@ -96,13 +154,7 @@ class PosicionModel {
 
         $subconsulta = "SELECT
                             pos.*,
-                            SUBSTRING_INDEX(MIN(CONCAT(
-                            CASE p.estado
-                                WHEN 'Defectuoso'            THEN '1'
-                                WHEN 'Bloqueado'             THEN '2'
-                                WHEN 'En Control De Calidad' THEN '3'
-                                ELSE '4'
-                            END, '|', p.estado)), '|', -1) AS estado_producto,
+                            {$this->sqlEstadoProducto()} AS estado_producto,
                         GROUP_CONCAT(DISTINCT dp.sku_producto SEPARATOR ', ') AS skus_asignados,
                             MAX(dp.cantidad_cajas) AS cantidad_cajas,
                             MAX(dp.lote) AS lote,
@@ -249,31 +301,136 @@ class PosicionModel {
         }
     }
 
+    // Cuántas estibas de un producto concreto (SKU + lote + fecha de vencimiento) se pueden
+    // almacenar, según lo que se haya registrado en el Formato Conciliador.
+    //
+    // Regla de negocio (usuario, 2026-08-19): una estiba solo se puede guardar en una posición si
+    // ese producto exacto fue registrado antes en el conciliador, y se puede guardar tantas veces
+    // como registros tenga ahí. Encaja con el campo "Cantidad de estibas" de ese formulario: si se
+    // produjeron 3 estibas se cargan 3 registros, y esas 3 son las que se pueden ubicar.
+    //
+    // El cupo se cuenta EN VIVO (registros del conciliador menos estibas hoy colocadas), así que
+    // sacar una estiba de una posición vuelve a liberar el lugar para reubicarla.
+    //
+    // La comparación de lote y fecha es NULL-safe (<=>) y con TRIM: el lote es texto libre en las
+    // dos tablas y un espacio de más no debería romper el cruce.
+    //
+    // $idPosicionExcluir sirve al editar una estiba: esa fila ya ocupa su lugar, así que no debe
+    // contarse contra su propio cupo.
+    // Devuelve ['cupo' => registros en el conciliador, 'usadas' => estibas colocadas,
+    //           'disponibles' => cuántas más se pueden guardar].
+    public function cupoConciliador($sku, $lote, $fechaVencimiento, $idPosicionExcluir = null) {
+        $vacio = ['cupo' => 0, 'usadas' => 0, 'disponibles' => 0];
+
+        try {
+            $stmtCupo = $this->db->prepare(
+                "SELECT COUNT(*) FROM formato_conciliador
+                 WHERE sku = :sku
+                   AND TRIM(lote) <=> TRIM(:lote)
+                   AND fecha_vencimiento <=> :fecha"
+            );
+            $stmtCupo->execute([':sku' => $sku, ':lote' => $lote, ':fecha' => $fechaVencimiento]);
+            $cupo = (int) $stmtCupo->fetchColumn();
+
+            $sqlUsadas = "SELECT COUNT(*) FROM detalle_posiciones
+                          WHERE sku_producto = :sku
+                            AND TRIM(lote) <=> TRIM(:lote)
+                            AND fecha_vencimiento <=> :fecha";
+            $params = [':sku' => $sku, ':lote' => $lote, ':fecha' => $fechaVencimiento];
+            if ($idPosicionExcluir !== null) {
+                $sqlUsadas .= " AND id_posicion <> :id_excluir";
+                $params[':id_excluir'] = $idPosicionExcluir;
+            }
+            $stmtUsadas = $this->db->prepare($sqlUsadas);
+            $stmtUsadas->execute($params);
+            $usadas = (int) $stmtUsadas->fetchColumn();
+
+            return [
+                'cupo'        => $cupo,
+                'usadas'      => $usadas,
+                'disponibles' => max(0, $cupo - $usadas),
+            ];
+        } catch (PDOException $e) {
+            error_log("Error en cupoConciliador: " . $e->getMessage());
+            return $vacio;
+        }
+    }
+
+    // Busca una fila de `productos` de ese mismo producto (SKU + lote + vencimiento) que todavía NO
+    // esté ubicada en ninguna posición, ni de Bodega ni de Tienda. Devuelve su id o null.
+    //
+    // Sirve para que al ubicar una estiba se aproveche el producto que alguien ya dio de alta a mano
+    // en Administrar Productos, en vez de dejar esa fila colgada en "Libre" y crear una copia.
+    //
+    // Se toma la MÁS VIEJA (MIN id) para que el resultado sea estable, y con FOR UPDATE: sin el
+    // bloqueo, dos personas ubicando estibas del mismo producto a la vez podrían quedarse las dos
+    // con la misma fila y una de las dos estibas terminaría pisando el enlace de la otra.
+    // Solo se llama dentro de la transacción de agregarProductos().
+    private function buscarProductoLibreParaUbicar($sku, $lote, $fechaVencimiento) {
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT p.id
+                 FROM productos p
+                 WHERE p.Sku = :sku
+                   AND TRIM(p.lote) <=> TRIM(:lote)
+                   AND p.fecha_vencimiento <=> :fecha
+                   AND NOT EXISTS (SELECT 1 FROM detalle_posiciones dp WHERE dp.id_producto = p.id)
+                   AND NOT EXISTS (SELECT 1 FROM detalle_posiciones_tienda dpt WHERE dpt.id_producto = p.id)
+                 ORDER BY p.id ASC
+                 LIMIT 1
+                 FOR UPDATE"
+            );
+            $stmt->execute([
+                ':sku'   => $sku,
+                // productos.lote guarda '' donde detalle_posiciones guarda NULL: se normaliza para
+                // que un producto creado sin lote igual haga match.
+                ':lote'  => $lote ?: '',
+                ':fecha' => $fechaVencimiento,
+            ]);
+            $id = $stmt->fetchColumn();
+            return $id !== false ? (int) $id : null;
+        } catch (PDOException $e) {
+            error_log("Error en buscarProductoLibreParaUbicar: " . $e->getMessage());
+            return null; // ante la duda se crea una fila nueva: nunca bloquear la carga de la estiba
+        }
+    }
+
     // Agregar productos/detalles a una posición. Crea también su propia fila en `productos`
     // (enlazada por id_producto, FK real) para que esta posición aparezca en Administrar Productos
     // como una fila propia, editable/eliminable sin afectar a otras posiciones con el mismo SKU —
     // un mismo producto se duplica tantas veces como se guarde en distintas posiciones (a pedido
     // explícito del usuario 2026-08-14, revirtiendo el bloqueo de la pasada anterior del mismo día
     // que exigía crear el producto de antemano en Administrar Productos).
+    //
+    // MATIZ (usuario, 2026-08-19): antes de crear la fila se busca una que YA exista para ese mismo
+    // producto (SKU + lote + vencimiento) y esté SIN ubicar. Si aparece, se reutiliza. Así el
+    // producto que alguien dio de alta a mano en Administrar Productos deja de quedarse en "Libre"
+    // para siempre mientras al lado se acumulan copias con la posición: al ubicarlo, esa misma fila
+    // pasa a mostrar su ubicación. Sigue SIN bloquear nada — si no hay ninguna fila libre que calce,
+    // se crea igual, que es lo que se revirtió dos veces el 2026-08-14.
     // $nombreProducto/$contNeto vienen del catálogo de SKU (el llamador ya validó que el SKU existe).
     public function agregarProductos($id_posicion, $sku_producto, $nombreProducto, $contNeto, $cantidad_cajas, $estiba_completa, $fecha_vencimiento, $observaciones, $lote = null, $id_usuario_registro = null) {
         try {
             $this->db->beginTransaction();
 
-            $stmtProducto = $this->db->prepare(
-                "INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto)
-                 VALUES (:sku, :nombre, :lote, :fecha, 'Disponible', :cont_neto)"
-            );
-            $stmtProducto->execute([
-                ':sku'       => $sku_producto,
-                ':nombre'    => $nombreProducto,
-                // productos.lote es NOT NULL (a diferencia de detalle_posiciones.lote, que sí
-                // acepta NULL) — de ahí el fallback a '' en vez de null solo para esta tabla.
-                ':lote'      => $lote ?: '',
-                ':fecha'     => $fecha_vencimiento,
-                ':cont_neto' => $contNeto,
-            ]);
-            $idProducto = (int) $this->db->lastInsertId();
+            $idProducto = $this->buscarProductoLibreParaUbicar($sku_producto, $lote, $fecha_vencimiento);
+
+            if ($idProducto === null) {
+                $stmtProducto = $this->db->prepare(
+                    "INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto)
+                     VALUES (:sku, :nombre, :lote, :fecha, 'Disponible', :cont_neto)"
+                );
+                $stmtProducto->execute([
+                    ':sku'       => $sku_producto,
+                    ':nombre'    => $nombreProducto,
+                    // productos.lote es NOT NULL (a diferencia de detalle_posiciones.lote, que sí
+                    // acepta NULL) — de ahí el fallback a '' en vez de null solo para esta tabla.
+                    ':lote'      => $lote ?: '',
+                    ':fecha'     => $fecha_vencimiento,
+                    ':cont_neto' => $contNeto,
+                ]);
+                $idProducto = (int) $this->db->lastInsertId();
+            }
 
             $sql = "INSERT INTO detalle_posiciones (id_posicion, sku_producto, id_producto, lote, cantidad_cajas, estiba_completa, fecha_vencimiento, observaciones, id_usuario_registro)
                     VALUES (:id_posicion, :sku_producto, :id_producto, :lote, :cantidad_cajas, :estiba_completa, :fecha_vencimiento, :observaciones, :id_usuario_registro)";
@@ -416,6 +573,24 @@ class PosicionModel {
             $condiciones = [];
             $params = [];
 
+            // Si se está filtrando por estado del producto, las cajas/estibas que se suman son
+            // solo las de las posiciones de ESE estado — mismo criterio de "estado más grave por
+            // posición" que usa la grilla, de ahí la subconsulta en vez de comparar p.estado fila
+            // por fila (una posición con dos estibas de estados distintos cuenta una sola vez).
+            $filtrosProducto = $this->filtrosEstadoProducto();
+            if (isset($filtrosProducto[$estado])) {
+                $condiciones[] = "pos.id_posicion IN (
+                                      SELECT id_posicion FROM (
+                                          SELECT dp2.id_posicion,
+                                                 {$this->sqlEstadoProducto('p2', 'dp2')} AS estado_producto
+                                          FROM detalle_posiciones dp2
+                                          LEFT JOIN productos p2 ON p2.id = dp2.id_producto
+                                          GROUP BY dp2.id_posicion
+                                      ) t WHERE t.estado_producto = :festado
+                                  )";
+                $params[':festado'] = $filtrosProducto[$estado];
+            }
+
             if (!empty($busquedaPasillo)) {
                 $condiciones[] = "pos.pasillo LIKE :bpasillo";
                 $params[':bpasillo'] = '%' . $busquedaPasillo . '%';
@@ -457,17 +632,39 @@ class PosicionModel {
             $ocupadas = (int) $this->db->query("SELECT COUNT(DISTINCT id_posicion) FROM detalle_posiciones")->fetchColumn();
             $libres = $total - $ocupadas;
 
+            // Cuántas posiciones ocupadas hay de cada estado de producto, para las píldoras que
+            // filtran por estado. Se calcula con la MISMA expresión que la grilla, así el número
+            // de la píldora siempre coincide con la cantidad de tarjetas que aparecen al tocarla.
+            // La suma de los cuatro estados da exactamente $ocupadas.
+            $porEstado = array_fill_keys(array_keys($this->filtrosEstadoProducto()), 0);
+            $sqlPorEstado = "SELECT t.estado_producto, COUNT(*) AS cantidad
+                             FROM (
+                                 SELECT dp.id_posicion,
+                                        {$this->sqlEstadoProducto()} AS estado_producto
+                                 FROM detalle_posiciones dp
+                                 LEFT JOIN productos p ON p.id = dp.id_producto
+                                 GROUP BY dp.id_posicion
+                             ) t
+                             GROUP BY t.estado_producto";
+            foreach ($this->db->query($sqlPorEstado) as $fila) {
+                $slug = self::slugEstado((string) $fila['estado_producto']);
+                if (array_key_exists($slug, $porEstado)) {
+                    $porEstado[$slug] = (int) $fila['cantidad'];
+                }
+            }
+
             // Porcentajes SIN redondear (valor exacto) — la vista decide cuántos decimales mostrar.
             return [
                 'total'              => $total,
                 'ocupadas'           => $ocupadas,
                 'libres'             => $libres,
+                'por_estado'         => $porEstado,
                 'porcentaje_ocupadas'=> $total > 0 ? ($ocupadas / $total) * 100 : 0,
                 'porcentaje_libres'  => $total > 0 ? ($libres / $total) * 100 : 0,
             ];
         } catch (PDOException $e) {
             error_log("Error en obtenerEstadisticas: " . $e->getMessage());
-            return ['total' => 0, 'ocupadas' => 0, 'libres' => 0, 'porcentaje_ocupadas' => 0, 'porcentaje_libres' => 0];
+            return ['total' => 0, 'ocupadas' => 0, 'libres' => 0, 'por_estado' => [], 'porcentaje_ocupadas' => 0, 'porcentaje_libres' => 0];
         }
     }
 

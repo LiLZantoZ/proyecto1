@@ -41,18 +41,20 @@ switch ($accion) {
             exit;
         }
 
-        // Rol 3 = Control De Almacenamiento (Elevador): reporte especializado por día
-        // (login + estibas) en vez del resumen genérico de módulos/actividad.
-        $esElevador = ($resumen['id_rol'] == 3);
+        // Elevador y Notificador tienen reporte por día (jornada + su métrica propia) en vez del
+        // resumen genérico de módulos/actividad. Ver tipoReporteDiarioPorRol() en el modelo.
+        $tipoReporte = tipoReporteDiarioPorRol($resumen['id_rol']);
 
         $respuesta = [
-            'resumen'     => $resumen,
-            'es_elevador' => $esElevador,
-            'rango'       => $rango,
+            'resumen'      => $resumen,
+            'tipo_reporte' => $tipoReporte,
+            'rango'        => $rango,
         ];
 
-        if ($esElevador) {
+        if ($tipoReporte === 'elevador') {
             $respuesta['reporte_diario'] = obtenerReporteElevador($pdo, $idUsuario, diasPorRangoRendimiento($rango));
+        } elseif ($tipoReporte === 'notificador') {
+            $respuesta['reporte_diario'] = obtenerReporteNotificador($pdo, $idUsuario, diasPorRangoRendimiento($rango));
         } else {
             $respuesta['por_modulo'] = obtenerAccionesPorModulo($pdo, $idUsuario);
             $respuesta['por_dia']    = obtenerActividadPorDia($pdo, $idUsuario);
@@ -74,7 +76,7 @@ switch ($accion) {
             exit();
         }
 
-        $esElevador = ($resumen['id_rol'] == 3);
+        $tipoReporte = tipoReporteDiarioPorRol($resumen['id_rol']);
 
         require_once __DIR__ . '/../../vendor/autoload.php';
         actualizarDetalleActividad($pdo, $idActividad, "Exportó el rendimiento de \"{$resumen['nombre']}\" a Excel");

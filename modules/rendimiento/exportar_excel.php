@@ -1,10 +1,10 @@
 <?php
 // modules/rendimiento/exportar_excel.php
 // Incluido desde controller_rendimiento.php (accion=exportar_excel), con $pdo, $idUsuario,
-// $resumen y $esElevador ya resueltos por el controller.
+// $resumen y $tipoReporte ya resueltos por el controller.
 // Para la mayoría de roles genera 3 hojas: Resumen, Acciones por Módulo (con gráfico de
 // pastel) y Actividad por Día (con gráfico de línea). Para Control De Almacenamiento
-// (Elevador, id_rol=3) genera en cambio el reporte diario especializado (login + estibas),
+// (Elevador, id_rol=3) y el Notificador (id_rol=5) generan en cambio el reporte diario de jornada,
 // con un gráfico de barras (estibas) y uno de línea (horario de login).
 
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -124,10 +124,24 @@ $filasResumen = [
 ];
 escribirHojaRendimiento($hojaResumen, 'Rendimiento de ' . $resumen['nombre'], ['Campo', 'Valor'], $filasResumen, $estiloTitulo, $estiloEncabezado, $estiloCelda);
 
-if ($esElevador) {
-    // ---------- HOJA 2 (Elevador): REPORTE DIARIO (login + estibas) ----------
+if ($tipoReporte) {
+    // ---------- HOJA 2: REPORTE DIARIO ----------
+    // Elevador: jornada + estibas agregadas/sacadas. Notificador: jornada + registros cargados en
+    // el Formato Conciliador. Las columnas salen de la misma configuración que usa la pantalla
+    // (ver REPORTES_DIARIOS en scripts_rendimiento.js) para que el Excel no diga otra cosa.
     $dias = diasPorRangoRendimiento($rango);
-    $reporteDiario = obtenerReporteElevador($pdo, $idUsuario, $dias);
+
+    if ($tipoReporte === 'notificador') {
+        $reporteDiario   = obtenerReporteNotificador($pdo, $idUsuario, $dias);
+        $columnasMetrica = ['registros_agregados'];
+        $encabezadosMetrica = ['Registros Agregados'];
+        $tituloGrafico   = 'Registros Agregados';
+    } else {
+        $reporteDiario   = obtenerReporteElevador($pdo, $idUsuario, $dias);
+        $columnasMetrica = ['estibas_agregadas', 'estibas_sacadas'];
+        $encabezadosMetrica = ['Estibas Agregadas', 'Estibas Sacadas'];
+        $tituloGrafico   = 'Estibas Agregadas / Sacadas';
+    }
 
     $etiquetasRango = ['dia' => 'Día', 'semana' => 'Semana', 'mes' => 'Mes'];
     $etiquetaRango = $etiquetasRango[$rango] ?? 'Día';
@@ -137,18 +151,20 @@ if ($esElevador) {
 
     $filasDiario = [];
     foreach ($reporteDiario as $d) {
-        $filasDiario[] = [
+        $fila = [
             date('d/m/Y', strtotime($d['dia'])),
             !empty($d['primer_login']) ? date('H:i', strtotime($d['primer_login'])) : 'N/A',
             !empty($d['ultimo_login']) ? date('H:i', strtotime($d['ultimo_login'])) : 'N/A',
-            (string) $d['estibas_agregadas'],
-            (string) $d['estibas_sacadas'],
         ];
+        foreach ($columnasMetrica as $campo) {
+            $fila[] = (string) ($d[$campo] ?? 0);
+        }
+        $filasDiario[] = $fila;
     }
     escribirHojaRendimiento(
         $hojaDiario,
         "Reporte Diario de {$resumen['nombre']} ({$etiquetaRango})",
-        ['Día', 'Primera Hora Login', 'Última Hora Login', 'Estibas Agregadas', 'Estibas Sacadas'],
+        array_merge(['Día', 'Primera Hora Login', 'Última Hora Login'], $encabezadosMetrica),
         $filasDiario,
         $estiloTitulo,
         $estiloEncabezado,
@@ -157,13 +173,19 @@ if ($esElevador) {
 
     // Columnas auxiliares (G/H) con la hora de login en decimal: un gráfico de Excel no puede
     // graficar directamente un texto tipo "10:12", así que se calcula aparte para el gráfico.
-    $hojaDiario->setCellValue('G2', 'Primera Hora (decimal)');
-    $hojaDiario->setCellValue('H2', 'Última Hora (decimal)');
-    $hojaDiario->getStyle('G2:H2')->applyFromArray($estiloEncabezado);
+    // Las auxiliares van dos columnas a la derecha de la última métrica, así no las pisan cuando
+    // el reporte trae una sola (Notificador) o dos (Elevador).
+    $colAux1 = chr(ord('A') + 3 + count($columnasMetrica) + 1);
+    $colAux2 = chr(ord($colAux1) + 1);
+    $colGrafico = chr(ord($colAux2) + 2);
+
+    $hojaDiario->setCellValue("{$colAux1}2", 'Primera Hora (decimal)');
+    $hojaDiario->setCellValue("{$colAux2}2", 'Última Hora (decimal)');
+    $hojaDiario->getStyle("{$colAux1}2:{$colAux2}2")->applyFromArray($estiloEncabezado);
 
     $filaAux = 3;
     foreach ($reporteDiario as $d) {
-        foreach ([['primer_login', 'G'], ['ultimo_login', 'H']] as [$campo, $col]) {
+        foreach ([['primer_login', $colAux1], ['ultimo_login', $colAux2]] as [$campo, $col]) {
             $valor = null;
             if (!empty($d[$campo])) {
                 $ts = strtotime($d[$campo]);
@@ -173,12 +195,18 @@ if ($esElevador) {
         }
         $filaAux++;
     }
-    $hojaDiario->getColumnDimension('G')->setAutoSize(true);
-    $hojaDiario->getColumnDimension('H')->setAutoSize(true);
+    $hojaDiario->getColumnDimension($colAux1)->setAutoSize(true);
+    $hojaDiario->getColumnDimension($colAux2)->setAutoSize(true);
+
+    // Columnas donde quedaron las métricas: la primera es la D (después de Día/Primera/Última)
+    $columnasGrafico = [];
+    foreach ($columnasMetrica as $i => $campo) {
+        $columnasGrafico[] = chr(ord('D') + $i);
+    }
 
     $filaFinDiario = 2 + count($filasDiario);
-    agregarGraficoRendimiento($hojaDiario, 'Reporte Diario', DataSeries::TYPE_BARCHART, 'Estibas Agregadas / Sacadas', 'A', ['D', 'E'], 3, $filaFinDiario, 'J2', 'S20');
-    agregarGraficoRendimiento($hojaDiario, 'Reporte Diario', DataSeries::TYPE_LINECHART, 'Horario de Login', 'A', ['G', 'H'], 3, $filaFinDiario, 'J22', 'S40');
+    agregarGraficoRendimiento($hojaDiario, 'Reporte Diario', DataSeries::TYPE_BARCHART, $tituloGrafico, 'A', $columnasGrafico, 3, $filaFinDiario, "{$colGrafico}2", 'S20');
+    agregarGraficoRendimiento($hojaDiario, 'Reporte Diario', DataSeries::TYPE_LINECHART, 'Horario de Login', 'A', [$colAux1, $colAux2], 3, $filaFinDiario, "{$colGrafico}22", 'S40');
 } else {
     // ---------- HOJA 2: ACCIONES POR MÓDULO ----------
     $porModulo = obtenerAccionesPorModulo($pdo, $idUsuario);

@@ -10,7 +10,7 @@ requierePermiso('modulo_formato_conciliador', BASE_URL . '/public/login.php');
 
 // Primera página, sin búsqueda, para que la pantalla no cargue vacía — el JS de abajo
 // vuelve a pedir por AJAX cada vez que se busca o se cambia de página.
-$resultado = obtenerFormatoConciliadorPaginado($pdo, '', 1);
+$resultado = obtenerFormatoConciliadorPaginado($pdo, [], 1);
 $registros = $resultado['filas'];
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
@@ -47,6 +47,10 @@ if (!empty($imagenBD)) {
 // TODA la página — rompe el box model y puede volver inconsistente el hit-testing de elementos
 // position:fixed como los modales. Bug real encontrado 2026-08-14, corregido en las 11 vistas
 // que compartían este mismo patrón (ver [[project_bogeda_quirks_mode_doctype]]).
+// Esta pantalla ya muestra los ?exito=/?error= con su propio SweetAlert (scripts_formato_conciliador.js),
+// así que el aviso flotante del sidebar se limita al flash de sesión — si no, el mismo
+// mensaje aparecería dos veces (ver config/mensajes.php).
+$mensajeSistemaSoloFlash = true;
 include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 
@@ -66,11 +70,31 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
             </div>
         </div>
 
-        <!-- Barra de Búsqueda -->
-        <div class="search-container">
-            <i class="fa-solid fa-magnifying-glass search-icon"></i>
-            <input type="text" id="buscador-formato-conciliador" placeholder="Buscar por SKU, descripción, lote, responsable..." class="search-input">
-        </div>
+        <!-- Barra de Búsqueda en 5 partes: los cuatro campos de la izquierda apuntan a una columna
+             concreta y el último barre el resto de la tabla. Se combinan con AND, así que llenar
+             dos cajas afina la búsqueda. Reutiliza el grupo de Posiciones (mismo patrón visual). -->
+        <section class="search-container-posiciones search-container-posiciones-grupo search-container-conciliador-grupo">
+            <div class="search-input-posiciones-wrap">
+                <i class="fa-solid fa-calendar-day search-icon-posiciones"></i>
+                <input type="date" id="buscador-fecha" class="search-input-posiciones" title="Buscar por fecha del registro">
+            </div>
+            <div class="search-input-posiciones-wrap">
+                <i class="fa-solid fa-barcode search-icon-posiciones"></i>
+                <input type="text" id="buscador-sku" class="search-input-posiciones" placeholder="Buscar por SKU...">
+            </div>
+            <div class="search-input-posiciones-wrap">
+                <i class="fa-solid fa-hashtag search-icon-posiciones"></i>
+                <input type="text" id="buscador-lote" class="search-input-posiciones" placeholder="Buscar por lote...">
+            </div>
+            <div class="search-input-posiciones-wrap">
+                <i class="fa-solid fa-user search-icon-posiciones"></i>
+                <input type="text" id="buscador-responsable" class="search-input-posiciones" placeholder="Buscar por responsable...">
+            </div>
+            <div class="search-input-posiciones-wrap">
+                <i class="fa-solid fa-magnifying-glass search-icon-posiciones"></i>
+                <input type="text" id="buscador-general" class="search-input-posiciones" placeholder="Descripción, vence, cajas, saldos, turno, novedades, estado...">
+            </div>
+        </section>
 
         <!-- Tabla de Registros (con barra de desplazamiento horizontal propia — .table-container) -->
         <div class="table-container">
@@ -83,7 +107,9 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                         <th>Descripción</th>
                         <th>Lote</th>
                         <th>Fecha Vencimiento</th>
-                        <th>Cantidad</th>
+                        <th>Cajas</th>
+                        <th>Saldos</th>
+                        <th>Total Unid.</th>
                         <th>Responsable</th>
                         <th>Código Responsable</th>
                         <th>Turno</th>
@@ -102,7 +128,9 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                 <td style="min-width: 220px;"><?php echo htmlspecialchars($reg['descripcion']); ?></td>
                                 <td style="white-space: nowrap;"><?php echo htmlspecialchars($reg['lote']); ?></td>
                                 <td style="white-space: nowrap;"><?php echo !empty($reg['fecha_vencimiento']) ? date('d/m/Y', strtotime($reg['fecha_vencimiento'])) : 'N/A'; ?></td>
-                                <td style="white-space: nowrap; text-align: right;"><?php echo (int) $reg['cantidad']; ?></td>
+                                <td style="white-space: nowrap; text-align: right;"><?php echo (int) $reg['cajas']; ?></td>
+                                <td style="white-space: nowrap; text-align: right;"><?php echo (int) $reg['saldos']; ?></td>
+                                <td style="white-space: nowrap; text-align: right;" title="<?php echo !empty($reg['unidades_por_caja']) ? (int) $reg['unidades_por_caja'] . ' unidades por caja' : 'Sin unidades por caja en la maestra'; ?>"><?php echo (int) $reg['cantidad']; ?></td>
                                 <td style="white-space: nowrap;"><?php echo htmlspecialchars($reg['responsable']); ?></td>
                                 <td style="white-space: nowrap; text-align: center;"><?php echo (int) $reg['codigo_responsable']; ?></td>
                                 <td style="white-space: nowrap; text-align: center;"><?php echo htmlspecialchars($reg['turno']); ?></td>
@@ -122,7 +150,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="13" style="text-align: center; padding: 20px;">Todavía no hay registros en el Formato Conciliador.</td>
+                            <td colspan="15" style="text-align: center; padding: 20px;">Todavía no hay registros en el Formato Conciliador.</td>
                         </tr>
                     <?php endif; ?>
                 </tbody>

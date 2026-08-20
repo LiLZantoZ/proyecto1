@@ -47,6 +47,10 @@ if (!empty($imagenBD)) {
 <?php
 // Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
 // antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+// Esta pantalla ya muestra los ?exito=/?error= con su propio SweetAlert (scripts_rendimiento.js),
+// así que el aviso flotante del sidebar se limita al flash de sesión — si no, el mismo
+// mensaje aparecería dos veces (ver config/mensajes.php).
+$mensajeSistemaSoloFlash = true;
 include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 
@@ -162,7 +166,10 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 </div>
             </div>
 
-            <!-- Vista especializada: rol Control De Almacenamiento (Elevador, id_rol=3) -->
+            <!-- Vista especializada de jornada. La comparten el Elevador (estibas agregadas/
+                 sacadas) y el Notificador (registros cargados en el Formato Conciliador): las
+                 columnas de la derecha y el título del gráfico los cambia el JS según el rol.
+                 Los id siguen diciendo "elevador" por ser el rol para el que se creó. -->
             <div id="vista-usuario-elevador" style="display: none;">
                 <p style="font-size: 15px; margin-bottom: 16px;">
                     Usuario: <strong id="elevador-nombre"></strong> · Rol: <strong id="elevador-rol"></strong>
@@ -181,8 +188,9 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                 <th>Día</th>
                                 <th>Primera Hora Login</th>
                                 <th>Última Hora Login</th>
-                                <th class="text-center">Estibas Agregadas</th>
-                                <th class="text-center">Estibas Sacadas</th>
+                                <th class="text-center" id="th-estibas-agregadas">Estibas Agregadas</th>
+                                <th class="text-center" id="th-estibas-sacadas">Estibas Sacadas</th>
+                                <th class="text-center" id="th-registros-agregados" style="display: none;">Registros Agregados</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-reporte-elevador"></tbody>
@@ -191,7 +199,7 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
 
                 <div class="grid-graficos-rendimiento">
                     <div class="grafico-container">
-                        <h3>Estibas por Día (Agregadas / Sacadas)</h3>
+                        <h3 id="titulo-grafico-actividad">Estibas por Día (Agregadas / Sacadas)</h3>
                         <canvas id="canvas-estibas-elevador"></canvas>
                     </div>
                     <div class="grafico-container">

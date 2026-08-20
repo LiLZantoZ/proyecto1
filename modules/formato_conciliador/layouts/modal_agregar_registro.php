@@ -39,9 +39,20 @@
                         <input type="date" id="fc_fecha_vencimiento" name="fecha_vencimiento">
                     </div>
 
+                    <!-- La cantidad se registra desglosada: cajas completas + SALDOS (las unidades
+                         que no alcanzan a formar una caja para ese SKU). Los dos campos van siempre
+                         visibles porque la novedad es justamente cuando la última caja queda
+                         incompleta. El total en unidades lo calcula el servidor con unidades_por_caja
+                         de la maestra; acá solo se muestra en vivo para revisarlo antes de guardar. -->
                     <div class="form-group">
-                        <label for="fc_cantidad">Cantidad:</label>
-                        <input type="number" id="fc_cantidad" name="cantidad" placeholder="Cantidad" min="1" required>
+                        <label for="fc_cajas">Cajas:</label>
+                        <input type="number" id="fc_cajas" name="cajas" placeholder="Cajas completas" min="0" value="0" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="fc_saldos">Saldos:</label>
+                        <input type="number" id="fc_saldos" name="saldos" placeholder="Unidades que no completan una caja" min="0" value="0" required>
+                        <small class="form-text" id="fc_total_unidades"></small>
                     </div>
                 </div>
 
@@ -69,6 +80,20 @@
                     <div class="form-group">
                         <label for="fc_novedades">Novedades:</label>
                         <input type="text" id="fc_novedades" name="novedades" placeholder="Opcional">
+                    </div>
+
+                    <!-- Cuántas estibas idénticas salieron de esta producción. El servidor crea una
+                         fila por estiba con exactamente estos mismos datos. El tope sale de
+                         maxEstibasPorRegistro(), el mismo que valida el controlador. -->
+                    <div class="form-group">
+                        <label for="fc_cantidad_estibas">Cantidad de estibas:</label>
+                        <div class="stepper-cantidad">
+                            <button type="button" class="stepper-btn" id="fc_estibas_menos" aria-label="Restar una estiba">&minus;</button>
+                            <input type="number" id="fc_cantidad_estibas" name="cantidad_estibas"
+                                   min="1" max="<?php echo maxEstibasPorRegistro(); ?>" value="1" required>
+                            <button type="button" class="stepper-btn" id="fc_estibas_mas" aria-label="Sumar una estiba">+</button>
+                        </div>
+                        <small class="form-text" id="fc_estibas_ayuda">Se creará 1 fila con estos datos.</small>
                     </div>
 
                     <div class="form-group">

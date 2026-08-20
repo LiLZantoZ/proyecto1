@@ -61,6 +61,16 @@
                         </div>
                     </div>
 
+                    <!-- Cupo disponible según el Formato Conciliador. Se consulta al completar
+                         SKU + lote + vencimiento, para avisar antes de guardar en vez de dejar que
+                         el usuario descubra el rechazo recién al enviar el formulario. -->
+                    <div class="form-group-row" id="fila-cupo-conciliador" style="display: none;">
+                        <label class="form-label-detalles">Cupo</label>
+                        <div class="form-inputs-group">
+                            <span id="texto-cupo-conciliador" class="texto-cupo-conciliador"></span>
+                        </div>
+                    </div>
+
                     <!-- FILA 3: Observaciones -->
                     <div class="form-group-row">
                         <label class="form-label-detalles">Observaciones</label>

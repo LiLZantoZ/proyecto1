@@ -11,6 +11,13 @@ final class KardexTest extends TestCase {
     private array $posicion;
     private string $sku;
     private HttpClient $cliente;
+    private array $idsCupoConciliador = [];
+
+    // Datos de la estiba que se ubica en la prueba. Van en constantes porque el cupo del
+    // conciliador se crea con EXACTAMENTE la misma combinación (SKU + lote + vencimiento):
+    // si difieren en un carácter, el cruce no encuentra cupo y la estiba se rechaza.
+    private const LOTE = 'LOTE-KARDEX-TEST';
+    private const VENCIMIENTO = '2030-01-01';
 
     protected function setUp(): void {
         global $pdo;
@@ -21,6 +28,11 @@ final class KardexTest extends TestCase {
         $sku = TestDataFactory::obtenerSkuRealExistente($this->pdo);
         $this->assertNotNull($sku, 'Se necesita al menos un producto real en la BD para esta prueba');
         $this->sku = $sku;
+
+        // Precondición nueva: sin registro en el Formato Conciliador no se puede ubicar la estiba.
+        $this->idsCupoConciliador = TestDataFactory::crearCupoConciliador(
+            $this->pdo, $this->sku, self::LOTE, self::VENCIMIENTO, 1
+        );
 
         $this->cliente = new HttpClient();
         $csrfToken = $this->cliente->get('/modules/login/auth.php')->extraerCampoOculto('csrf_token');
@@ -35,6 +47,7 @@ final class KardexTest extends TestCase {
         TestDataFactory::borrarUsuario($this->pdo, $this->admin['id_usuario']);
         TestDataFactory::borrarPosicion($this->pdo, $this->posicion['id_posicion']);
         TestDataFactory::borrarProductoPorSku($this->pdo, $this->sku);
+        TestDataFactory::borrarCupoConciliador($this->pdo, $this->idsCupoConciliador);
     }
 
     private function saldoActual(): int {
@@ -53,8 +66,8 @@ final class KardexTest extends TestCase {
             'id_posicion'       => $this->posicion['id_posicion'],
             'sku_producto'      => $this->sku,
             'cantidad_cajas'    => 4,
-            'lote'              => 'LOTE-KARDEX-TEST',
-            'fecha_vencimiento' => '2030-01-01',
+            'lote'              => self::LOTE,
+            'fecha_vencimiento' => self::VENCIMIENTO,
             'csrf_token'        => $csrfToken,
         ]);
         $this->assertStringContainsString('exito=detalle_registrado', (string) $ingreso->location);

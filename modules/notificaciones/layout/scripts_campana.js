@@ -54,6 +54,16 @@ document.addEventListener('DOMContentLoaded', function () {
     // pero se deja mapeado para que futuros tipos tengan su propio título sin tocar el render)
     const TITULOS_POR_TIPO = {
         asignacion: 'Gestión De Inventario',
+        producto_nuevo: 'Producto Nuevo',
+        pedidos_pendientes: 'Despacho',
+    };
+
+    // Ícono por tipo. Antes estaba fijo en fa-user-check (servía cuando el único tipo era
+    // 'asignacion'); con el aviso de producto nuevo ese ícono ya no representaba la tarjeta.
+    const ICONOS_POR_TIPO = {
+        asignacion: 'fa-user-check',
+        producto_nuevo: 'fa-box-open',
+        pedidos_pendientes: 'fa-truck-fast',
     };
 
     function renderizarNotificaciones() {
@@ -63,7 +73,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <i class="fa-solid fa-xmark"></i>
                 </button>
                 <p class="campana-notif-categoria">${escaparHtml(TITULOS_POR_TIPO[n.tipo_notificacion] || 'Notificación')}</p>
-                <p class="campana-notif-titulo"><i class="fa-solid fa-user-check"></i> ${escaparHtml(n.mensaje)}</p>
+                <p class="campana-notif-titulo"><i class="fa-solid ${ICONOS_POR_TIPO[n.tipo_notificacion] || 'fa-bell'}"></i> ${escaparHtml(n.mensaje)}</p>
                 <p class="campana-notif-fecha">${formatearFechaHora(n.fecha)}</p>
             </div>
         `);
@@ -74,7 +84,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const semaforo = n.dias_restantes < 0 ? 'rojo' : 'amarillo';
             const tituloVencimiento = semaforo === 'rojo' ? 'Vencido' : 'Por vencer';
             const fechaTexto = n.fecha_vencimiento ? formatearFecha(n.fecha_vencimiento) : 'N/A';
-            const posicion = n.posicion_asignada ? n.posicion_asignada : 'Libre';
+            const lineaPosicion = CAMPANA_VER_POSICION
+                ? `<p class="campana-notif-meta">Posición: ${escaparHtml(n.posicion_asignada ? n.posicion_asignada : 'Libre')}</p>`
+                : '';
             const diasTexto = n.dias_restantes !== null && n.dias_restantes !== undefined
                 ? (n.dias_restantes < 0 ? ` · ${Math.abs(n.dias_restantes)} días vencido` : ` · ${n.dias_restantes} días restantes`)
                 : '';
@@ -83,7 +95,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div class="campana-notif-card ${semaforo}" data-id="${n.id}" role="button" title="Ver en Notificaciones">
                     <p class="campana-notif-titulo">${tituloVencimiento}: "${escaparHtml(n.nombre_producto)}"</p>
                     <p class="campana-notif-meta">SKU: ${escaparHtml(n.Sku)}${n.lote ? ' · Lote: ' + escaparHtml(n.lote) : ''}</p>
-                    <p class="campana-notif-meta">Posición: ${escaparHtml(posicion)}</p>
+                    ${lineaPosicion}
                     <p class="campana-notif-fecha">Vence: ${fechaTexto}${diasTexto}</p>
                 </div>
             `;

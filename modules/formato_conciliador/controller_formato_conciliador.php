@@ -37,6 +37,8 @@ switch ($accion) {
                 'encontrado'        => true,
                 'descripcion'       => $producto['nombre_producto'],
                 'fecha_vencimiento' => $producto['fecha_vencimiento'],
+                // Para que el modal pueda mostrar el total en unidades mientras se escribe
+                'unidades_por_caja' => obtenerUnidadesPorCaja($pdo, $sku),
             ]);
         } else {
             echo json_encode(['encontrado' => false]);
@@ -48,9 +50,15 @@ switch ($accion) {
     // -------------------------------------------------------------
     case 'obtener_pagina':
         header('Content-Type: application/json');
-        $busqueda = trim($_GET['busqueda'] ?? '');
         $pagina = (int) ($_GET['pagina'] ?? 1);
-        echo json_encode(obtenerFormatoConciliadorPaginado($pdo, $busqueda, $pagina));
+        $filtros = [
+            'fecha'       => trim($_GET['fecha'] ?? ''),
+            'sku'         => trim($_GET['sku'] ?? ''),
+            'lote'        => trim($_GET['lote'] ?? ''),
+            'responsable' => trim($_GET['responsable'] ?? ''),
+            'general'     => trim($_GET['general'] ?? ''),
+        ];
+        echo json_encode(obtenerFormatoConciliadorPaginado($pdo, $filtros, $pagina));
         exit();
 
     // -------------------------------------------------------------
@@ -63,7 +71,10 @@ switch ($accion) {
             $descripcion       = trim($_POST['descripcion'] ?? '');
             $lote              = trim($_POST['lote'] ?? '');
             $fecha_vencimiento = trim($_POST['fecha_vencimiento'] ?? '');
-            $cantidad          = (int) ($_POST['cantidad'] ?? 0);
+            $cajas             = (int) ($_POST['cajas'] ?? 0);
+            $saldos            = (int) ($_POST['saldos'] ?? 0);
+            // Cuántas estibas idénticas se produjeron: genera esa misma cantidad de filas.
+            $cantidad_estibas  = (int) ($_POST['cantidad_estibas'] ?? 1);
             $novedades         = trim($_POST['novedades'] ?? '');
             $estado            = trim($_POST['estado'] ?? '');
             $id_usuario_registro = $_SESSION['usuario_id'] ?? null;
@@ -78,19 +89,35 @@ switch ($accion) {
             // El estado ahora es obligatorio y debe ser uno de la lista del modelo. Se valida
             // aca ademas del `required` del HTML, porque ese se puede saltar enviando el POST
             // a mano; asi nunca entra a la base un estado fuera de los tres permitidos.
-            if (empty($fecha) || empty($sku) || empty($descripcion) || empty($lote) || $cantidad <= 0
+            if (empty($fecha) || empty($sku) || empty($descripcion) || empty($lote)
+                || $cajas < 0 || $saldos < 0 || ($cajas + $saldos) <= 0
+                || $cantidad_estibas < 1 || $cantidad_estibas > maxEstibasPorRegistro()
                 || !in_array($estado, obtenerEstadosFormatoConciliador(), true)) {
                 header("Location: " . BASE_URL . "/modules/formato_conciliador/views/formato_conciliador.php?error=vacio");
                 exit();
             }
 
-            $exito = crearRegistroFormatoConciliador(
-                $pdo, $fecha, $sku, $descripcion, $lote, $fecha_vencimiento, $cantidad,
-                $responsable, $codigo_responsable, $turno, $novedades, $estado, $id_usuario_registro
+            // El total en unidades se resuelve acá y se guarda junto con el desglose. Si el SKU no
+            // tiene `unidades_por_caja` en la maestra no hay forma de convertir las cajas a
+            // unidades: se corta en vez de guardar un total inventado (los saldos solos
+            // sí se pueden registrar, porque no necesitan conversión).
+            $unidadesPorCaja = obtenerUnidadesPorCaja($pdo, $sku);
+            if ($cajas > 0 && $unidadesPorCaja === null) {
+                header("Location: " . BASE_URL . "/modules/formato_conciliador/views/formato_conciliador.php?error=sku_sin_unidades_por_caja");
+                exit();
+            }
+            $cantidad = ($cajas * (int) $unidadesPorCaja) + $saldos;
+
+            $exito = crearRegistrosFormatoConciliador(
+                $pdo, $fecha, $sku, $descripcion, $lote, $fecha_vencimiento, $cajas, $saldos, $cantidad,
+                $responsable, $codigo_responsable, $turno, $novedades, $estado, $id_usuario_registro,
+                $cantidad_estibas
             );
 
             if ($exito) {
-                actualizarDetalleActividad($pdo, $idActividad, "Registró en Formato Conciliador: SKU {$sku}, lote {$lote}, {$cantidad} unidades, responsable {$responsable}");
+                $detalleCantidad = "{$cajas} cajas + {$saldos} saldos ({$cantidad} unidades en total)";
+                $detalleEstibas = $cantidad_estibas > 1 ? " x {$cantidad_estibas} estibas ({$cantidad_estibas} filas)" : "";
+                actualizarDetalleActividad($pdo, $idActividad, "Registró en Formato Conciliador: SKU {$sku}, lote {$lote}, {$detalleCantidad}{$detalleEstibas}, responsable {$responsable}");
                 header("Location: " . BASE_URL . "/modules/formato_conciliador/views/formato_conciliador.php?exito=creado");
             } else {
                 header("Location: " . BASE_URL . "/modules/formato_conciliador/views/formato_conciliador.php?error=bd");

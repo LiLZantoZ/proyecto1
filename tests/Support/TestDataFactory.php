@@ -60,6 +60,36 @@ final class TestDataFactory {
         return $sku !== false ? (string) $sku : null;
     }
 
+    // Desde 2026-08-19 una estiba solo se puede ubicar en una posición si ese producto exacto
+    // (SKU + lote + vencimiento) está registrado en el Formato Conciliador, y como máximo tantas
+    // veces como registros tenga ahí (ver cupoConciliador() en model_posiciones.php). Cualquier
+    // prueba que llame a 'agregar_detalle' necesita crear antes ese cupo.
+    // Devuelve los ids creados para poder borrarlos en el tearDown.
+    public static function crearCupoConciliador(PDO $pdo, $sku, string $lote, ?string $fechaVencimiento, int $cantidadEstibas = 1): array {
+        $ids = [];
+        $stmt = $pdo->prepare(
+            "INSERT INTO formato_conciliador
+                (fecha, sku, descripcion, lote, fecha_vencimiento, cajas, saldos, cantidad,
+                 responsable, codigo_responsable, turno, novedades, estado)
+             VALUES (CURDATE(), :sku, 'Cupo de prueba', :lote, :fecha, 1, 0, 1,
+                     'Prueba', 99, 1, '', 'Disponible')"
+        );
+
+        for ($i = 0; $i < $cantidadEstibas; $i++) {
+            $stmt->execute([':sku' => $sku, ':lote' => $lote, ':fecha' => $fechaVencimiento]);
+            $ids[] = (int) $pdo->lastInsertId();
+        }
+        return $ids;
+    }
+
+    public static function borrarCupoConciliador(PDO $pdo, array $ids): void {
+        if (!$ids) {
+            return;
+        }
+        $marcadores = implode(',', array_fill(0, count($ids), '?'));
+        $pdo->prepare("DELETE FROM formato_conciliador WHERE id IN ({$marcadores})")->execute($ids);
+    }
+
     // Borra cualquier fila de `productos` con este Sku exacto. Se usa junto con
     // obtenerSkuRealExistente() (que garantiza el Sku NO tenía ninguna fila en productos antes de
     // la prueba), como respaldo de borrarPosicion(): si la prueba llama a "Sacar Estiba"

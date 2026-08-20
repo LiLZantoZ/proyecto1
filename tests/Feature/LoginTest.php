@@ -50,7 +50,11 @@ final class LoginTest extends TestCase {
         $this->assertStringContainsString('error=credenciales_incorrectas', (string) $respuesta->location);
     }
 
-    public function test_login_sin_csrf_token_es_rechazado_con_403(): void {
+    // El login es un <form method="POST"> normal (navegación, no fetch), así que un token
+    // ausente ya no cae en la página en blanco de antes: se redirige de vuelta con un aviso.
+    // Lo que hay que comprobar es que la sesión NO quedó autenticada — que es la garantía real
+    // que este test protege, no el código HTTP en sí.
+    public function test_login_sin_csrf_token_es_rechazado_y_no_autentica(): void {
         $cliente = new HttpClient();
         $cliente->get('/modules/login/auth.php'); // establece la sesión antes del POST
 
@@ -60,7 +64,35 @@ final class LoginTest extends TestCase {
             // sin csrf_token
         ]);
 
+        $this->assertSame(302, $respuesta->status);
+
+        // Si el login se hubiera colado, la sesión ya autenticada permitiría entrar directo al
+        // panel; en cambio debe seguir pidiendo login (redirige a auth_guard, no al dashboard).
+        $siguienteRespuesta = $cliente->get('/modules/productos/views/productos.php');
+        $this->assertSame(302, $siguienteRespuesta->status);
+        $this->assertStringContainsString('login.php', (string) $siguienteRespuesta->location);
+    }
+
+    // Cubre el otro camino: una llamada fetch() (Sec-Fetch-Dest: empty) sin token sigue
+    // recibiendo 403 + JSON en vez de una redirección, que es lo que el JS necesita para
+    // poder mostrar el error sin abandonar la pantalla.
+    public function test_login_ajax_sin_csrf_token_devuelve_403_en_json(): void {
+        $cliente = new HttpClient();
+        $cliente->get('/modules/login/auth.php');
+
+        $respuesta = $cliente->post(
+            '/modules/login/controller/UsuarioController.php',
+            [
+                'cedula_usuario'     => $this->usuario['cedula'],
+                'contrasena_usuario' => $this->usuario['contrasena'],
+            ],
+            ['Sec-Fetch-Dest: empty']
+        );
+
         $this->assertSame(403, $respuesta->status);
+        $cuerpo = json_decode($respuesta->body, true);
+        $this->assertIsArray($cuerpo);
+        $this->assertFalse($cuerpo['exito']);
     }
 
     public function test_bloqueo_por_cuenta_tras_cinco_intentos_fallidos(): void {

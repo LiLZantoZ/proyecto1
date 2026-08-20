@@ -22,6 +22,8 @@ $ocupadas = $estadisticas['ocupadas'];
 $libres = $estadisticas['libres'];
 $porcentajeOcupadas = $estadisticas['porcentaje_ocupadas'];
 $porcentajeLibres = $estadisticas['porcentaje_libres'];
+// Conteo de posiciones ocupadas por estado del producto, para las píldoras que filtran por estado
+$estadisticasPorEstado = $estadisticas['por_estado'] ?? [];
 
 // Total de cajas sueltas y de estibas completas (se recalcula en tiempo real según el buscador)
 $resumenCajas = $model->obtenerResumenCajasEstibas();
@@ -58,6 +60,10 @@ if (!empty($imagenBD)) {
 <?php
 // Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
 // antes del <!DOCTYPE html> (ver nota en formato_conciliador.php).
+// Esta pantalla ya muestra los ?exito=/?error= con su propio SweetAlert (scripts_posiciones.js),
+// así que el aviso flotante del sidebar se limita al flash de sesión — si no, el mismo
+// mensaje aparecería dos veces (ver config/mensajes.php).
+$mensajeSistemaSoloFlash = true;
 include __DIR__ . '/../../inicio/layout/sidebar.php';
 ?>
 
@@ -72,6 +78,15 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                     <span class="stat-pill stat-total stat-clicable activo" data-filtro-estado="total">Total: <span id="stat-total"><?php echo $totalPosiciones; ?></span></span>
                     <span class="stat-pill stat-libre stat-clicable" data-filtro-estado="libre">Libres: <span id="stat-libres"><?php echo $libres; ?></span> (<span id="stat-libres-pct"><?php echo number_format($porcentajeLibres, 2); ?></span>%)</span>
                     <span class="stat-pill stat-ocupado stat-clicable" data-filtro-estado="ocupada">Ocupadas: <span id="stat-ocupadas"><?php echo $ocupadas; ?></span> (<span id="stat-ocupadas-pct"><?php echo number_format($porcentajeOcupadas, 2); ?></span>%)</span>
+                    <?php
+                    // Una píldora por estado de producto, en el orden de obtenerEstadosProducto().
+                    // El slug es a la vez la clase de color y el valor que viaja al filtro, así que
+                    // agregar un estado nuevo a esa lista lo suma acá solo (bloque CSS aparte).
+                    foreach (PosicionModel::estadosGrilla() as $etiquetaEstado):
+                        $slugEstado = PosicionModel::slugEstado($etiquetaEstado);
+                    ?>
+                        <span class="stat-pill stat-estado-<?php echo $slugEstado; ?> stat-clicable" data-filtro-estado="<?php echo $slugEstado; ?>"><?php echo htmlspecialchars($etiquetaEstado); ?>: <span id="stat-estado-<?php echo $slugEstado; ?>"><?php echo $estadisticasPorEstado[$slugEstado] ?? 0; ?></span></span>
+                    <?php endforeach; ?>
                     <span class="stat-pill stat-cajas" id="pill-cajas" style="display: none;">Cajas: <span id="stat-cajas"><?php echo $totalCajas; ?></span></span>
                     <span class="stat-pill stat-estibas" id="pill-estibas" style="display: none;">Estibas: <span id="stat-estibas"><?php echo $totalEstibas; ?></span></span>
                 </div>
