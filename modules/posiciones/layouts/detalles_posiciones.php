@@ -1,4 +1,9 @@
-<link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
+<?php
+// Sin <link> a style.css: posiciones.php —la única vista que incluye este modal— ya la carga
+// en su <head>. Repetirla acá la volvía a insertar DESPUÉS del sidebar, y esa segunda copia
+// pisaba cualquier hoja cargada en el medio (fue lo que dejaba sin efecto la vista de tablet
+// del rol Control De Almacenamiento). Además se descargaba dos veces.
+?>
 
 
 <!-- MODAL DETALLES DE POSICIÓN -->
@@ -95,6 +100,18 @@
                 <!-- SACAR/AGREGAR ESTIBA: requiere poder mover estibas (Administrador, Elevador, Despacho) -->
                 <?php if (tienePermiso('posiciones_mover_estibas')): ?>
                     <button type="button" class="btn-modal-eliminar-detalle" onclick="confirmarEliminarDetalle()" style="display: none; background-color: #d32f2f; color: white;">Sacar Estiba</button>
+
+                    <!-- LLEVAR A PICKING: la estiba sale de la posición Y del listado de productos.
+                         Además del permiso de mover estibas pide el de eliminar productos, porque
+                         eso es lo que hace de más respecto de "Sacar Estiba". Se muestra/oculta
+                         junto al botón rojo (solo con una estiba cargada), lo maneja el mismo JS. -->
+                    <?php if (tienePermiso('productos_eliminar')): ?>
+                        <!-- El color y la forma salen de la hoja de estilos, junto con los de
+                             "Sacar Estiba": acá solo queda el display, que lo maneja el JS. -->
+                        <button type="button" class="btn-modal-llevar-picking" onclick="confirmarLlevarAPicking()"
+                                style="display: none;">Llevar a Picking</button>
+                    <?php endif; ?>
+
                     <button type="button" class="btn-modal-agregar" onclick="enviarFormularioAgregar()" style="display: inline-block;">Agregar Estiba</button>
                 <?php endif; ?>
             </div>

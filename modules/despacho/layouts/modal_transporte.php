@@ -54,16 +54,24 @@
 
                     <div class="form-column">
 
-                        <!-- La placa dejó de escribirse a mano: sale de la flota registrada en
-                             "Gestionar Vehículos", así no entran placas con typos ni variantes de
-                             la misma ("WMP 883" / "wmp883"). El JS lo llena desde
-                             DESPACHO_VEHICULOS y, si un pedido viejo tiene una placa que ya no
-                             está en la flota, la agrega igual para no borrarla al guardar. -->
+                        <!-- Dos formas del mismo campo, según quién esté mirando:
+                             · LOCALES elige de la flota registrada en "Gestionar Vehículos", así
+                               no entran placas con typos ni variantes de la misma ("WMP 883" /
+                               "wmp883"). El JS lo llena desde DESPACHO_VEHICULOS y, si un pedido
+                               viejo trae una placa que ya no está en la flota, la agrega igual
+                               para no borrarla al guardar.
+                             · NACIONALES la escribe a mano: no hay flota propia, el camión lo pone
+                               el transportador y su placa recién se sabe el día del despacho. -->
                         <div class="form-group">
                             <label for="mt_placa">Placa:</label>
-                            <select id="mt_placa" name="placa">
-                                <option value="">Sin asignar</option>
-                            </select>
+                            <?php if (esDespachoNacionales()): ?>
+                                <input type="text" id="mt_placa" name="placa" maxlength="20"
+                                       autocomplete="off" placeholder="Ej: WMP883">
+                            <?php else: ?>
+                                <select id="mt_placa" name="placa">
+                                    <option value="">Sin asignar</option>
+                                </select>
+                            <?php endif; ?>
                         </div>
 
                         <div class="form-group">

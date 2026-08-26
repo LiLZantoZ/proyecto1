@@ -57,9 +57,25 @@
                             <option value="">Selecciona un rol</option>
                             <?php if (!empty($roles)): ?>
                                 <?php foreach ($roles as $rol): ?>
-                                    <option value="<?php echo $rol['id_rol']; ?>"><?php echo htmlspecialchars($rol['nombre_rol']); ?></option>
+                                    <option value="<?php echo $rol['id_rol']; ?>"
+                                            data-despacho="<?php echo $rol['nombre_rol'] === 'Despacho' ? '1' : '0'; ?>">
+                                        <?php echo htmlspecialchars($rol['nombre_rol']); ?>
+                                    </option>
                                 <?php endforeach; ?>
                             <?php endif; ?>
+                        </select>
+                    </div>
+
+                    <!-- Solo para el rol Despacho: un usuario de despacho atiende Nacionales o
+                         Locales. Nace oculto y el JS lo muestra al elegir ese rol; también le
+                         pone y le quita el required, porque un campo required escondido bloquea
+                         el envío del formulario sin decir por qué. -->
+                    <div class="form-group" id="edit_tipo_despacho_grupo" style="display: none;">
+                        <label for="edit_tipo_despacho">Tipo de Despacho:</label>
+                        <select id="edit_tipo_despacho" name="tipo_despacho">
+                            <option value="">Selecciona el tipo</option>
+                            <option value="Nacionales">Nacionales</option>
+                            <option value="Locales">Locales</option>
                         </select>
                     </div>
 

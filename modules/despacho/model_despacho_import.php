@@ -1,4 +1,7 @@
 <?php
+// Los helpers de separación Nacionales/Locales viven en el modelo (tipoDespachoParaGuardar,
+// tipoDespachoActual): las importaciones también tienen que estampar y recortar por tipo.
+require_once __DIR__ . '/model_despacho.php';
 // modules/despacho/model_despacho_import.php
 // Lectura del Excel "CONSOLIDADOS PLANILLA LOCALES" hacia las tablas del módulo Despacho.
 //
@@ -97,10 +100,10 @@ function importarClientesDespacho($pdo, $rutaArchivo, $hoja = 'BD Clientes') {
     $sql = "INSERT INTO despacho_clientes
                 (deudor, sociedad, org_ventas, cuenta_deudor, nif, nombre1, nombre2, nombre22,
                  nombre3, nombre4, calle, poblacion, distrito, telefono, teletex,
-                 concepto_busqueda, oficina_ventas, zona_transporte, denominacion)
+                 concepto_busqueda, oficina_ventas, zona_transporte, denominacion, tipo_despacho)
             VALUES (:deudor, :sociedad, :org_ventas, :cuenta_deudor, :nif, :nombre1, :nombre2, :nombre22,
                     :nombre3, :nombre4, :calle, :poblacion, :distrito, :telefono, :teletex,
-                    :concepto_busqueda, :oficina_ventas, :zona_transporte, :denominacion)
+                    :concepto_busqueda, :oficina_ventas, :zona_transporte, :denominacion, :tipo_despacho)
             ON DUPLICATE KEY UPDATE
                 sociedad = VALUES(sociedad), org_ventas = VALUES(org_ventas),
                 cuenta_deudor = VALUES(cuenta_deudor), nif = VALUES(nif),
@@ -141,6 +144,7 @@ function importarClientesDespacho($pdo, $rutaArchivo, $hoja = 'BD Clientes') {
                 ':oficina_ventas'    => textoLimpio($f[16] ?? null, 20),
                 ':zona_transporte'   => textoLimpio($f[17] ?? null, 20),
                 ':denominacion'      => textoLimpio($f[18] ?? null, 120),
+                ':tipo_despacho' => tipoDespachoParaGuardar(),
             ]);
             $resumen['procesadas']++;
         }
@@ -234,10 +238,10 @@ function importarCorteDespacho($pdo, $rutaArchivo, $idUsuario = null, $reemplaza
     $sql = "INSERT INTO despacho_corte
                 (creado_el, fecha_documento, solicitante, razon_social, valor_neto, asesor_comercial,
                  material, texto_breve, cantidad, referencia, medio_pago, dia_juliano,
-                 fecha_fabricacion, ruta, id_usuario_carga)
+                 fecha_fabricacion, ruta, id_usuario_carga, tipo_despacho)
             VALUES (:creado_el, :fecha_documento, :solicitante, :razon_social, :valor_neto, :asesor,
                     :material, :texto_breve, :cantidad, :referencia, :medio_pago, :dia_juliano,
-                    :fecha_fabricacion, :ruta, :id_usuario)";
+                    :fecha_fabricacion, :ruta, :id_usuario, :tipo_despacho)";
 
     $stmt = $pdo->prepare($sql);
     $resumen = ['procesadas' => 0, 'omitidas' => 0, 'reemplazadas' => 0];
@@ -245,9 +249,14 @@ function importarCorteDespacho($pdo, $rutaArchivo, $idUsuario = null, $reemplaza
     $pdo->beginTransaction();
     try {
         if ($reemplazar) {
-            $resumen['reemplazadas'] = (int) $pdo->query("SELECT COUNT(*) FROM despacho_corte")->fetchColumn();
+            // "Reemplazar" borra SOLO lo del propio tipo de despacho: importar el corte de
+            // Nacionales no puede llevarse por delante el de Locales.
+            $stmtContar = $pdo->prepare("SELECT COUNT(*) FROM despacho_corte WHERE 1 = 1" . sqlTipoDespacho('', 'td'));
+            $stmtContar->execute(paramsTipoDespacho('td'));
+            $resumen['reemplazadas'] = (int) $stmtContar->fetchColumn();
             // La programación se conserva: se vuelve a enganchar sola por (referencia, parte).
-            $pdo->exec("DELETE FROM despacho_corte");
+            $stmtBorrar = $pdo->prepare("DELETE FROM despacho_corte WHERE 1 = 1" . sqlTipoDespacho('', 'td'));
+            $stmtBorrar->execute(paramsTipoDespacho('td'));
         }
 
         foreach ($filas as $i => $f) {
@@ -272,6 +281,7 @@ function importarCorteDespacho($pdo, $rutaArchivo, $idUsuario = null, $reemplaza
                 ':fecha_fabricacion' => fechaDesdeExcel($f[12] ?? null),
                 ':ruta'              => textoLimpio($f[13] ?? null, 60),
                 ':id_usuario'        => $idUsuario,
+                ':tipo_despacho'     => tipoDespachoParaGuardar(),
             ]);
             $resumen['procesadas']++;
         }
@@ -311,11 +321,11 @@ function importarPedidosDespacho($pdo, $rutaArchivo, $idUsuario = null, $reempla
                 (numero_pedido, fecha_documento, clase_documento, documento_comercial, creado_por,
                  solicitante, nombre_cliente, moneda, material, denominacion, cantidad, precio_neto,
                  total, motivo_rechazo, creado_el, hora_creacion, estado, canal, condicion_pago,
-                 agotado, asesor_comercial, id_usuario_carga)
+                 agotado, asesor_comercial, id_usuario_carga, tipo_despacho)
             VALUES (:numero_pedido, :fecha_documento, :clase_documento, :documento_comercial, :creado_por,
                     :solicitante, :nombre_cliente, :moneda, :material, :denominacion, :cantidad, :precio_neto,
                     :total, :motivo_rechazo, :creado_el, :hora_creacion, :estado, :canal, :condicion_pago,
-                    :agotado, :asesor_comercial, :id_usuario)";
+                    :agotado, :asesor_comercial, :id_usuario, :tipo_despacho)";
 
     $stmt = $pdo->prepare($sql);
     $resumen = ['procesadas' => 0, 'omitidas' => 0, 'reemplazadas' => 0];
@@ -323,8 +333,12 @@ function importarPedidosDespacho($pdo, $rutaArchivo, $idUsuario = null, $reempla
     $pdo->beginTransaction();
     try {
         if ($reemplazar) {
-            $resumen['reemplazadas'] = (int) $pdo->query("SELECT COUNT(*) FROM despacho_pedidos")->fetchColumn();
-            $pdo->exec("DELETE FROM despacho_pedidos");
+            // Igual que en el corte: se reemplaza solo lo del propio tipo de despacho.
+            $stmtContar = $pdo->prepare("SELECT COUNT(*) FROM despacho_pedidos WHERE 1 = 1" . sqlTipoDespacho('', 'td'));
+            $stmtContar->execute(paramsTipoDespacho('td'));
+            $resumen['reemplazadas'] = (int) $stmtContar->fetchColumn();
+            $stmtBorrar = $pdo->prepare("DELETE FROM despacho_pedidos WHERE 1 = 1" . sqlTipoDespacho('', 'td'));
+            $stmtBorrar->execute(paramsTipoDespacho('td'));
         }
 
         foreach ($filas as $i => $f) {
@@ -356,6 +370,7 @@ function importarPedidosDespacho($pdo, $rutaArchivo, $idUsuario = null, $reempla
                 ':agotado'             => textoLimpio($f[19] ?? null, 10),
                 ':asesor_comercial'    => textoLimpio($f[20] ?? null, 120),
                 ':id_usuario'          => $idUsuario,
+                ':tipo_despacho' => tipoDespachoParaGuardar(),
             ]);
             $resumen['procesadas']++;
         }
@@ -394,8 +409,8 @@ function restaurarClientesDesdeExport($pdo, $rutaArchivo) {
         return ['error' => 'No se pudo leer el archivo.'];
     }
 
-    $sql = "INSERT INTO despacho_clientes (deudor, nif, nombre1, nombre2, calle, poblacion, distrito, denominacion, telefono)
-            VALUES (:deudor, :nif, :nombre1, :nombre2, :calle, :poblacion, :distrito, :denominacion, :telefono)
+    $sql = "INSERT INTO despacho_clientes (deudor, nif, nombre1, nombre2, calle, poblacion, distrito, denominacion, telefono, tipo_despacho)
+            VALUES (:deudor, :nif, :nombre1, :nombre2, :calle, :poblacion, :distrito, :denominacion, :telefono, :tipo_despacho)
             ON DUPLICATE KEY UPDATE
                 nif = VALUES(nif), nombre1 = VALUES(nombre1), nombre2 = VALUES(nombre2),
                 calle = VALUES(calle), poblacion = VALUES(poblacion), distrito = VALUES(distrito),
@@ -429,6 +444,7 @@ function restaurarClientesDesdeExport($pdo, $rutaArchivo) {
                 ':distrito'     => textoLimpio($f[5] ?? null, 120),
                 ':denominacion' => textoLimpio($f[6] ?? null, 120),
                 ':telefono'     => textoLimpio($f[7] ?? null, 60),
+                ':tipo_despacho' => tipoDespachoParaGuardar(),
             ]);
             $resumen['procesadas']++;
         }

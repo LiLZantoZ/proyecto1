@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const campos = [
             { input: document.getElementById('dp-buscador-pedido'),  dato: 'pedido' },
             { input: document.getElementById('dp-buscador-cliente'), dato: 'cliente' },
-            { input: document.getElementById('dp-buscador-zona'),    dato: 'zona' },
+            { input: document.getElementById('dp-buscador-barrio'),  dato: 'barrio' },
             { input: document.getElementById('dp-buscador-placa'),   dato: 'placa' },
             { input: document.getElementById('dp-buscador-general'), dato: 'general' },
         ];
@@ -40,8 +40,29 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
 
+        // La tabla va partida en dos grupos ("Pendientes de Programar" y "Ya Programados"), así que
+        // filtrar no es solo esconder filas: el encabezado de un grupo que se quedó sin resultados
+        // tiene que desaparecer, y su resumen de kg/cajas tiene que reflejar lo que quedó a la
+        // vista. Si no, el buscador muestra un título con "3 pedidos · 6.226 kg" encima de la nada.
+        const encabezadosGrupo = cuerpo.querySelectorAll('tr[data-grupo]');
+        const vaciosGrupo      = cuerpo.querySelectorAll('tr[data-grupo-vacio]');
+
+        // Mismo formato que number_format() de PHP (coma para miles, punto decimal): el
+        // encabezado lo pinta el servidor y lo repinta este JS, y si cada uno usara su
+        // convención los kg cambiarían de aspecto apenas se toca el buscador.
+        function formatearMiles(n, decimales) {
+            return n.toLocaleString('en-US', {
+                minimumFractionDigits: decimales,
+                maximumFractionDigits: decimales,
+            });
+        }
+
         function filtrar() {
             let visibles = 0, reales = 0;
+            const porGrupo = {};
+            const hayBusqueda = campos.some(function (campo) {
+                return (campo.input && campo.input.value || '').trim() !== '';
+            });
 
             cuerpo.querySelectorAll('tr').forEach(function (fila) {
                 if (fila === filaVacia || !fila.dataset.pedido) { return; }
@@ -54,7 +75,36 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
 
                 fila.style.display = coincide ? '' : 'none';
-                if (coincide) { visibles++; }
+                if (!coincide) { return; }
+
+                visibles++;
+                const grupo = fila.dataset.pertenece;
+                if (!grupo) { return; }
+                if (!porGrupo[grupo]) { porGrupo[grupo] = { pedidos: 0, peso: 0, cajas: 0 }; }
+                porGrupo[grupo].pedidos++;
+                porGrupo[grupo].peso  += parseFloat(fila.dataset.peso)  || 0;
+                porGrupo[grupo].cajas += parseFloat(fila.dataset.cajas) || 0;
+            });
+
+            encabezadosGrupo.forEach(function (encabezado) {
+                const grupo = encabezado.dataset.grupo;
+                const total = porGrupo[grupo];
+                // Sin búsqueda el encabezado se ve siempre, aunque el grupo esté vacío: es la forma
+                // de enterarse de que "no queda nada pendiente", que es justamente la buena noticia.
+                encabezado.style.display = (!hayBusqueda || total) ? '' : 'none';
+
+                const resumen = encabezado.querySelector('[data-grupo-resumen]');
+                if (!resumen) { return; }
+                const t = total || { pedidos: 0, peso: 0, cajas: 0 };
+                resumen.textContent = t.pedidos + ' pedido(s) · '
+                    + formatearMiles(t.peso, 1) + ' kg · '
+                    + formatearMiles(t.cajas, 0) + ' cajas';
+            });
+
+            // El cartel de "grupo vacío" solo tiene sentido sin búsqueda; con búsqueda activa el
+            // grupo entero ya se ocultó.
+            vaciosGrupo.forEach(function (fila) {
+                fila.style.display = hayBusqueda ? 'none' : '';
             });
 
             mostrarSinResultados(reales > 0 && visibles === 0);
@@ -99,10 +149,14 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     })();
 
-    // Placas de la flota. Antes era un campo de texto libre; ahora sale de "Gestionar Vehículos".
-    const selPlaca = document.getElementById('mt_placa');
+    // La placa puede ser un <select> (Locales: elige de su flota) o un <input> de texto
+    // (Nacionales: la escribe a mano, el camión lo pone el transportador). Todo lo que sigue
+    // pregunta cuál de los dos es en vez de asumir el select, que es lo que había antes.
+    const campoPlaca = document.getElementById('mt_placa');
+    const placaEsLista = !!campoPlaca && campoPlaca.tagName === 'SELECT';
+    const selPlaca = placaEsLista ? campoPlaca : null;
     (function cargarPlacas() {
-        if (!selPlaca) { return; }
+        if (!selPlaca) { return; }   // un campo de texto no lleva opciones
 
         const conPlaca = (Array.isArray(DESPACHO_VEHICULOS) ? DESPACHO_VEHICULOS : [])
             .filter(function (v) { return v.placa; });
@@ -125,6 +179,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     })();
 
+    // Solo aplica al <select>: un campo de texto no sabe a qué vehículo de la flota apunta.
     // Elegir la placa deja el tipo de vehículo en el que le corresponde: son el mismo camión, y
     // que quedaran en desacuerdo era lo que hacía que el aviso de capacidad mintiera.
     selPlaca?.addEventListener('change', function () {
@@ -196,7 +251,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // a mano antes de que hubiera gestión de vehículos, o se borró el vehículo), se agrega como
     // opción suelta: si no, abrir el modal y guardar borraría la placa sin que nadie lo pida.
     function fijarPlacaSeleccionada(placa) {
-        if (!selPlaca) { return; }
+        if (!campoPlaca) { return; }
+        if (!placaEsLista) { campoPlaca.value = placa || ''; return; }
 
         selPlaca.querySelectorAll('option[data-huerfana]').forEach(function (o) { o.remove(); });
         selPlaca.value = placa || '';
@@ -322,7 +378,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 inpAccion.value = 'editar_vehiculo';
                 inpId.value     = this.dataset.id;
-                inpPlaca.value  = this.dataset.placa || '';
+                if (inpPlaca) { inpPlaca.value = this.dataset.placa || ''; }
                 inpTipo.value   = this.dataset.tipo || '';
                 inpCap.value    = this.dataset.capacidad || '';
                 chkActivo.checked = this.dataset.activo === '1';
@@ -335,7 +391,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     .forEach(function (tr) { tr.classList.remove('fila-vehiculo-editando'); });
                 this.closest('tr').classList.add('fila-vehiculo-editando');
 
-                inpPlaca.focus();
+                // Sin campo de placa (Nacionales), el foco va al primer campo que sí existe
+                (inpPlaca || inpTipo).focus();
             });
         });
 
@@ -496,6 +553,63 @@ document.addEventListener('DOMContentLoaded', function () {
         const chkTodos = document.getElementById('chk-anexar-todos');
         const etiquetaBase = btnAnexarSeleccionados.innerHTML;
 
+        // Peso de lo tildado + vehículo recomendado (pedido del usuario 2026-08-21): compara
+        // contra la capacidad ÚTIL de cada tipo de vehículo (mismo margen de 3.000 kg que usa
+        // Programación) y sugiere el más chico que alcance, para no mandar de más un Botellero
+        // cuando entra en un Turbo.
+        const resumenSeleccion   = document.getElementById('resumen-seleccion-pedidos');
+        const resumenPeso        = document.getElementById('resumen-peso-seleccion');
+        const resumenVehiculo    = document.getElementById('resumen-vehiculo-recomendado');
+
+        // Un tipo puede repetirse (varias placas de un Turbo, por ejemplo): se queda con la
+        // mayor capacidad vista para ese tipo, y se ordena de menor a mayor capacidad útil para
+        // recomendar siempre el más chico que alcance.
+        const tiposVehiculo = {};
+        (Array.isArray(DESPACHO_VEHICULOS) ? DESPACHO_VEHICULOS : []).forEach(function (v) {
+            const capacidad = Number(v.capacidad_kg) || 0;
+            if (!tiposVehiculo[v.tipo] || capacidad > tiposVehiculo[v.tipo]) { tiposVehiculo[v.tipo] = capacidad; }
+        });
+        const vehiculosOrdenados = Object.keys(tiposVehiculo).map(function (tipo) {
+            const capacidad = tiposVehiculo[tipo];
+            return { tipo: tipo, capacidad: capacidad, util: Math.max(0, capacidad - MARGEN_SEGURIDAD_KG) };
+        }).sort(function (a, b) { return a.util - b.util; });
+
+        function actualizarResumenSeleccion() {
+            if (!resumenSeleccion) { return; }
+
+            const marcados = document.querySelectorAll('.chk-anexar:checked');
+            if (marcados.length === 0) { resumenSeleccion.style.display = 'none'; return; }
+
+            let pesoTotal = 0;
+            let incompleto = false;
+            marcados.forEach(function (chk) {
+                pesoTotal += Number(chk.dataset.peso) || 0;
+                if (chk.dataset.pesoIncompleto === '1') { incompleto = true; }
+            });
+
+            resumenSeleccion.style.display = 'flex';
+            resumenPeso.textContent = 'Peso seleccionado: ' + pesoTotal.toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' kg'
+                + (incompleto ? ' (hay SKU sin maestra: el peso real es mayor)' : '');
+
+            if (vehiculosOrdenados.length === 0) {
+                resumenVehiculo.textContent = 'No hay vehículos cargados en Gestionar Vehículos para recomendar uno.';
+                resumenVehiculo.style.color = '#8497B0';
+                return;
+            }
+
+            const apto = vehiculosOrdenados.find(function (v) { return v.util >= pesoTotal; });
+            if (apto) {
+                resumenVehiculo.textContent = 'Vehículo recomendado: ' + apto.tipo + ' ('
+                    + apto.capacidad.toLocaleString('es-CO') + ' kg, ' + apto.util.toLocaleString('es-CO') + ' kg útiles)';
+                resumenVehiculo.style.color = '#2c4a68';
+            } else {
+                const masGrande = vehiculosOrdenados[vehiculosOrdenados.length - 1];
+                resumenVehiculo.textContent = 'No entra en un solo vehículo: ni siquiera en ' + masGrande.tipo
+                    + ' (' + masGrande.util.toLocaleString('es-CO') + ' kg útiles). Va a haber que dividirlo en Programación.';
+                resumenVehiculo.style.color = '#c62828';
+            }
+        }
+
         function refrescarBotonAnexar() {
             const elegidos = document.querySelectorAll('.chk-anexar:checked').length;
             btnAnexarSeleccionados.disabled = elegidos === 0;
@@ -506,6 +620,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 chkTodos.checked = elegidos > 0 && elegidos === checks.length;
                 chkTodos.indeterminate = elegidos > 0 && elegidos < checks.length;
             }
+            actualizarResumenSeleccion();
         }
 
         checks.forEach(function (chk) { chk.addEventListener('change', refrescarBotonAnexar); });
@@ -620,21 +735,12 @@ document.addEventListener('DOMContentLoaded', function () {
                             document.getElementById('efa_titulo_pedidos').textContent =
                                 cuantos + ' pedido(s) congelado(s)';
 
-                            // Los <input type="time"> no aceptan el 06:30:00 que devuelve MySQL:
-                            // con los segundos el campo se queda vacío en vez de mostrar la hora.
-                            const horas = ['hora_inicio_cargue', 'hora_fin_cargue', 'hora_despacho'];
-
-                            ['conductor', 'tipo_vehiculo', 'empresa_transportadora', 'tipo_carga',
-                             'tipo_carroceria', 'precintos_instalados', 'muelle_cargue', 'proceso',
-                             'fecha_programacion', 'fecha_cargue', 'hora_inicio_cargue',
-                             'hora_fin_cargue', 'hora_despacho', 'temperatura_entrada',
-                             'temperatura_salida', 'auditor', 'observaciones'
-                            ].forEach(function (campo) {
+                            // Los únicos dos campos editables. El resto de la cabecera se llena a
+                            // mano sobre la hoja impresa, así que ni se muestra ni se manda —y el
+                            // modelo, al no recibirlas, deja esas columnas como estaban.
+                            ['fecha_programacion', 'observaciones'].forEach(function (campo) {
                                 const input = document.getElementById('efa_' + campo);
-                                if (!input) { return; }
-                                let valor = f[campo] ?? '';
-                                if (horas.indexOf(campo) !== -1 && valor) { valor = String(valor).slice(0, 5); }
-                                input.value = valor;
+                                if (input) { input.value = f[campo] ?? ''; }
                             });
 
                             modalEditar.classList.add('active');
@@ -726,6 +832,64 @@ document.addEventListener('DOMContentLoaded', function () {
 
                         fijar('fa_v_total_peso', totalPeso.toFixed(1));
 
+                        // ---- Detalle producto por producto (hoja "Formato Auditor") ----
+                        // Agrupado por CLIENTE (el consecutivo de la ruta) con su fila "Total N",
+                        // igual que la hoja. Vienen ya ordenados del servidor.
+                        const tbodyProd = document.getElementById('fa_v_productos_tbody');
+                        if (tbodyProd) {
+                            const productos = Array.isArray(f.productos) ? f.productos : [];
+
+                            function numero(valor, decimales) {
+                                const n = Number(valor) || 0;
+                                return n.toLocaleString('es-CO', {
+                                    minimumFractionDigits: decimales, maximumFractionDigits: decimales,
+                                });
+                            }
+
+                            let filas = '';
+                            let grupo = null, subEstibas = 0, subSaldos = 0, subUnidades = 0;
+
+                            function cerrarGrupo() {
+                                if (grupo === null) { return; }
+                                filas += '<tr class="fa-total-cliente">' +
+                                    '<th class="fa-rotulo fa-izq" colspan="7">Total ' + escaparHtmlFa(grupo) + '</th>' +
+                                    '<td>' + numero(subEstibas, 0) + '</td>' +
+                                    '<td>' + numero(subSaldos, 0) + '</td>' +
+                                    '<td>' + numero(subUnidades, 0) + '</td>' +
+                                    '</tr>';
+                            }
+
+                            productos.forEach(function (p) {
+                                const cliente = p.consecutivo ?? '';
+                                if (cliente !== grupo) {
+                                    cerrarGrupo();
+                                    grupo = cliente;
+                                    subEstibas = subSaldos = subUnidades = 0;
+                                }
+                                subEstibas  += Number(p.cajas_estibas) || 0;
+                                subSaldos   += Number(p.cajas_saldos) || 0;
+                                subUnidades += Number(p.unidades) || 0;
+
+                                filas += '<tr class="fa-linea">' +
+                                    '<td>' + escaparHtmlFa(cliente) + '</td>' +
+                                    '<td>' + escaparHtmlFa(p.material) + '</td>' +
+                                    '<td>' + escaparHtmlFa(p.ean13 || '') + '</td>' +
+                                    '<td class="fa-linea-texto">' + escaparHtmlFa(p.texto_breve || '') + '</td>' +
+                                    '<td>' + escaparHtmlFa(p.lote || '') + '</td>' +
+                                    '<td>' + (p.fecha_vencimiento
+                                        ? new Date(p.fecha_vencimiento + 'T00:00:00').toLocaleDateString('es-CO') : '') + '</td>' +
+                                    '<td>' + escaparHtmlFa(p.ubicacion || '') + '</td>' +
+                                    '<td>' + numero(p.cajas_estibas, 0) + '</td>' +
+                                    '<td>' + numero(p.cajas_saldos, 0) + '</td>' +
+                                    '<td>' + numero(p.unidades, 0) + '</td>' +
+                                    '</tr>';
+                            });
+                            cerrarGrupo();
+
+                            tbodyProd.innerHTML = filas ||
+                                '<tr class="fa-linea"><td colspan="10">Este control no tiene desglose de productos guardado.</td></tr>';
+                        }
+
                         modalVer.classList.add('active');
                     })
                     .catch(function (e) { console.error('Error al cargar el Formato A:', e); });
@@ -783,7 +947,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 Swal.fire({
                     title: '¿Eliminar este control de despacho?',
-                    text: 'Se eliminará el Formato A de la placa ' + placa + ' junto con el detalle de sus pedidos.',
+                    // El borrado es lógico: hay que decirlo, si no parece que se pierde el registro.
+                    html: 'El control de la placa <strong>' + escaparHtmlFa(placa) + '</strong> sale de Formato A.' +
+                          '<br><br>Se conserva en el <strong>Historial de Pedidos</strong> con su detalle, ' +
+                          'marcado como eliminado.',
                     icon: 'warning',
                     showCancelButton: true,
                     confirmButtonColor: '#d33',

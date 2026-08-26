@@ -3,9 +3,13 @@
 // Historial de Pedidos: los controles de despacho ya registrados, de SOLO LECTURA.
 //
 // Es la misma información que Formato A (sale de las mismas tablas, no hay copia ni tabla nueva
-// que mantener sincronizada), pero acá no se crea, no se edita y no se elimina: la única acción
-// es el botón azul de ver/imprimir. Formato A es la pantalla de trabajo del día; esta es la de
-// consulta del histórico.
+// que mantener sincronizada), pero acá no se crea ni se edita. Formato A es la pantalla de
+// trabajo del día; esta es la de consulta del histórico.
+//
+// La única excepción a "solo lectura" es RESTAURAR un control eliminado: es la contracara del
+// borrado lógico y no tendría dónde vivir si no fuera acá, porque un Formato A eliminado ya no
+// aparece en su propia pantalla. Pide el permiso de Formato A, no el de Historial: quien solo
+// tenga la consulta del histórico sigue sin poder revivir nada.
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
 require_once __DIR__ . '/../../../config/permisos.php';
@@ -13,14 +17,26 @@ require_once __DIR__ . '/../model_despacho.php';
 
 requierePermiso('modulo_despacho_historial', BASE_URL . '/public/login.php');
 
+// Restaurar toca un registro de Formato A: se exige ese permiso y no el de esta pantalla.
+$puedeRestaurar = tienePermiso('modulo_despacho_formato_a');
+
+// Qué controles siguen con TODOS sus pedidos en el flujo. Los que no —porque se despacharon
+// (despachar los borra del corte y de la programación) o porque se eliminó el control— son los
+// que se pueden rehacer.
+$conPedidosEnFlujo = formatosAConPedidosEnElFlujo($pdo);
+
 $busqueda = trim($_GET['busqueda'] ?? '');
 $pagina   = (int) ($_GET['pagina'] ?? 1);
-$resultado = obtenerFormatoAPaginado($pdo, $busqueda, $pagina);
+
+// true = incluir los eliminados desde Formato A. El Historial es el registro de lo que realmente
+// se despachó: borrar en Formato A los saca de ESA pantalla, no de acá.
+$resultado = obtenerFormatoAPaginado($pdo, $busqueda, $pagina, 20, true);
 
 $resumen = $pdo->query(
     "SELECT COUNT(DISTINCT f.id_formato_a) AS registros,
             COUNT(d.id_detalle)            AS pedidos,
-            COALESCE(SUM(d.peso), 0)       AS peso
+            COALESCE(SUM(d.peso), 0)       AS peso,
+            COUNT(DISTINCT CASE WHEN f.anulado = 1 THEN f.id_formato_a END) AS anulados
      FROM despacho_formato_a f
      LEFT JOIN despacho_formato_a_detalle d ON d.id_formato_a = f.id_formato_a"
 )->fetch(PDO::FETCH_ASSOC);
@@ -58,6 +74,11 @@ if (!empty($imagenBD)) {
                 <span class="stat-pill stat-total">Despachos: <?php echo (int) $resumen['registros']; ?></span>
                 <span class="stat-pill stat-ocupado">Pedidos: <?php echo (int) $resumen['pedidos']; ?></span>
                 <span class="stat-pill stat-libre">Peso: <?php echo number_format((float) $resumen['peso'], 1); ?> kg</span>
+                <?php if ((int) $resumen['anulados'] > 0): ?>
+                    <span class="stat-pill stat-estado-defectuoso" title="Se eliminaron de Formato A pero se conservan acá">
+                        Eliminados de Formato A: <?php echo (int) $resumen['anulados']; ?>
+                    </span>
+                <?php endif; ?>
             </div>
         </header>
 
@@ -87,7 +108,15 @@ if (!empty($imagenBD)) {
                     <?php if (!empty($resultado['filas'])): ?>
                         <?php foreach ($resultado['filas'] as $f): ?>
                             <tr>
-                                <td><strong><?php echo htmlspecialchars($f['placa']); ?></strong></td>
+                                <td>
+                                    <strong><?php echo htmlspecialchars($f['placa']); ?></strong>
+                                    <?php if (!empty($f['anulado'])): ?>
+                                        <span class="badge-estado sin-conciliar" style="margin-left: 6px;"
+                                              title="Se eliminó de Formato A el <?php echo !empty($f['fecha_anulacion']) ? date('d/m/Y H:i', strtotime($f['fecha_anulacion'])) : 's/f'; ?>. Acá se conserva.">
+                                            Eliminado
+                                        </span>
+                                    <?php endif; ?>
+                                </td>
                                 <td style="white-space: nowrap;"><?php echo !empty($f['fecha_cargue']) ? date('d/m/Y', strtotime($f['fecha_cargue'])) : '—'; ?></td>
                                 <td><?php echo htmlspecialchars($f['conductor'] ?? '—'); ?></td>
                                 <td><?php echo htmlspecialchars($f['empresa_transportadora'] ?? '—'); ?></td>
@@ -96,10 +125,27 @@ if (!empty($imagenBD)) {
                                 <td class="text-center"><?php echo number_format((float) $f['cajas_total'], 0); ?></td>
                                 <td style="white-space: nowrap;"><?php echo date('d/m/Y H:i', strtotime($f['fecha_registro'])); ?></td>
                                 <td class="actions-cell">
-                                    <!-- Solo el botón azul: acá no se edita ni se elimina nada -->
                                     <a href="#" class="btn-action btn-ver-formato-a" title="Ver / Imprimir" data-id="<?php echo (int) $f['id_formato_a']; ?>">
                                         <i class="fa-solid fa-eye"></i>
                                     </a>
+                                    <?php
+                                    // El botón sale cuando el despacho ya salió del flujo, sea porque se
+                                    // despachó o porque se eliminó el control. En uno vigente y con sus
+                                    // pedidos todavía en Programación no hay nada que rehacer.
+                                    $fueraDelFlujo = !empty($f['anulado'])
+                                        || !isset($conPedidosEnFlujo[(int) $f['id_formato_a']]);
+                                    ?>
+                                    <?php if ($fueraDelFlujo && $puedeRestaurar): ?>
+                                        <span class="separator">|</span>
+                                        <a href="#" class="btn-action btn-restaurar-formato-a"
+                                           title="Rehacer el flujo: los pedidos vuelven al corte, a Programación y a Pedidos Pendientes"
+                                           data-id="<?php echo (int) $f['id_formato_a']; ?>"
+                                           data-placa="<?php echo htmlspecialchars($f['placa']); ?>"
+                                           data-pedidos="<?php echo (int) $f['cantidad_pedidos']; ?>"
+                                           data-anulado="<?php echo !empty($f['anulado']) ? '1' : '0'; ?>">
+                                            <i class="fa-solid fa-rotate-left"></i>
+                                        </a>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -134,13 +180,51 @@ if (!empty($imagenBD)) {
 include __DIR__ . '/../layouts/modal_ver_formato_a.php';
 ?>
 
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
     const BASE_URL = '<?php echo BASE_URL; ?>';
+    const CSRF_TOKEN = '<?php echo generarTokenCSRF(); ?>';
     const DESPACHO_VEHICULOS = [];
     const FORMATO_A_PLACAS = [];
 </script>
 <script src="<?php echo BASE_URL; ?>/modules/despacho/layouts/scripts_despacho.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/despacho/layouts/scripts_despacho.js'); ?>"></script>
 <script>
+    // Restaurar: deshace el borrado lógico. Se avisa lo que arrastra (los pedidos vuelven a
+    // Pedidos Pendientes) porque no es solo "des-eliminar" una fila.
+    (function () {
+        document.querySelectorAll('.btn-restaurar-formato-a').forEach(function (enlace) {
+            enlace.addEventListener('click', function (e) {
+                e.preventDefault();   // es un <a href="#">, si no la página salta arriba
+
+                const id       = this.dataset.id;
+                const placa    = this.dataset.placa || ('#' + id);
+                const pedidos  = parseInt(this.dataset.pedidos, 10) || 0;
+                const anulado  = this.dataset.anulado === '1';
+
+                Swal.fire({
+                    title: '¿Rehacer el flujo de este despacho?',
+                    html: (pedidos === 1
+                            ? 'El <strong>pedido</strong> de la placa <strong>' + placa + '</strong> vuelve '
+                            : 'Los <strong>' + pedidos + ' pedidos</strong> de la placa <strong>' + placa + '</strong> vuelven ')
+                        + 'al corte, a <strong>Programación</strong> y a <strong>Pedidos Pendientes</strong>, '
+                        + 'con la placa y el consecutivo que tenían.'
+                        + (anulado ? '<br><br>El control además vuelve a <strong>Formato A</strong>.' : ''),
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonColor: '#2e7d32',
+                    cancelButtonColor: '#6e7881',
+                    confirmButtonText: 'Sí, rehacer',
+                    cancelButtonText: 'Cancelar',
+                }).then(function (resultado) {
+                    if (resultado.isConfirmed) {
+                        window.location.href = BASE_URL + '/modules/despacho/controller_despacho.php?accion=restaurar_formato_a&id='
+                            + encodeURIComponent(id) + '&csrf_token=' + encodeURIComponent(CSRF_TOKEN);
+                    }
+                });
+            });
+        });
+    })();
+
     (function () {
         const buscador = document.getElementById('buscador-historial');
         let temporizador;

@@ -19,6 +19,42 @@ document.addEventListener('DOMContentLoaded', function () {
         if (btnCerrarBoton) btnCerrarBoton.addEventListener('click', cerrarModalAgregar);
     }
 
+    // --- TIPO DE DESPACHO (Nacionales / Locales) ---
+    // Solo tiene sentido para el rol Despacho, así que el campo aparece únicamente cuando se elige
+    // ese rol y desaparece con cualquier otro. Qué opción es la de Despacho lo dice el propio HTML
+    // (data-despacho), no un id fijo en el JS: si mañana cambia el id del rol, esto sigue andando.
+    //
+    // Ojo con el `required`: un <select required> escondido hace que el navegador rechace el envío
+    // del formulario sin mostrar ningún mensaje (no puede enfocar un campo invisible). Por eso se
+    // le pone y se le quita junto con la visibilidad, en vez de dejarlo fijo en el HTML.
+    function conectarTipoDespacho(idRolSelect, idGrupo, idTipoSelect) {
+        const selRol   = document.getElementById(idRolSelect);
+        const grupo    = document.getElementById(idGrupo);
+        const selTipo  = document.getElementById(idTipoSelect);
+        if (!selRol || !grupo || !selTipo) { return null; }
+
+        function refrescar() {
+            const opcion = selRol.options[selRol.selectedIndex];
+            const esDespacho = !!opcion && opcion.dataset.despacho === '1';
+
+            grupo.style.display = esDespacho ? '' : 'none';
+            selTipo.required = esDespacho;
+            // Al salir del rol Despacho se limpia la elección: si no, un usuario que dejó de ser
+            // de despacho seguiría mandando "Locales" en un campo que ya nadie ve.
+            if (!esDespacho) { selTipo.value = ''; }
+        }
+
+        selRol.addEventListener('change', refrescar);
+        refrescar();
+        return refrescar;
+    }
+
+    conectarTipoDespacho('id_rol', 'tipo_despacho_grupo', 'tipo_despacho');
+    // El de editar se expone porque abrirModalEditar() tiene que volver a evaluarlo después de
+    // cargarle el rol del usuario que se está editando.
+    window.refrescarTipoDespachoEditar =
+        conectarTipoDespacho('edit_id_rol', 'edit_tipo_despacho_grupo', 'edit_tipo_despacho');
+
     // --- MODAL EDITAR ---
     const modalEditar = document.getElementById('modal-editar');
     const btnCerrarEditarCruz = document.getElementById('modal-editar-close');
@@ -210,6 +246,15 @@ function abrirModalEditar(usuario) {
         document.getElementById('edit_telefono_usuario').value = usuario.telefono_usuario || '';
         document.getElementById('edit_estado').value = usuario.estado || 'Activo';
         document.getElementById('edit_id_rol').value = usuario.id_rol || '';
+
+        // El valor se asigna ANTES de refrescar, y el refresco va después de fijar el rol: es el
+        // orden que deja el campo visible y con su opción ya marcada cuando el usuario es de
+        // Despacho, y oculto y vacío cuando no lo es.
+        const selTipoDespacho = document.getElementById('edit_tipo_despacho');
+        if (selTipoDespacho) { selTipoDespacho.value = usuario.tipo_despacho || ''; }
+        if (typeof window.refrescarTipoDespachoEditar === 'function') {
+            window.refrescarTipoDespachoEditar();
+        }
         document.getElementById('edit_contrasena_usuario').value = '';
 
         let fotoBD = usuario.imagen_url_usuario || usuario.imagen_url_Usuario || usuario.imagen || '';

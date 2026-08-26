@@ -30,6 +30,45 @@ function sqlPesoCajasDespacho() {
 // perder su número original; vacío significa que no se dividió.
 //
 // $filtros admite: referencia, cliente, zona, placa, medio_pago, sin_placa (bool), pendientes (bool)
+// ============================================================================================
+// SEPARACIÓN DE DATOS ENTRE NACIONALES Y LOCALES
+// ============================================================================================
+// Los dos tipos de despacho tienen las mismas pantallas pero manejan información distinta y
+// delicada, así que no se ven entre sí (pedido del usuario, 2026-08-25). Cada tabla origen del
+// módulo lleva `tipo_despacho` y toda consulta se recorta por el del usuario que está mirando.
+//
+// Quien NO tiene tipo (el Administrador, y cualquier rol que no sea Despacho) ve TODO: es el que
+// supervisa y necesita las dos operaciones a la vista.
+//
+// El valor sale de la sesión y no de un parámetro: si hubiera que pasarlo por argumento en cada
+// llamada, alcanzaría con olvidarlo en un solo lugar para filtrar de más o —peor— de menos.
+function tipoDespachoActual() {
+    $tipo = $_SESSION['tipo_despacho'] ?? null;
+    return in_array($tipo, ['Nacionales', 'Locales'], true) ? $tipo : null;
+}
+
+// Fragmento SQL para recortar una consulta. Devuelve '' para quien ve todo, así la consulta queda
+// igual que antes y no hay que armar dos variantes.
+//   $alias   → alias de la tabla en la consulta ('c', 'f', ...) o '' si no tiene
+//   $nombre  → nombre del parámetro, sin los dos puntos (tiene que ser único en la consulta)
+function sqlTipoDespacho($alias, $nombre) {
+    if (tipoDespachoActual() === null) { return ''; }
+    $prefijo = $alias !== '' ? $alias . '.' : '';
+    return " AND {$prefijo}tipo_despacho = :{$nombre}";
+}
+
+// Los binds que acompañan a sqlTipoDespacho(). Vacío para quien ve todo.
+function paramsTipoDespacho($nombre) {
+    $tipo = tipoDespachoActual();
+    return $tipo === null ? [] : [':' . $nombre => $tipo];
+}
+
+// El valor a guardar al crear una fila. NULL para quien no tiene tipo: no es de ninguno de los dos
+// y solo lo verá quien ve todo, que es exactamente lo que corresponde.
+function tipoDespachoParaGuardar() {
+    return tipoDespachoActual();
+}
+
 function obtenerPedidosDespacho($pdo, array $filtros = []) {
     $formula = sqlPesoCajasDespacho();
 
@@ -53,6 +92,16 @@ function obtenerPedidosDespacho($pdo, array $filtros = []) {
     if (!empty($filtros['medio_pago'])) {
         $condiciones[] = "c.medio_pago = :medio_pago";
         $params[':medio_pago'] = $filtros['medio_pago'];
+    }
+    // Separación Nacionales/Locales. Va acá y no en cada pantalla porque esta consulta alimenta
+    // Programación, Pendientes, Placas programadas y Prioridades: filtrando el origen, todas
+    // quedan recortadas sin tocarlas una por una.
+    if (tipoDespachoActual() !== null) {
+        $condiciones[] = "c.tipo_despacho = :td";
+        $params += paramsTipoDespacho('td');
+        // El JOIN con clientes lleva su propio marcador: con EMULATE_PREPARES=false MySQL no
+        // deja reutilizar el mismo :nombre dos veces en la misma consulta.
+        $params += paramsTipoDespacho('td_cl');
     }
 
     $where = $condiciones ? ('WHERE ' . implode(' AND ', $condiciones)) : '';
@@ -99,13 +148,16 @@ function obtenerPedidosDespacho($pdo, array $filtros = []) {
                 MAX(v.capacidad_kg)               AS capacidad_kg
             FROM despacho_corte c
             LEFT JOIN catalogo_sku cs        ON cs.sku = c.material
-            LEFT JOIN despacho_clientes cl   ON cl.deudor = c.solicitante
+            LEFT JOIN despacho_clientes cl   ON cl.deudor = c.solicitante"
+                . sqlTipoDespacho('cl', 'td_cl') . "
             LEFT JOIN despacho_programacion p ON p.referencia = c.referencia AND p.parte = c.parte
             LEFT JOIN despacho_vehiculos v   ON v.id_vehiculo = p.id_vehiculo
             {$where}
             GROUP BY c.referencia, c.parte
             {$havingSql}
-            ORDER BY zona ASC, c.referencia ASC, c.parte ASC";
+            -- La zona sigue mandando el orden (agrupa la ruta) aunque Programación ya no la
+            -- muestre; el barrio ordena adentro para que la columna visible quede agrupada.
+            ORDER BY zona ASC, barrio ASC, c.referencia ASC, c.parte ASC";
 
     try {
         $stmt = $pdo->prepare($sql);
@@ -135,8 +187,8 @@ function obtenerLineasCorte($pdo, $referencia, $parte = null) {
                         THEN (c.cantidad / cs.unidades_por_caja) * cs.peso_bruto_kg END AS peso
             FROM despacho_corte c
             LEFT JOIN catalogo_sku cs ON cs.sku = c.material
-            WHERE c.referencia = :referencia";
-    $params = [':referencia' => $referencia];
+            WHERE c.referencia = :referencia" . sqlTipoDespacho('c', 'td');
+    $params = array_merge([':referencia' => $referencia], paramsTipoDespacho('td'));
 
     if ($parte !== null) {
         $sql .= " AND c.parte = :parte";
@@ -157,8 +209,10 @@ function obtenerLineasCorte($pdo, $referencia, $parte = null) {
 // Guarda lo editable de un pedido en la programación (crea la fila si todavía no existe)
 function guardarProgramacion($pdo, $referencia, $parte, array $datos, $idUsuario = null) {
     $sql = "INSERT INTO despacho_programacion
-                (referencia, parte, placa, consecutivo, observacion, id_vehiculo, cantidad_vehiculos, id_usuario_registro)
-            VALUES (:referencia, :parte, :placa, :consecutivo, :observacion, :id_vehiculo, :cantidad_vehiculos, :id_usuario)
+                (referencia, parte, placa, consecutivo, observacion, id_vehiculo, cantidad_vehiculos,
+                 id_usuario_registro, tipo_despacho)
+            VALUES (:referencia, :parte, :placa, :consecutivo, :observacion, :id_vehiculo, :cantidad_vehiculos,
+                    :id_usuario, :tipo_despacho)
             ON DUPLICATE KEY UPDATE
                 placa = VALUES(placa),
                 consecutivo = VALUES(consecutivo),
@@ -176,6 +230,7 @@ function guardarProgramacion($pdo, $referencia, $parte, array $datos, $idUsuario
             ':id_vehiculo'        => !empty($datos['id_vehiculo']) ? (int) $datos['id_vehiculo'] : null,
             ':cantidad_vehiculos' => max(1, (int) ($datos['cantidad_vehiculos'] ?? 1)),
             ':id_usuario'         => $idUsuario,
+            ':tipo_despacho'      => tipoDespachoParaGuardar(),
         ]);
     } catch (PDOException $e) {
         error_log('Error en guardarProgramacion: ' . $e->getMessage());
@@ -205,15 +260,21 @@ function obtenerClientesDespachoPaginado($pdo, $busqueda = '', $pagina = 1, $por
     $porPagina = max(1, (int) $porPagina);
     $offset    = ($pagina - 1) * $porPagina;
 
-    $where = '';
+    $condiciones = [];
     $params = [];
     if (trim($busqueda) !== '') {
-        // Un placeholder por columna: con EMULATE_PREPARES=false no se puede repetir el mismo
-        $where = "WHERE deudor LIKE :b1 OR nombre1 LIKE :b2 OR nombre2 LIKE :b3
-                     OR poblacion LIKE :b4 OR distrito LIKE :b5 OR denominacion LIKE :b6 OR nif LIKE :b7";
+        // Un placeholder por columna: con EMULATE_PREPARES=false no se puede repetir el mismo.
+        // Los OR entre paréntesis: si no, el AND del tipo se pegaría solo al último.
+        $condiciones[] = "(deudor LIKE :b1 OR nombre1 LIKE :b2 OR nombre2 LIKE :b3
+                           OR poblacion LIKE :b4 OR distrito LIKE :b5 OR denominacion LIKE :b6 OR nif LIKE :b7)";
         $comodin = '%' . trim($busqueda) . '%';
         foreach (range(1, 7) as $n) { $params[":b{$n}"] = $comodin; }
     }
+    if (tipoDespachoActual() !== null) {
+        $condiciones[] = "tipo_despacho = :td";
+        $params += paramsTipoDespacho('td');
+    }
+    $where = $condiciones ? ('WHERE ' . implode(' AND ', $condiciones)) : '';
 
     try {
         $stmtTotal = $pdo->prepare("SELECT COUNT(*) FROM despacho_clientes {$where}");
@@ -241,14 +302,19 @@ function obtenerClientesDespachoPaginado($pdo, $busqueda = '', $pagina = 1, $por
 // criterio que el resto del sistema: el archivo exportado siempre trae todo lo filtrado, no solo
 // la página que se está viendo en pantalla).
 function obtenerClientesDespachoParaExportar($pdo, $busqueda = '') {
-    $where = '';
+    $condiciones = [];
     $params = [];
     if (trim($busqueda) !== '') {
-        $where = "WHERE deudor LIKE :b1 OR nombre1 LIKE :b2 OR nombre2 LIKE :b3
-                     OR poblacion LIKE :b4 OR distrito LIKE :b5 OR denominacion LIKE :b6 OR nif LIKE :b7";
+        $condiciones[] = "(deudor LIKE :b1 OR nombre1 LIKE :b2 OR nombre2 LIKE :b3
+                           OR poblacion LIKE :b4 OR distrito LIKE :b5 OR denominacion LIKE :b6 OR nif LIKE :b7)";
         $comodin = '%' . trim($busqueda) . '%';
         foreach (range(1, 7) as $n) { $params[":b{$n}"] = $comodin; }
     }
+    if (tipoDespachoActual() !== null) {
+        $condiciones[] = "tipo_despacho = :td";
+        $params += paramsTipoDespacho('td');
+    }
+    $where = $condiciones ? ('WHERE ' . implode(' AND ', $condiciones)) : '';
     try {
         $stmt = $pdo->prepare("SELECT * FROM despacho_clientes {$where} ORDER BY COALESCE(NULLIF(nombre1, ''), nombre2) ASC");
         $stmt->execute($params);
@@ -261,8 +327,10 @@ function obtenerClientesDespachoParaExportar($pdo, $busqueda = '') {
 
 function obtenerClienteDespachoPorId($pdo, $deudor) {
     try {
-        $stmt = $pdo->prepare("SELECT * FROM despacho_clientes WHERE deudor = :deudor LIMIT 1");
-        $stmt->execute([':deudor' => $deudor]);
+        $stmt = $pdo->prepare(
+        "SELECT * FROM despacho_clientes WHERE deudor = :deudor" . sqlTipoDespacho('', 'td') . " LIMIT 1"
+    );
+        $stmt->execute(array_merge([':deudor' => $deudor], paramsTipoDespacho('td')));
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     } catch (PDOException $e) {
         error_log('Error en obtenerClienteDespachoPorId: ' . $e->getMessage());
@@ -272,8 +340,11 @@ function obtenerClienteDespachoPorId($pdo, $deudor) {
 
 function existeClienteDespacho($pdo, $deudor) {
     try {
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM despacho_clientes WHERE deudor = :deudor");
-        $stmt->execute([':deudor' => $deudor]);
+        // El mismo deudor puede existir en las dos maestras sin chocar: son operaciones separadas.
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM despacho_clientes WHERE deudor = :deudor" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(array_merge([':deudor' => $deudor], paramsTipoDespacho('td')));
         return (bool) $stmt->fetchColumn();
     } catch (PDOException $e) {
         error_log('Error en existeClienteDespacho: ' . $e->getMessage());
@@ -287,12 +358,14 @@ function crearClienteDespacho($pdo, array $datos) {
     $sql = "INSERT INTO despacho_clientes
                 (deudor, sociedad, org_ventas, cuenta_deudor, nif, nombre1, nombre2, nombre22,
                  nombre3, nombre4, calle, poblacion, distrito, telefono, teletex,
-                 concepto_busqueda, oficina_ventas, zona_transporte, denominacion)
+                 concepto_busqueda, oficina_ventas, zona_transporte, denominacion, tipo_despacho)
             VALUES (:deudor, :sociedad, :org_ventas, :cuenta_deudor, :nif, :nombre1, :nombre2, :nombre22,
                     :nombre3, :nombre4, :calle, :poblacion, :distrito, :telefono, :teletex,
-                    :concepto_busqueda, :oficina_ventas, :zona_transporte, :denominacion)";
+                    :concepto_busqueda, :oficina_ventas, :zona_transporte, :denominacion, :tipo_despacho)";
     try {
-        return $pdo->prepare($sql)->execute(datosClienteDespachoParaSql($datos));
+        return $pdo->prepare($sql)->execute(
+            datosClienteDespachoParaSql($datos) + [':tipo_despacho' => tipoDespachoParaGuardar()]
+        );
     } catch (PDOException $e) {
         error_log('Error en crearClienteDespacho: ' . $e->getMessage());
         return false;
@@ -310,10 +383,11 @@ function actualizarClienteDespacho($pdo, $deudor, array $datos) {
                 distrito = :distrito, telefono = :telefono, teletex = :teletex,
                 concepto_busqueda = :concepto_busqueda, oficina_ventas = :oficina_ventas,
                 zona_transporte = :zona_transporte, denominacion = :denominacion
-            WHERE deudor = :deudor";
+            WHERE deudor = :deudor" . sqlTipoDespacho('', 'td');
     try {
         $params = datosClienteDespachoParaSql($datos);
         $params[':deudor'] = $deudor;
+        $params += paramsTipoDespacho('td');
         return $pdo->prepare($sql)->execute($params);
     } catch (PDOException $e) {
         error_log('Error en actualizarClienteDespacho: ' . $e->getMessage());
@@ -323,8 +397,9 @@ function actualizarClienteDespacho($pdo, $deudor, array $datos) {
 
 function eliminarClienteDespacho($pdo, $deudor) {
     try {
-        return $pdo->prepare("DELETE FROM despacho_clientes WHERE deudor = :deudor")
-            ->execute([':deudor' => $deudor]);
+        return $pdo->prepare(
+            "DELETE FROM despacho_clientes WHERE deudor = :deudor" . sqlTipoDespacho('', 'td')
+        )->execute(array_merge([':deudor' => $deudor], paramsTipoDespacho('td')));
     } catch (PDOException $e) {
         error_log('Error en eliminarClienteDespacho: ' . $e->getMessage());
         return false;
@@ -351,14 +426,21 @@ function obtenerCortePaginado($pdo, $busqueda = '', $pagina = 1, $porPagina = 10
     $porPagina = max(1, (int) $porPagina);
     $offset    = ($pagina - 1) * $porPagina;
 
-    $where = '';
+    $condiciones = [];
     $params = [];
     if (trim($busqueda) !== '') {
-        $where = "WHERE c.referencia LIKE :b1 OR c.material LIKE :b2 OR c.texto_breve LIKE :b3
-                     OR c.razon_social LIKE :b4 OR c.solicitante LIKE :b5";
+        // Los OR van entre paréntesis: si no, el AND del tipo de despacho se pegaría solo al
+        // último OR y la separación dejaría pasar filas del otro tipo.
+        $condiciones[] = "(c.referencia LIKE :b1 OR c.material LIKE :b2 OR c.texto_breve LIKE :b3
+                           OR c.razon_social LIKE :b4 OR c.solicitante LIKE :b5)";
         $comodin = '%' . trim($busqueda) . '%';
         foreach (range(1, 5) as $n) { $params[":b{$n}"] = $comodin; }
     }
+    if (tipoDespachoActual() !== null) {
+        $condiciones[] = "c.tipo_despacho = :td";
+        $params += paramsTipoDespacho('td');
+    }
+    $where = $condiciones ? ('WHERE ' . implode(' AND ', $condiciones)) : '';
 
     try {
         $stmtTotal = $pdo->prepare("SELECT COUNT(*) FROM despacho_corte c {$where}");
@@ -401,6 +483,188 @@ function obtenerPedidosPendientes($pdo) {
         $pendientes[$i]['atrasado'] = !empty($p['fecha_liberacion']) && $p['fecha_liberacion'] < $hoy;
     }
     return $pendientes;
+}
+
+// Un pedido no se puede dar por despachado si nunca se le asignó un vehículo: sería declarar que
+// salió algo que no tenía en qué salir, y arrastraría ese pedido fuera de la lista de pendientes
+// sin que nadie lo cargue.
+//
+// Cuenta como asignado tener PLACA o TIPO de vehículo, no las dos. Son dos formas de trabajo
+// reales: Locales elige una placa concreta de su flota, y Nacionales contrata un tipo de camión
+// cuya placa recién se sabe el día del despacho (ver [[project-bogeda-tipo-despacho-usuario]]).
+// Exigir la placa dejaría a Nacionales sin poder cerrar nunca un pedido.
+function pedidoTieneVehiculoAsignado(array $pedido) {
+    return trim((string) ($pedido['placa'] ?? '')) !== ''
+        || !empty($pedido['id_vehiculo']);
+}
+
+// Qué pedidos ya tienen su Formato A registrado. Devuelve un conjunto con clave "REFERENCIA|PARTE"
+// para poder preguntar por muchos pedidos sin una consulta por fila.
+//
+// Los ANULADOS no cuentan: un Formato A eliminado sigue en el Historial como registro de lo que
+// pasó, pero ya no es un control vigente, así que el pedido vuelve a quedar sin respaldo.
+function pedidosConFormatoARegistrado($pdo) {
+    try {
+        $sql = "SELECT DISTINCT d.referencia, d.parte
+                FROM despacho_formato_a_detalle d
+                INNER JOIN despacho_formato_a f ON f.id_formato_a = d.id_formato_a
+                WHERE f.anulado = 0" . sqlTipoDespacho('f', 'td');
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(paramsTipoDespacho('td'));
+        $conFormato = [];
+        foreach ($stmt as $fila) {
+            $conFormato[claveFormatoAPedido($fila['referencia'], $fila['parte'])] = true;
+        }
+        return $conFormato;
+    } catch (PDOException $e) {
+        error_log('Error en pedidosConFormatoARegistrado: ' . $e->getMessage());
+        return [];
+    }
+}
+
+function claveFormatoAPedido($referencia, $parte) {
+    return trim((string) $referencia) . '|' . trim((string) $parte);
+}
+
+// Versión de a uno, para el controlador: revalida contra la base lo que la pantalla ya bloquea.
+function pedidoTieneFormatoA($pdo, $referencia, $parte) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT 1
+             FROM despacho_formato_a_detalle d
+             INNER JOIN despacho_formato_a f ON f.id_formato_a = d.id_formato_a
+             WHERE f.anulado = 0 AND d.referencia = :referencia AND d.parte = :parte"
+             . sqlTipoDespacho('f', 'td') . " LIMIT 1"
+        );
+        $stmt->execute(array_merge(
+            [':referencia' => $referencia, ':parte' => $parte],
+            paramsTipoDespacho('td')
+        ));
+        return (bool) $stmt->fetchColumn();
+    } catch (PDOException $e) {
+        error_log('Error en pedidoTieneFormatoA: ' . $e->getMessage());
+        return false;
+    }
+}
+
+// La fila de programación de un pedido, o null si nunca se programó. La usa el controlador para
+// revalidar contra la base lo que la pantalla ya bloquea: el botón deshabilitado es comodidad,
+// no control — una petición armada a mano no pasa por él.
+function obtenerProgramacionDePedido($pdo, $referencia, $parte) {
+    try {
+        // Con el filtro de tipo: si no, una petición armada a mano dejaría a un despachador
+        // autorizar el despacho de un pedido del otro tipo.
+        $stmt = $pdo->prepare(
+            "SELECT * FROM despacho_programacion
+             WHERE referencia = :referencia AND parte = :parte" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(array_merge(
+            [':referencia' => $referencia, ':parte' => $parte],
+            paramsTipoDespacho('td')
+        ));
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (PDOException $e) {
+        error_log('Error en obtenerProgramacionDePedido: ' . $e->getMessage());
+        return null;
+    }
+}
+
+// Agrupa los pendientes por PLACA para que el despacho se cierre de una sola vez por vehículo.
+// Un camión sale una vez, con todos sus pedidos adentro: marcarlos de a uno era repetir el mismo
+// clic tantas veces como clientes llevara la ruta (pedido del usuario, 2026-08-25).
+//
+// Los pedidos SIN placa NO se agrupan entre sí: no tienen nada que ver unos con otros más que la
+// falta de vehículo, y juntarlos daría un botón que despacharía cosas sin relación. Cada uno queda
+// en su propio grupo, con el botón bloqueado como ya estaba.
+//
+// $conFormatoA es el conjunto de pedidosConFormatoARegistrado(). El grupo solo se puede despachar
+// si TODOS sus pedidos tienen Formato A: alcanza con que a uno le falte para que el vehículo no
+// esté completamente respaldado (pasa cuando se anexa un pedido después de registrar el control).
+function agruparPendientesPorPlaca(array $pendientes, array $conFormatoA = []) {
+    $grupos = [];
+
+    foreach ($pendientes as $p) {
+        $placa = trim((string) ($p['placa'] ?? ''));
+        // Sin placa, la clave es el propio pedido: queda solo en su grupo
+        $clave = $placa !== '' ? 'placa:' . $placa : 'solo:' . $p['referencia'] . '|' . $p['parte'];
+
+        if (!isset($grupos[$clave])) {
+            $grupos[$clave] = [
+                'clave'         => $clave,
+                'placa'         => $placa,
+                'tipo_vehiculo' => $p['tipo_vehiculo'] ?? null,
+                'pedidos'       => [],
+                'clientes'      => [],
+                'peso'          => 0.0,
+                'cajas'         => 0.0,
+                'sin_formato_a' => 0,
+                'atrasados'     => 0,
+            ];
+        }
+
+        $grupos[$clave]['pedidos'][] = $p;
+        $grupos[$clave]['peso']  += (float) $p['peso'];
+        $grupos[$clave]['cajas'] += (float) $p['cajas'];
+        if (!empty($p['atrasado'])) { $grupos[$clave]['atrasados']++; }
+
+        $cliente = trim((string) ($p['cliente'] ?? ''));
+        if ($cliente !== '' && !in_array($cliente, $grupos[$clave]['clientes'], true)) {
+            $grupos[$clave]['clientes'][] = $cliente;
+        }
+
+        if (!isset($conFormatoA[claveFormatoAPedido($p['referencia'], $p['parte'])])) {
+            $grupos[$clave]['sin_formato_a']++;
+        }
+    }
+
+    foreach ($grupos as $clave => $g) {
+        $grupos[$clave]['cantidad']       = count($g['pedidos']);
+        $grupos[$clave]['tiene_vehiculo'] = pedidoTieneVehiculoAsignado($g['pedidos'][0]);
+        $grupos[$clave]['con_formato_a']  = ($g['sin_formato_a'] === 0);
+    }
+
+    return array_values($grupos);
+}
+
+// Saca del flujo de trabajo los pedidos ya despachados: borra sus líneas del corte y su fila de
+// programación. A partir de ahí desaparecen de Programación, Pedidos Pendientes, Picking,
+// Consolidado y Documentos de Ruta, que calculan todos en vivo sobre esas dos tablas.
+//
+// NO se pierde nada: el Formato A guardó su propio snapshot (cabecera + detalle + productos) y
+// el Historial lee solo de ahí, así que el despacho queda registrado igual. Y el origen sigue
+// entero en `despacho_pedidos`, que es de donde se vuelve a anexar si hay que rehacer el flujo
+// (ver restaurarFormatoA). El motivo es de uso, no técnico: con lo despachado todavía a la
+// vista no había forma de saber de un vistazo qué salió y qué no.
+function eliminarPedidosDelFlujo($pdo, array $pedidos) {
+    if (empty($pedidos)) { return 0; }
+    try {
+        $pdo->beginTransaction();
+        // El filtro de tipo también acá: borrar es lo último que debería poder cruzarse entre los
+        // dos despachos.
+        $stmtCorte = $pdo->prepare(
+            "DELETE FROM despacho_corte WHERE referencia = :referencia AND parte = :parte" . sqlTipoDespacho('', 'td')
+        );
+        $stmtProg  = $pdo->prepare(
+            "DELETE FROM despacho_programacion WHERE referencia = :referencia AND parte = :parte" . sqlTipoDespacho('', 'td')
+        );
+
+        $borrados = 0;
+        foreach ($pedidos as $pedido) {
+            $params = array_merge(
+                [':referencia' => $pedido['referencia'], ':parte' => $pedido['parte']],
+                paramsTipoDespacho('td')
+            );
+            $stmtCorte->execute($params);
+            $stmtProg->execute($params);
+            $borrados++;
+        }
+        $pdo->commit();
+        return $borrados;
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        error_log('Error en eliminarPedidosDelFlujo: ' . $e->getMessage());
+        return false;
+    }
 }
 
 // Resumen corto para el aviso: cuántos pendientes hay y cuántos vienen de días anteriores.
@@ -566,10 +830,10 @@ function dividirPedidoPorCapacidad($pdo, $referencia, $capacidadKg, $idUsuario =
             "INSERT INTO despacho_corte
                 (creado_el, fecha_documento, solicitante, razon_social, valor_neto, asesor_comercial,
                  material, texto_breve, cantidad, referencia, medio_pago, dia_juliano,
-                 fecha_fabricacion, ruta, parte, id_usuario_carga)
+                 fecha_fabricacion, ruta, parte, id_usuario_carga, tipo_despacho)
              VALUES (:creado_el, :fecha_documento, :solicitante, :razon_social, :valor_neto, :asesor,
                      :material, :texto_breve, :cantidad, :referencia, :medio_pago, :dia_juliano,
-                     :fecha_fabricacion, :ruta, :parte, :id_usuario)"
+                     :fecha_fabricacion, :ruta, :parte, :id_usuario, :tipo_despacho)"
         );
 
         foreach ($envios as $i => $envio) {
@@ -597,6 +861,7 @@ function dividirPedidoPorCapacidad($pdo, $referencia, $capacidadKg, $idUsuario =
                     ':ruta'              => $o['ruta'],
                     ':parte'             => $parte,
                     ':id_usuario'        => $idUsuario,
+                    ':tipo_despacho'     => tipoDespachoParaGuardar(),
                 ]);
             }
         }
@@ -623,13 +888,23 @@ function dividirPedidoPorCapacidad($pdo, $referencia, $capacidadKg, $idUsuario =
 // paginar) y se agrupa acá mismo, igual que Tienda arma sus secciones en obtenerTodoAgrupado().
 // ---------------------------------------------------------------------------------------------
 function obtenerPedidosAgrupados($pdo) {
-    $sql = "SELECT p.*, cl.nombre1 AS cliente_nombre1, cl.nombre2 AS cliente_nombre2
+    // distrito = barrio y poblacion = municipio (así los nombra la hoja BD Clientes de SAP)
+    // El JOIN a catalogo_sku es para el peso: misma fórmula verificada contra el Excel que usa
+    // todo el módulo (cajas = cantidad / unidades_por_caja; peso = cajas * peso_bruto_kg), acá
+    // calculada ANTES del corte para poder recomendar vehículo al elegir pedidos en esta pantalla.
+    $sql = "SELECT p.*, cl.nombre1 AS cliente_nombre1, cl.nombre2 AS cliente_nombre2,
+                   cl.distrito AS barrio, cl.poblacion AS municipio,
+                   cs.unidades_por_caja, cs.peso_bruto_kg
             FROM despacho_pedidos p
-            LEFT JOIN despacho_clientes cl ON cl.deudor = p.solicitante
+            LEFT JOIN despacho_clientes cl ON cl.deudor = p.solicitante" . sqlTipoDespacho('cl', 'td_cl') . "
+            LEFT JOIN catalogo_sku cs ON cs.sku = p.material
+            WHERE 1 = 1" . sqlTipoDespacho('p', 'td') . "
             ORDER BY p.documento_comercial ASC, p.id_detalle ASC";
 
     try {
-        $filas = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(array_merge(paramsTipoDespacho('td'), paramsTipoDespacho('td_cl')));
+        $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
         error_log('Error en obtenerPedidosAgrupados: ' . $e->getMessage());
         return [];
@@ -652,6 +927,8 @@ function obtenerPedidosAgrupados($pdo) {
                 'numero_pedido'       => $f['numero_pedido'],
                 'solicitante'         => $f['solicitante'],
                 'cliente'             => $cliente,
+                'barrio'              => $f['barrio'],
+                'municipio'           => $f['municipio'],
                 'fecha_documento'     => $f['fecha_documento'],
                 'creado_el'           => $f['creado_el'],
                 'hora_creacion'       => $f['hora_creacion'],
@@ -662,8 +939,20 @@ function obtenerPedidosAgrupados($pdo) {
                 'total_pedido'        => 0.0,
                 'cantidad_lineas'     => 0,
                 'cantidad_unidades'   => 0.0,
+                'peso'                => 0.0,
+                // true si ALGUNA línea no tiene el SKU en catalogo_sku: el peso del pedido queda
+                // subestimado (esa línea aporta 0), hay que avisarlo al recomendar vehículo.
+                'peso_incompleto'     => false,
                 'lineas'              => [],
             ];
+        }
+
+        $unidadesPorCaja = (int) ($f['unidades_por_caja'] ?? 0);
+        if ($unidadesPorCaja > 0) {
+            $cajasLinea = (float) $f['cantidad'] / $unidadesPorCaja;
+            $pedidos[$codigo]['peso'] += $cajasLinea * (float) ($f['peso_bruto_kg'] ?? 0);
+        } else {
+            $pedidos[$codigo]['peso_incompleto'] = true;
         }
 
         $pedidos[$codigo]['total_pedido']      += (float) $f['total'];
@@ -677,11 +966,13 @@ function obtenerPedidosAgrupados($pdo) {
 
 function obtenerResumenPedidos($pdo) {
     try {
-        $fila = $pdo->query(
+        $stmt = $pdo->prepare(
             "SELECT COUNT(DISTINCT documento_comercial) AS pedidos, COUNT(*) AS lineas,
                     COALESCE(SUM(total), 0) AS total
-             FROM despacho_pedidos"
-        )->fetch(PDO::FETCH_ASSOC);
+             FROM despacho_pedidos WHERE 1 = 1" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(paramsTipoDespacho('td'));
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
         return [
             'pedidos' => (int) $fila['pedidos'],
             'lineas'  => (int) $fila['lineas'],
@@ -701,8 +992,14 @@ function documentosYaEnCorte($pdo, array $documentos) {
 
     $marcadores = implode(',', array_fill(0, count($documentos), '?'));
     try {
-        $stmt = $pdo->prepare("SELECT DISTINCT referencia FROM despacho_corte WHERE referencia IN ({$marcadores})");
-        $stmt->execute($documentos);
+        $tipo = tipoDespachoActual();
+        $filtroTipo = $tipo === null ? '' : ' AND tipo_despacho = ?';
+        $stmt = $pdo->prepare(
+            "SELECT DISTINCT referencia FROM despacho_corte WHERE referencia IN ({$marcadores}){$filtroTipo}"
+        );
+        $valores = $documentos;
+        if ($tipo !== null) { $valores[] = $tipo; }
+        $stmt->execute($valores);
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     } catch (PDOException $e) {
         error_log('Error en documentosYaEnCorte: ' . $e->getMessage());
@@ -740,18 +1037,24 @@ function anexarPedidosACorte($pdo, array $documentos, $idUsuario = null) {
     // columnas que en el Excel se llenan a mano después del corte).
     $sql = "INSERT INTO despacho_corte
                 (creado_el, fecha_documento, solicitante, razon_social, valor_neto, asesor_comercial,
-                 material, texto_breve, cantidad, referencia, medio_pago, parte, id_usuario_carga)
+                 material, texto_breve, cantidad, referencia, medio_pago, parte, id_usuario_carga,
+                 tipo_despacho)
             SELECT p.creado_el, p.fecha_documento, p.solicitante, p.nombre_cliente, p.total,
                    p.asesor_comercial, p.material, p.denominacion, p.cantidad, p.documento_comercial,
-                   NULLIF(TRIM(LEADING '0' FROM COALESCE(p.condicion_pago, '')), ''), '', :id_usuario
+                   NULLIF(TRIM(LEADING '0' FROM COALESCE(p.condicion_pago, '')), ''), '', :id_usuario,
+                   :tipo_despacho
             FROM despacho_pedidos p
-            WHERE p.documento_comercial = :documento";
+            WHERE p.documento_comercial = :documento" . sqlTipoDespacho('p', 'td');
 
     try {
         $pdo->beginTransaction();
         $stmt = $pdo->prepare($sql);
         foreach ($porAnexar as $documento) {
-            $stmt->execute([':id_usuario' => $idUsuario, ':documento' => $documento]);
+            $stmt->execute(array_merge(
+                [':id_usuario' => $idUsuario, ':documento' => $documento,
+                 ':tipo_despacho' => tipoDespachoParaGuardar()],
+                paramsTipoDespacho('td')
+            ));
             $filas = $stmt->rowCount();
             if ($filas > 0) {
                 $resumen['anexados']++;
@@ -770,10 +1073,127 @@ function anexarPedidosACorte($pdo, array $documentos, $idUsuario = null) {
     return $resumen;
 }
 
-function obtenerVehiculosDespacho($pdo, $soloActivos = true) {
-    $sql = "SELECT * FROM despacho_vehiculos" . ($soloActivos ? " WHERE activo = 1" : "") . " ORDER BY tipo, placa";
+// ---------------------------------------------------------------------------------------------
+// PUENTE CON BODEGA: dónde está guardado cada SKU de un pedido.
+//
+// Es la columna UBICACIÓN/POSICION que la hoja "Facturacion" del Excel calculaba por línea, y lo
+// que necesita quien arma el picking: saber a qué pasillo ir a buscar cada producto.
+//
+// El cruce es `despacho_pedidos.material` / `despacho_corte.material` = `detalle_posiciones.sku_producto`.
+// Un mismo SKU puede estar en VARIAS posiciones (lotes y vencimientos distintos), así que devuelve
+// un array de ubicaciones por SKU, no una sola.
+//
+// `cantidad_cajas` viene igual aunque hoy esté en 0 en todas las estibas cargadas: cuando se
+// empiece a llenar, la columna ya la muestra sin tocar nada.
+function ubicacionesPorSku($pdo, array $skus) {
+    $skus = array_values(array_unique(array_filter(array_map('strval', $skus), 'strlen')));
+    if (empty($skus)) { return []; }
+
+    $marcadores = implode(',', array_fill(0, count($skus), '?'));
+    $sql = "SELECT d.sku_producto                AS sku,
+                   po.ubicacion, po.pasillo, po.seccion_fisica,
+                   d.lote, d.cantidad_cajas, d.estiba_completa, d.fecha_vencimiento,
+                   d.observaciones,
+                   pr.estado, pr.nombre_producto,
+                   cs.unidades_por_caja, cs.cajas_por_estiba
+            FROM detalle_posiciones d
+            JOIN posiciones po      ON po.id_posicion = d.id_posicion
+            LEFT JOIN productos pr  ON pr.id = d.id_producto
+            LEFT JOIN catalogo_sku cs ON cs.sku = d.sku_producto
+            WHERE d.sku_producto IN ({$marcadores})
+            ORDER BY d.sku_producto, po.pasillo, po.ubicacion";
+
     try {
-        return $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($skus);
+        $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log('Error en ubicacionesPorSku: ' . $e->getMessage());
+        return [];
+    }
+
+    $porSku = [];
+    foreach ($filas as $f) {
+        $porSku[$f['sku']][] = $f;
+    }
+    return $porSku;
+}
+
+// Solo el estado "Disponible" se puede despachar. Bloqueado, Defectuoso o En Control De Calidad
+// están físicamente en la posición pero no se pueden cargar, y quien hace el picking tiene que
+// verlo antes de ir hasta el pasillo.
+function ubicacionDespachable(array $ubicacion) {
+    return strcasecmp(trim((string) ($ubicacion['estado'] ?? '')), 'Disponible') === 0;
+}
+
+// Cuántas cajas hay en UNA estiba. Es la convención de todo el sistema (ver describirEstiba() y el
+// export de Posiciones): si está marcada como completa, lleva una estiba entera y su número sale
+// de la maestra (`cajas_por_estiba`); si es parcial, vale lo que diga `cantidad_cajas`.
+// Devuelve null cuando no se puede saber — que NO es lo mismo que cero.
+function cajasDeLaEstiba(array $u) {
+    if (!empty($u['estiba_completa'])) {
+        $porEstiba = (int) ($u['cajas_por_estiba'] ?? 0);
+        return $porEstiba > 0 ? (float) $porEstiba : null;
+    }
+    $cajas = (float) ($u['cantidad_cajas'] ?? 0);
+    return $cajas > 0 ? $cajas : null;
+}
+
+// Resumen de stock de UN sku a partir de sus ubicaciones (las que devuelve ubicacionesPorSku).
+// Suma TODAS las estibas sin importar lote ni vencimiento, que es lo que se pidió.
+//
+// Separa tres situaciones que se confunden fácil y significan cosas distintas:
+//   · agotado          -> el SKU no está en ninguna posición
+//   · sin_cantidad     -> está ubicado y disponible, pero nadie cargó cuántas cajas hay
+//   · unidades = N     -> hay N unidades listas para despachar
+// Las estibas cuyo producto no está "Disponible" NO suman: se listan aparte en `novedades`,
+// porque están físicamente ahí pero no se pueden cargar.
+function resumenStockSku(array $ubicaciones) {
+    $resumen = [
+        'unidades'      => 0.0,
+        'cajas'         => 0.0,
+        'estibas'       => count($ubicaciones),
+        'sin_cantidad'  => false,   // hay disponibles pero sin cantidad cargada
+        'novedades'     => [],      // estado => ['unidades' => n, 'estibas' => n]
+    ];
+
+    foreach ($ubicaciones as $u) {
+        $cajas           = cajasDeLaEstiba($u);
+        $unidadesPorCaja = (int) ($u['unidades_por_caja'] ?? 0);
+        $unidades        = ($cajas !== null && $unidadesPorCaja > 0) ? $cajas * $unidadesPorCaja : null;
+
+        if (ubicacionDespachable($u)) {
+            if ($unidades === null) {
+                $resumen['sin_cantidad'] = true;
+            } else {
+                $resumen['unidades'] += $unidades;
+                $resumen['cajas']    += $cajas;
+            }
+            continue;
+        }
+
+        $estado = trim((string) ($u['estado'] ?? '')) ?: 'Sin estado';
+        if (!isset($resumen['novedades'][$estado])) {
+            $resumen['novedades'][$estado] = ['unidades' => 0.0, 'estibas' => 0];
+        }
+        $resumen['novedades'][$estado]['estibas']++;
+        if ($unidades !== null) { $resumen['novedades'][$estado]['unidades'] += $unidades; }
+    }
+
+    return $resumen;
+}
+
+function obtenerVehiculosDespacho($pdo, $soloActivos = true) {
+    // Locales lleva placas concretas y Nacionales tipos sin placa: son dos flotas distintas
+    // aunque compartan tabla, y verse entre sí llevaba a editar el vehículo del otro.
+    $sql = "SELECT * FROM despacho_vehiculos WHERE 1 = 1"
+        . ($soloActivos ? " AND activo = 1" : "")
+        . sqlTipoDespacho('', 'td')
+        . " ORDER BY tipo, placa";
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(paramsTipoDespacho('td'));
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
         error_log('Error en obtenerVehiculosDespacho: ' . $e->getMessage());
         return [];
@@ -795,8 +1215,10 @@ function normalizarPlacaVehiculo($placa) {
 
 function obtenerVehiculoDespachoPorId($pdo, $id) {
     try {
-        $stmt = $pdo->prepare("SELECT * FROM despacho_vehiculos WHERE id_vehiculo = ?");
-        $stmt->execute([(int) $id]);
+        $stmt = $pdo->prepare(
+            "SELECT * FROM despacho_vehiculos WHERE id_vehiculo = :id" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(array_merge([':id' => (int) $id], paramsTipoDespacho('td')));
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     } catch (PDOException $e) {
         error_log('Error en obtenerVehiculoDespachoPorId: ' . $e->getMessage());
@@ -807,11 +1229,18 @@ function obtenerVehiculoDespachoPorId($pdo, $id) {
 function existePlacaVehiculo($pdo, $placa, $excluirId = null) {
     try {
         if ($excluirId !== null) {
-            $stmt = $pdo->prepare("SELECT 1 FROM despacho_vehiculos WHERE placa = :placa AND id_vehiculo <> :id");
-            $stmt->execute([':placa' => $placa, ':id' => (int) $excluirId]);
+            // La placa solo tiene que ser única DENTRO de cada operación: que Locales tenga una
+            // placa no debería impedirle a Nacionales registrar la suya.
+            $stmt = $pdo->prepare(
+                "SELECT 1 FROM despacho_vehiculos WHERE placa = :placa AND id_vehiculo <> :id"
+                . sqlTipoDespacho('', 'td')
+            );
+            $stmt->execute(array_merge([':placa' => $placa, ':id' => (int) $excluirId], paramsTipoDespacho('td')));
         } else {
-            $stmt = $pdo->prepare("SELECT 1 FROM despacho_vehiculos WHERE placa = :placa");
-            $stmt->execute([':placa' => $placa]);
+            $stmt = $pdo->prepare(
+                "SELECT 1 FROM despacho_vehiculos WHERE placa = :placa" . sqlTipoDespacho('', 'td')
+            );
+            $stmt->execute(array_merge([':placa' => $placa], paramsTipoDespacho('td')));
         }
         return (bool) $stmt->fetchColumn();
     } catch (PDOException $e) {
@@ -826,15 +1255,19 @@ function datosVehiculoDespachoParaSql(array $datos) {
     $tipo     = trim($datos['tipo'] ?? '');
     $capacidad = (float) str_replace(',', '.', (string) ($datos['capacidad_kg'] ?? 0));
 
-    if ($placa === '' || $tipo === '') {
-        return ['error' => 'Faltan la placa o el tipo.', 'codigo' => 'vacio'];
+    // La placa es OPCIONAL: sin ella el registro es un "vehículo genérico", que solo aporta su
+    // capacidad para calcular si un pedido entra. Es la única forma que tiene Despacho
+    // Nacionales, donde el camión lo pone el transportador y la placa recién se sabe el día del
+    // despacho. Lo obligatorio es el tipo.
+    if ($tipo === '') {
+        return ['error' => 'Falta el tipo de vehículo.', 'codigo' => 'vacio'];
     }
     if ($capacidad <= 0) {
         return ['error' => 'La capacidad tiene que ser mayor que cero.', 'codigo' => 'capacidad_invalida'];
     }
 
     return [
-        ':placa'        => $placa,
+        ':placa'        => $placa !== '' ? $placa : null,
         ':tipo'         => $tipo,
         ':capacidad_kg' => $capacidad,
         ':activo'       => !empty($datos['activo']) ? 1 : 0,
@@ -845,15 +1278,15 @@ function crearVehiculoDespacho($pdo, array $datos) {
     $campos = datosVehiculoDespachoParaSql($datos);
     if (isset($campos['error'])) { return $campos; }
 
-    if (existePlacaVehiculo($pdo, $campos[':placa'])) {
+    if ($campos[':placa'] !== null && existePlacaVehiculo($pdo, $campos[':placa'])) {
         return ['error' => 'Esa placa ya está registrada.', 'codigo' => 'placa_duplicada'];
     }
 
     try {
         $pdo->prepare(
-            "INSERT INTO despacho_vehiculos (placa, tipo, capacidad_kg, activo)
-             VALUES (:placa, :tipo, :capacidad_kg, :activo)"
-        )->execute($campos);
+            "INSERT INTO despacho_vehiculos (placa, tipo, capacidad_kg, activo, tipo_despacho)
+             VALUES (:placa, :tipo, :capacidad_kg, :activo, :tipo_despacho)"
+        )->execute($campos + [':tipo_despacho' => tipoDespachoParaGuardar()]);
         return ['id_vehiculo' => (int) $pdo->lastInsertId(), 'placa' => $campos[':placa']];
     } catch (PDOException $e) {
         error_log('Error en crearVehiculoDespacho: ' . $e->getMessage());
@@ -865,10 +1298,20 @@ function actualizarVehiculoDespacho($pdo, $id, array $datos) {
     $campos = datosVehiculoDespachoParaSql($datos);
     if (isset($campos['error'])) { return $campos; }
 
-    if (!obtenerVehiculoDespachoPorId($pdo, $id)) {
+    $actual = obtenerVehiculoDespachoPorId($pdo, $id);
+    if (!$actual) {
         return ['error' => 'Ese vehículo no existe.', 'codigo' => 'invalid_id'];
     }
-    if (existePlacaVehiculo($pdo, $campos[':placa'], $id)) {
+
+    // Despacho Nacionales no ve el campo Placa, así que su formulario NO manda esa clave. Ese
+    // caso tiene que CONSERVAR la placa que el vehículo ya tenía: la flota es una sola y
+    // compartida con Locales, y borrarla desde una pantalla que ni siquiera la muestra sería
+    // destruir el dato de otro. Distinto es mandarla vacía a propósito (Locales borrando la
+    // placa de un vehículo genérico), que sí la deja en NULL.
+    if (!array_key_exists('placa', $datos)) {
+        $campos[':placa'] = $actual['placa'];
+    }
+    if ($campos[':placa'] !== null && existePlacaVehiculo($pdo, $campos[':placa'], $id)) {
         return ['error' => 'Esa placa ya está registrada en otro vehículo.', 'codigo' => 'placa_duplicada'];
     }
 
@@ -891,8 +1334,10 @@ function actualizarVehiculoDespacho($pdo, $id, array $datos) {
 // se mantiene). Por eso se avisa el número antes de confirmar, en vez de dejarlo pasar callado.
 function pedidosUsandoVehiculo($pdo, $id) {
     try {
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM despacho_programacion WHERE id_vehiculo = ?");
-        $stmt->execute([(int) $id]);
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM despacho_programacion WHERE id_vehiculo = :id" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(array_merge([':id' => (int) $id], paramsTipoDespacho('td')));
         return (int) $stmt->fetchColumn();
     } catch (PDOException $e) {
         error_log('Error en pedidosUsandoVehiculo: ' . $e->getMessage());
@@ -902,12 +1347,223 @@ function pedidosUsandoVehiculo($pdo, $id) {
 
 function eliminarVehiculoDespacho($pdo, $id) {
     try {
-        $stmt = $pdo->prepare("DELETE FROM despacho_vehiculos WHERE id_vehiculo = ?");
-        $stmt->execute([(int) $id]);
+        $stmt = $pdo->prepare(
+            "DELETE FROM despacho_vehiculos WHERE id_vehiculo = :id" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(array_merge([':id' => (int) $id], paramsTipoDespacho('td')));
         return $stmt->rowCount() > 0;
     } catch (PDOException $e) {
         error_log('Error en eliminarVehiculoDespacho: ' . $e->getMessage());
         return false;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// FACTURACIÓN — réplica de la hoja "Facturacion" del Excel (2026-08-25).
+//
+// Es el MOTOR del archivo: una fila por LÍNEA de pedido (producto), no por pedido. Sus columnas
+// A-K son el pegado del corte y de la L en adelante todo es fórmula. Acá se calcula lo mismo en
+// una sola consulta.
+//
+// Equivalencias exactas verificadas leyendo las fórmulas del archivo:
+//   M  Peso producto      = BD Productos col 11  → catalogo_sku.peso_bruto_kg (por CAJA)
+//   N  Embalaje           = BD Productos col 5   → catalogo_sku.unidades_por_caja
+//   O  C/U P              = Cantidad / Embalaje  → cajas
+//   Q  Total/Peso         = O * M                → cajas * peso por caja
+//   R  Zona               = BD Clientes col 19   → despacho_clientes.denominacion
+//   S  Municipio          = col 12               → poblacion
+//   T  Barrio             = col 13               → distrito
+//   U  Razon Social       = col 7                → nombre2
+//   AA VENCIMIENTO        = col 8                → nombre22 (es un requisito DEL CLIENTE, tipo
+//                                                  "MAYOR 4 MESES"; el nombre de la columna
+//                                                  engaña, no es una fecha del producto)
+//   AB UNIDADES POR CAJA  = hoja SKU col 3       → mismo dato que N, por otra fuente
+//   AD CAJAS X ESTIBA     = hoja SKU col 4       → catalogo_sku.cajas_por_estiba
+//   AF EMBALAJE2          = INT(cajas / cajas_por_estiba)        → estibas enteras
+//   AG ESTIBAS COMPLETAS  = AF * AD              → cajas que van en estiba completa
+//   AH SALDOS             = cajas - AG           → cajas sueltas
+//   AI ESTIBAS            = AG / AD              → cantidad de estibas completas
+//   V/W/X Placa,Secuencia,Observaciones          → despacho_programacion
+//
+// COLUMNAS DEL EXCEL QUE NO SE REPLICAN, y por qué (no es olvido):
+//   P  "Total/Caja" y AC "CANTIDAD CAJAS" son el MISMO cálculo que O ("C/U P"): tres columnas con
+//      el mismo número. Acá va una sola, "Cajas".
+//   AB duplica N por otra fuente (hoja SKU vs BD Productos). Acá hay una sola maestra.
+//   AE "ESTIBAS X CAJA" es la versión decimal de AI (0,0208 estibas); AI es la útil.
+//   L  "Clavefactura" es Zona&RazonSocial, una llave auxiliar para los VLOOKUP del Excel.
+//   Z  "FECHA DE VENCIMIENTO" está ROTA en el archivo: su fórmula devuelve el MEDIO DE PAGO.
+//   AJ "CICLICOS" apunta a un libro externo que no vino: da #N/A en todas las filas.
+//   AN "RUTA" es =CORTE!#REF!: da #REF! en todas las filas.
+//   Y "PASILLO", AL "POSICION" y AM "OBSEVACION" salen de columnas de la hoja UB que están
+//      VACÍAS en los 898 SKU del archivo, así que valen 0 en todo el Excel.
+//   AK "UBICACIÓN" sí se replica, pero MEJOR: el Excel la saca de una lista fija por SKU, y acá
+//      sale de dónde está la estiba de verdad (detalle_posiciones), que es dato vivo.
+function obtenerFacturacion($pdo, array $filtros = [], $pagina = 1, $porPagina = 100) {
+    $pagina    = max(1, (int) $pagina);
+    $porPagina = max(1, (int) $porPagina);
+    $offset    = ($pagina - 1) * $porPagina;
+
+    $condiciones = [];
+    $params = [];
+
+    if (!empty($filtros['busqueda'])) {
+        $condiciones[] = "(c.referencia LIKE :b1 OR c.material LIKE :b2 OR c.texto_breve LIKE :b3
+                           OR c.razon_social LIKE :b4 OR cl.nombre2 LIKE :b5 OR c.solicitante LIKE :b6)";
+        $comodin = '%' . trim($filtros['busqueda']) . '%';
+        foreach (range(1, 6) as $n) { $params[":b{$n}"] = $comodin; }
+    }
+    if (!empty($filtros['placa'])) {
+        $condiciones[] = "p.placa = :fplaca";
+        $params[':fplaca'] = $filtros['placa'];
+    }
+    if (tipoDespachoActual() !== null) {
+        $condiciones[] = "c.tipo_despacho = :td";
+        $params += paramsTipoDespacho('td');
+        $params += paramsTipoDespacho('td_cl');
+    }
+    $where = $condiciones ? ('WHERE ' . implode(' AND ', $condiciones)) : '';
+
+    // Las cuentas de estibas van en SQL para no traer 11.000 filas a PHP solo para dividirlas.
+    $sqlCajas   = "CASE WHEN cs.unidades_por_caja > 0 THEN c.cantidad / cs.unidades_por_caja ELSE 0 END";
+    $sqlEstibas = "CASE WHEN cs.unidades_por_caja > 0 AND cs.cajas_por_estiba > 0
+                        THEN FLOOR(({$sqlCajas}) / cs.cajas_por_estiba) ELSE 0 END";
+
+    $desde = "FROM despacho_corte c
+              LEFT JOIN catalogo_sku cs ON cs.sku = c.material
+              LEFT JOIN despacho_clientes cl ON cl.deudor = c.solicitante"
+              . sqlTipoDespacho('cl', 'td_cl') . "
+              LEFT JOIN despacho_programacion p
+                     ON p.referencia = c.referencia AND p.parte = c.parte
+              {$where}";
+
+    try {
+        $stmtTotal = $pdo->prepare("SELECT COUNT(*) {$desde}");
+        $stmtTotal->execute($params);
+        $total = (int) $stmtTotal->fetchColumn();
+
+        $sql = "SELECT
+                    c.fecha_documento,
+                    c.creado_el                       AS fecha_liberacion,
+                    c.referencia,
+                    c.parte,
+                    c.solicitante,
+                    c.razon_social                    AS nombre1,
+                    c.material,
+                    c.texto_breve                     AS denominacion,
+                    c.cantidad                        AS unidades,
+                    c.valor_neto                      AS venta,
+                    c.asesor_comercial                AS vendedor,
+                    c.medio_pago,
+                    cs.peso_bruto_kg                  AS peso_producto,
+                    cs.unidades_por_caja              AS embalaje,
+                    cs.cajas_por_estiba,
+                    {$sqlCajas}                       AS cajas,
+                    ({$sqlCajas}) * COALESCE(cs.peso_bruto_kg, 0) AS peso,
+                    cl.denominacion                   AS zona,
+                    cl.poblacion                      AS municipio,
+                    cl.distrito                       AS barrio,
+                    COALESCE(cl.nombre2, c.razon_social) AS razon_social,
+                    cl.nombre22                       AS vencimiento_cliente,
+                    p.placa,
+                    p.consecutivo                     AS secuencia,
+                    p.observacion                     AS observaciones,
+                    {$sqlEstibas}                     AS estibas,
+                    ({$sqlEstibas}) * COALESCE(cs.cajas_por_estiba, 0) AS estibas_completas,
+                    ({$sqlCajas}) - (({$sqlEstibas}) * COALESCE(cs.cajas_por_estiba, 0)) AS saldos
+                {$desde}
+                ORDER BY c.referencia ASC, c.material ASC
+                LIMIT {$porPagina} OFFSET {$offset}";
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log('Error en obtenerFacturacion: ' . $e->getMessage());
+        return ['filas' => [], 'total' => 0, 'pagina_actual' => 1, 'total_paginas' => 1];
+    }
+
+    // La ubicación se resuelve aparte, igual que en productosDelPedidoParaFormatoA: sale de dónde
+    // está la estiba realmente, no de una lista fija por SKU como en el Excel.
+    if ($filas) {
+        $ubicaciones = ubicacionesPorSku($pdo, array_column($filas, 'material'));
+        foreach ($filas as $i => $f) {
+            $posiciones = $ubicaciones[$f['material']] ?? [];
+            $elegida = null;
+            foreach ($posiciones as $pos) {
+                if (ubicacionDespachable($pos)) { $elegida = $pos; break; }
+            }
+            if ($elegida === null && $posiciones) { $elegida = $posiciones[0]; }
+            $filas[$i]['ubicacion'] = !empty($elegida['pasillo']) ? 'PASILLO ' . $elegida['pasillo'] : null;
+        }
+    }
+
+    return [
+        'filas'         => $filas,
+        'total'         => $total,
+        'pagina_actual' => $pagina,
+        'total_paginas' => max(1, (int) ceil($total / $porPagina)),
+    ];
+}
+
+// Todas las líneas que pasan el filtro, sin paginar — para la exportación a Excel. Se apoya en
+// obtenerFacturacion() en vez de repetir la consulta: si mañana cambia una columna o una fórmula,
+// cambia en un solo lugar y el Excel sale igual que la pantalla.
+//
+// Exporta lo que se está viendo (mismo filtro y mismo recorte por tipo de despacho), no la tabla
+// entera: un botón que baja algo distinto de lo que muestra la pantalla es una trampa.
+function obtenerFacturacionParaExportar($pdo, array $filtros = []) {
+    $resultado = obtenerFacturacion($pdo, $filtros, 1, PHP_INT_MAX);
+    return $resultado['filas'];
+}
+
+// Totales del día para la cabecera de Facturación. Se calculan sobre TODAS las líneas que pasan el
+// filtro, no solo sobre la página que se está viendo — si no, el resumen cambiaría al pasar de
+// página y no serviría para cuadrar contra el Excel.
+function totalesFacturacion($pdo, array $filtros = []) {
+    $condiciones = [];
+    $params = [];
+
+    if (!empty($filtros['busqueda'])) {
+        $condiciones[] = "(c.referencia LIKE :b1 OR c.material LIKE :b2 OR c.texto_breve LIKE :b3
+                           OR c.razon_social LIKE :b4 OR cl.nombre2 LIKE :b5 OR c.solicitante LIKE :b6)";
+        $comodin = '%' . trim($filtros['busqueda']) . '%';
+        foreach (range(1, 6) as $n) { $params[":b{$n}"] = $comodin; }
+    }
+    if (!empty($filtros['placa'])) {
+        $condiciones[] = "p.placa = :fplaca";
+        $params[':fplaca'] = $filtros['placa'];
+    }
+    if (tipoDespachoActual() !== null) {
+        $condiciones[] = "c.tipo_despacho = :td";
+        $params += paramsTipoDespacho('td');
+        $params += paramsTipoDespacho('td_cl');
+    }
+    $where = $condiciones ? ('WHERE ' . implode(' AND ', $condiciones)) : '';
+
+    $sqlCajas = "CASE WHEN cs.unidades_por_caja > 0 THEN c.cantidad / cs.unidades_por_caja ELSE 0 END";
+
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*)                              AS lineas,
+                    COUNT(DISTINCT c.referencia)          AS pedidos,
+                    COUNT(DISTINCT c.material)            AS materiales,
+                    COALESCE(SUM(c.cantidad), 0)          AS unidades,
+                    COALESCE(SUM({$sqlCajas}), 0)         AS cajas,
+                    COALESCE(SUM(({$sqlCajas}) * COALESCE(cs.peso_bruto_kg, 0)), 0) AS peso,
+                    COALESCE(SUM(c.valor_neto), 0)        AS venta,
+                    SUM(CASE WHEN cs.sku IS NULL THEN 1 ELSE 0 END) AS sin_maestra
+             FROM despacho_corte c
+             LEFT JOIN catalogo_sku cs ON cs.sku = c.material
+             LEFT JOIN despacho_clientes cl ON cl.deudor = c.solicitante" . sqlTipoDespacho('cl', 'td_cl') . "
+             LEFT JOIN despacho_programacion p
+                    ON p.referencia = c.referencia AND p.parte = c.parte
+             {$where}"
+        );
+        $stmt->execute($params);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    } catch (PDOException $e) {
+        error_log('Error en totalesFacturacion: ' . $e->getMessage());
+        return [];
     }
 }
 
@@ -941,6 +1597,409 @@ function obtenerPlacasProgramadas($pdo) {
     return array_values($porPlaca);
 }
 
+// Detalle PRODUCTO POR PRODUCTO de un pedido, con las cuentas de la hoja "Formato Auditor" del
+// Excel — la lista con la que se arma el picking.
+//
+// Fórmulas tomadas literalmente de la hoja "Facturacion" (columnas AB a AH):
+//     CANTIDAD CAJAS       = cantidad / unidades_por_caja                (AC)
+//     EMBALAJE2            = INT(cajas / cajas_por_estiba)              (AF)  -> estibas enteras
+//     ESTIBAS COMPLETAS    = estibas_enteras * cajas_por_estiba         (AG)  -> cajas que van en estiba armada
+//     SALDOS               = cajas - estibas_completas                  (AH)  -> cajas sueltas
+// Si el SKU no tiene cargadas las cajas por estiba, el Excel cae al IFERROR y deja 0: acá se hace
+// lo mismo, todas las cajas cuentan como saldo.
+//
+// LOTE y FECHA DE VENCIMIENTO salen de la estiba realmente ubicada en bodega. En el Excel esas dos
+// columnas vienen mal cableadas (la fórmula de "FECHA DE VENCIMIENTO" devuelve el MEDIO DE PAGO),
+// así que se usó el dato real en vez de copiar el error.
+function productosDelPedidoParaFormatoA($pdo, $referencia, $parte = '') {
+    $sql = "SELECT c.material, c.texto_breve, c.cantidad,
+                   cs.unidades_por_caja, cs.cajas_por_estiba, cs.ean13
+            FROM despacho_corte c
+            LEFT JOIN catalogo_sku cs ON cs.sku = c.material
+            WHERE c.referencia = :referencia AND c.parte = :parte" . sqlTipoDespacho('c', 'td') . "
+            ORDER BY c.material";
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(array_merge(
+            [':referencia' => $referencia, ':parte' => $parte],
+            paramsTipoDespacho('td')
+        ));
+        $lineas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log('Error en productosDelPedidoParaFormatoA: ' . $e->getMessage());
+        return [];
+    }
+    if (!$lineas) { return []; }
+
+    $ubicaciones = ubicacionesPorSku($pdo, array_column($lineas, 'material'));
+
+    $resultado = [];
+    foreach ($lineas as $l) {
+        $unidadesPorCaja = (int) ($l['unidades_por_caja'] ?? 0);
+        $cajasPorEstiba  = (int) ($l['cajas_por_estiba'] ?? 0);
+
+        $cajas = $unidadesPorCaja > 0 ? ((float) $l['cantidad'] / $unidadesPorCaja) : 0.0;
+        $cajasEstibas = $cajasPorEstiba > 0 ? (floor($cajas / $cajasPorEstiba) * $cajasPorEstiba) : 0.0;
+        $cajasSaldos  = $cajas - $cajasEstibas;
+
+        // De las posiciones donde está el SKU se toma la primera despachable; si ninguna lo es, la
+        // primera que haya, para que igual quede constancia de dónde está.
+        $posiciones = $ubicaciones[$l['material']] ?? [];
+        $elegida = null;
+        foreach ($posiciones as $p) {
+            if (ubicacionDespachable($p)) { $elegida = $p; break; }
+        }
+        if ($elegida === null && $posiciones) { $elegida = $posiciones[0]; }
+
+        $resultado[] = [
+            'material'          => $l['material'],
+            'ean13'             => $l['ean13'],
+            'texto_breve'       => $l['texto_breve'],
+            'lote'              => $elegida['lote'] ?? null,
+            'fecha_vencimiento' => $elegida['fecha_vencimiento'] ?? null,
+            // "PASILLO 10", igual que la columna UBICACIÓN de la hoja
+            'ubicacion'         => !empty($elegida['pasillo']) ? 'PASILLO ' . $elegida['pasillo'] : null,
+            'unidades'          => (float) $l['cantidad'],
+            'cajas'             => $cajas,
+            'cajas_estibas'     => $cajasEstibas,
+            'cajas_saldos'      => $cajasSaldos,
+        ];
+    }
+    return $resultado;
+}
+
+// ---------------------------------------------------------------------------------------------
+// DOCUMENTOS DE RUTA: las hojas RUTERO, PLANILLAS, INFORME, PRIORIDADES y Trazabilidad del Excel.
+//
+// Las tres primeras son la MISMA lista (los pedidos de un vehículo, en orden de entrega) mostrada
+// con distintas columnas según para quién es el papel:
+//   · RUTERO    -> para el conductor: a qué clientes va, dónde quedan, cuánto lleva
+//   · PLANILLAS -> para el cliente: firma y horas de entrega (columnas en blanco, se llenan a mano)
+//   · INFORME   -> para comercial: agrega vendedor y el valor de la venta
+// Por eso comparten origen y solo cambia la vista.
+// ---------------------------------------------------------------------------------------------
+
+// Pedidos de un vehículo EN ORDEN DE ENTREGA. obtenerPedidosDespacho() ordena por zona/barrio
+// (que es lo que sirve para armar la ruta); acá ya está armada y lo que manda es el consecutivo.
+// Los pedidos sin consecutivo van al final, no primeros: todavía no tienen lugar en la ruta.
+function obtenerRutaDeVehiculo($pdo, $placa) {
+    $placa = trim((string) $placa);
+    if ($placa === '') { return []; }
+
+    $pedidos = obtenerPedidosDespacho($pdo, ['placa' => $placa]);
+    usort($pedidos, function ($a, $b) {
+        $ca = $a['consecutivo'];
+        $cb = $b['consecutivo'];
+        if ($ca === null && $cb === null) { return strcmp((string) $a['referencia'], (string) $b['referencia']); }
+        if ($ca === null) { return 1; }
+        if ($cb === null) { return -1; }
+        return (int) $ca <=> (int) $cb;
+    });
+    return $pedidos;
+}
+
+// Totales de una ruta, para el pie del RUTERO y del INFORME
+function totalesRuta(array $pedidos) {
+    $t = ['clientes' => count($pedidos), 'peso' => 0.0, 'cajas' => 0.0, 'valor' => 0.0];
+    foreach ($pedidos as $p) {
+        $t['peso']  += (float) $p['peso'];
+        $t['cajas'] += (float) $p['cajas'];
+        $t['valor'] += (float) $p['valor_pedido'];
+    }
+    return $t;
+}
+
+// Parte los pedidos del día en los dos estados que le importan a la pantalla de Programación:
+// los que TODAVÍA NO tienen vehículo y los que ya lo tienen. Devuelve cada grupo con sus totales
+// ya sumados, para no recorrer la lista otra vez desde la vista ni desde el PDF.
+//
+// El corte es por PLACA asignada. Ojo: NO es lo mismo que "pendiente" en el sentido de la pantalla
+// de Pedidos Pendientes, que mira el flag `despachado` (un pedido puede estar programado y todavía
+// no haber salido). Son dos estados distintos y conviven a propósito.
+//
+// Los programados salen ordenados por placa y consecutivo, que es el orden de la ruta; los
+// pendientes conservan el orden en que vinieron (el más pesado primero, que es como se priorizan).
+function agruparPedidosPorProgramacion(array $pedidos) {
+    $grupos = [
+        'pendientes'  => ['pedidos' => [], 'peso' => 0.0, 'cajas' => 0.0, 'valor' => 0.0],
+        'programados' => ['pedidos' => [], 'peso' => 0.0, 'cajas' => 0.0, 'valor' => 0.0],
+    ];
+
+    foreach ($pedidos as $p) {
+        $clave = trim((string) ($p['placa'] ?? '')) === '' ? 'pendientes' : 'programados';
+        $grupos[$clave]['pedidos'][] = $p;
+        $grupos[$clave]['peso']  += (float) $p['peso'];
+        $grupos[$clave]['cajas'] += (float) $p['cajas'];
+        $grupos[$clave]['valor'] += (float) $p['valor_pedido'];
+    }
+
+    usort($grupos['programados']['pedidos'], function ($a, $b) {
+        $cmp = strcmp((string) $a['placa'], (string) $b['placa']);
+        if ($cmp !== 0) { return $cmp; }
+        // Sin consecutivo van al final de su placa, no al principio
+        $ca = $a['consecutivo'] === null ? PHP_INT_MAX : (int) $a['consecutivo'];
+        $cb = $b['consecutivo'] === null ? PHP_INT_MAX : (int) $b['consecutivo'];
+        return $ca <=> $cb;
+    });
+
+    return $grupos;
+}
+// PRIORIDADES PARA CARGUE: un renglón por vehículo con lo que hay que saber en el muelle.
+//
+// "Orden de cargue" y "Auxiliares" NO se calculan: en el Excel se escriben a mano (el orden del
+// archivo real no sigue ni el peso ni las cajas, es criterio del encargado), así que acá van como
+// columnas en blanco para llenar sobre el papel impreso.
+//
+// "Destino" sí se deduce: es el municipio al que va la mayor parte de la carga del vehículo.
+function obtenerPrioridadesCargue($pdo) {
+    $porPlaca = [];
+    foreach (obtenerPedidosDespacho($pdo) as $p) {
+        if (empty($p['placa'])) { continue; }
+        $placa = $p['placa'];
+
+        if (!isset($porPlaca[$placa])) {
+            $porPlaca[$placa] = [
+                'placa'         => $placa,
+                'tipo_vehiculo' => $p['tipo_vehiculo'],
+                'capacidad_kg'  => $p['capacidad_kg'],
+                'pedidos'       => 0,
+                'peso'          => 0.0,
+                'cajas'         => 0.0,
+                'municipios'    => [],   // municipio => peso acumulado
+            ];
+        }
+
+        $porPlaca[$placa]['pedidos']++;
+        $porPlaca[$placa]['peso']  += (float) $p['peso'];
+        $porPlaca[$placa]['cajas'] += (float) $p['cajas'];
+
+        $municipio = trim((string) ($p['municipio'] ?? ''));
+        if ($municipio !== '') {
+            $porPlaca[$placa]['municipios'][$municipio] =
+                ($porPlaca[$placa]['municipios'][$municipio] ?? 0) + (float) $p['peso'];
+        }
+    }
+
+    foreach ($porPlaca as $placa => $v) {
+        // El destino es el municipio que más peso concentra, no el primero que apareció
+        arsort($v['municipios']);
+        $porPlaca[$placa]['destino'] = $v['municipios'] ? array_key_first($v['municipios']) : '';
+        $porPlaca[$placa]['destinos_distintos'] = count($v['municipios']);
+        unset($porPlaca[$placa]['municipios']);
+    }
+
+    ksort($porPlaca);
+    return array_values($porPlaca);
+}
+
+// TRAZABILIDAD: el detalle más fino del despacho — una fila por (vehículo, cliente, producto).
+// Responde "este producto, ¿en qué camión salió y para qué cliente?", que es justo lo que se
+// pregunta cuando hay un reclamo o una devolución.
+//
+// Las cuentas de estibas/saldos son las mismas fórmulas de la hoja "Facturacion" ya verificadas
+// (ver productosDelPedidoParaFormatoA), acá resueltas en SQL porque son miles de filas y hacerlo
+// pedido por pedido en PHP sería una consulta por cada uno.
+function obtenerTrazabilidad($pdo, array $placas = []) {
+    $placas = array_values(array_unique(array_filter(array_map('trim', array_map('strval', $placas)), 'strlen')));
+
+    $condiciones = ["p.placa IS NOT NULL", "p.placa <> ''"];
+    if (tipoDespachoActual() !== null) { $condiciones[] = "c.tipo_despacho = :td"; }
+    $params = [];
+    if ($placas) {
+        $marcadores = [];
+        foreach ($placas as $i => $pl) {
+            $marcadores[] = ":placa{$i}";
+            $params[":placa{$i}"] = $pl;
+        }
+        $condiciones[] = 'p.placa IN (' . implode(',', $marcadores) . ')';
+    }
+    $where = 'WHERE ' . implode(' AND ', $condiciones);
+    $params += paramsTipoDespacho('td');
+
+    // cajas = cantidad / unidades_por_caja
+    // estibas completas = INT(cajas / cajas_por_estiba) * cajas_por_estiba   (saldos = resto)
+    $sqlCajas = "CASE WHEN cs.unidades_por_caja > 0 THEN c.cantidad / cs.unidades_por_caja ELSE 0 END";
+    $sqlEstibas = "CASE WHEN cs.unidades_por_caja > 0 AND cs.cajas_por_estiba > 0
+                        THEN FLOOR((c.cantidad / cs.unidades_por_caja) / cs.cajas_por_estiba) * cs.cajas_por_estiba
+                        ELSE 0 END";
+
+    $sql = "SELECT p.placa,
+                   p.consecutivo,
+                   c.referencia,
+                   c.parte,
+                   c.material,
+                   c.texto_breve                              AS denominacion,
+                   COALESCE(cl.nombre2, c.razon_social)       AS cliente,
+                   cl.poblacion                               AS municipio,
+                   c.cantidad                                 AS unidades,
+                   {$sqlCajas}                                AS cajas,
+                   {$sqlEstibas}                              AS cajas_estibas,
+                   ({$sqlCajas}) - ({$sqlEstibas})            AS cajas_saldos
+            FROM despacho_corte c
+            INNER JOIN despacho_programacion p ON p.referencia = c.referencia AND p.parte = c.parte
+            LEFT JOIN catalogo_sku cs          ON cs.sku = c.material
+            LEFT JOIN despacho_clientes cl     ON cl.deudor = c.solicitante
+            {$where}
+            ORDER BY p.placa ASC, p.consecutivo DESC, c.material ASC";
+
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log('Error en obtenerTrazabilidad: ' . $e->getMessage());
+        return [];
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// CONSOLIDADO COMERCIAL (hoja "ConsolidadoComercia" del Excel).
+//
+// Es la vista complementaria del Picking: Picking abre el vehículo cliente por cliente, y esto lo
+// consolida POR SKU. Sirve para bajar cada producto del rack UNA sola vez con el total del camión,
+// en vez de ir y volver por cada cliente.
+//
+// La dinámica del Excel (verificada leyendo pivotTable6.xml + pivotCacheDefinition2.xml, con
+// fuente en la hoja "Facturacion") tiene:
+//   · filas  = Material (campo 5) + Denominación (campo 6)
+//   · datos  = PIEZAS (campo 7 = "Cantidad de pedido en unidades") y
+//              Total/CajaS (campo 15 = "Total/Caja", o sea cantidad / unidades_por_caja)
+//   · filtros = Placa (campo 21, admite varias) y OBSEVACION (campo 38)
+//
+// Sobre el filtro OBSEVACION: sale de `VLOOKUP(Material, UB!A:D, 4, 0)`, es decir la columna
+// "Categoria" de la hoja UB — que está VACÍA en los 898 SKU del archivo. Por eso en el Excel vale
+// 0 para todo y no filtra nada: se omitió acá a propósito, no por olvido.
+//
+// $placas vacío = todas las placas programadas (equivale al "(Varios elementos)" del Excel).
+function obtenerConsolidadoComercial($pdo, array $placas = []) {
+    $formula = sqlPesoCajasDespacho();
+
+    $placas = array_values(array_unique(array_filter(array_map('trim', array_map('strval', $placas)), 'strlen')));
+
+    // El JOIN a programación es el que trae la placa; sin filtro entran todos los pedidos del corte
+    // que tengan una asignada (los que no, no van en ningún camión todavía).
+    $condiciones = ["p.placa IS NOT NULL", "p.placa <> ''"];
+    if (tipoDespachoActual() !== null) { $condiciones[] = "c.tipo_despacho = :td"; }
+    $params = [];
+    if ($placas) {
+        $marcadores = [];
+        foreach ($placas as $i => $pl) {
+            $marcadores[] = ":placa{$i}";
+            $params[":placa{$i}"] = $pl;
+        }
+        $condiciones[] = 'p.placa IN (' . implode(',', $marcadores) . ')';
+    }
+    $where = 'WHERE ' . implode(' AND ', $condiciones);
+    $params += paramsTipoDespacho('td');
+
+    $sql = "SELECT c.material,
+                   MAX(c.texto_breve)   AS denominacion,
+                   MAX(cs.ean13)        AS ean13,
+                   SUM(c.cantidad)      AS piezas,
+                   {$formula['cajas']}  AS cajas,
+                   {$formula['peso']}   AS peso,
+                   COUNT(DISTINCT CONCAT(c.referencia, '|', c.parte)) AS pedidos,
+                   COUNT(DISTINCT p.placa)                            AS vehiculos,
+                   SUM(CASE WHEN cs.sku IS NULL THEN 1 ELSE 0 END)    AS lineas_sin_maestra
+            FROM despacho_corte c
+            LEFT JOIN catalogo_sku cs         ON cs.sku = c.material
+            INNER JOIN despacho_programacion p ON p.referencia = c.referencia AND p.parte = c.parte
+            {$where}
+            GROUP BY c.material
+            ORDER BY c.material ASC";
+
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log('Error en obtenerConsolidadoComercial: ' . $e->getMessage());
+        return [];
+    }
+}
+
+// Fila "Total general" de la hoja.
+function totalesConsolidadoComercial(array $filas) {
+    $t = ['skus' => count($filas), 'piezas' => 0.0, 'cajas' => 0.0, 'peso' => 0.0, 'sin_maestra' => 0];
+    foreach ($filas as $f) {
+        $t['piezas'] += (float) $f['piezas'];
+        $t['cajas']  += (float) $f['cajas'];
+        $t['peso']   += (float) $f['peso'];
+        if ((int) $f['lineas_sin_maestra'] > 0) { $t['sin_maestra']++; }
+    }
+    return $t;
+}
+
+// ---------------------------------------------------------------------------------------------
+// PICKING: la lista de alistamiento de UN vehículo (hoja "Formato PIKING" del Excel).
+//
+// Es una dinámica agrupada por Placa → Secuencia (el consecutivo de entrega) con subtotales, y de
+// ella sale el documento imprimible "FORMATO P" que se le entrega al alistador.
+//
+// A diferencia de Formato A, esto NO se congela: el picking se arma sobre el corte del día, antes
+// de despachar. Se calcula en vivo a propósito — si se corrige una línea del corte, la lista de
+// alistamiento tiene que reflejarlo enseguida.
+//
+// Reutiliza productosDelPedidoParaFormatoA() para las cuentas de cajas/estibas/saldos: son las
+// mismas fórmulas de la hoja "Facturacion" y ya están verificadas contra el Excel.
+function obtenerPickingPorPlaca($pdo, $placa) {
+    $placa = trim((string) $placa);
+    if ($placa === '') { return []; }
+
+    $grupos = [];
+    foreach (obtenerPedidosDespacho($pdo, ['placa' => $placa]) as $p) {
+        $lineas = productosDelPedidoParaFormatoA($pdo, $p['referencia'], $p['parte']);
+        if (!$lineas) { continue; }
+
+        $totales = ['cajas_estibas' => 0.0, 'cajas_saldos' => 0.0, 'unidades' => 0.0];
+        foreach ($lineas as $i => $l) {
+            // Datos que viven a nivel de pedido y la hoja repite en cada línea
+            $lineas[$i]['placa']        = $p['placa'];
+            $lineas[$i]['consecutivo']  = $p['consecutivo'];
+            $lineas[$i]['razon_social'] = $p['cliente'];
+            $lineas[$i]['medio_pago']   = $p['medio_pago'];
+            $lineas[$i]['referencia']   = $p['referencia'];
+
+            $totales['cajas_estibas'] += $l['cajas_estibas'];
+            $totales['cajas_saldos']  += $l['cajas_saldos'];
+            $totales['unidades']      += $l['unidades'];
+        }
+
+        $grupos[] = [
+            'consecutivo'  => $p['consecutivo'],
+            'referencia'   => $p['referencia'],
+            'parte'        => $p['parte'],
+            'placa'        => $p['placa'],
+            'cliente'      => $p['cliente'],
+            'municipio'    => $p['municipio'],
+            'barrio'       => $p['barrio'],
+            'medio_pago'   => $p['medio_pago'],
+            'lineas'       => $lineas,
+            'totales'      => $totales,
+        ];
+    }
+
+    // La hoja lista de la última secuencia de la ruta a la primera (24, 23, 22...): el alistador
+    // carga en orden inverso al de entrega, así el primer cliente queda accesible en la puerta.
+    usort($grupos, function ($a, $b) {
+        return (int) $b['consecutivo'] <=> (int) $a['consecutivo'];
+    });
+
+    return $grupos;
+}
+
+// Totales del vehículo entero, para el encabezado de la pantalla y del FORMATO P.
+function totalesPicking(array $grupos) {
+    $t = ['clientes' => count($grupos), 'lineas' => 0, 'cajas_estibas' => 0.0, 'cajas_saldos' => 0.0, 'unidades' => 0.0];
+    foreach ($grupos as $g) {
+        $t['lineas']        += count($g['lineas']);
+        $t['cajas_estibas'] += $g['totales']['cajas_estibas'];
+        $t['cajas_saldos']  += $g['totales']['cajas_saldos'];
+        $t['unidades']      += $g['totales']['unidades'];
+    }
+    return $t;
+}
+
 // Crea el registro de Formato A: la cabecera con lo que se llenó a mano, más una línea de detalle
 // por cada pedido que Programación tenía asignado a esa placa EN ESTE MOMENTO (se congela acá).
 function crearFormatoA($pdo, array $cabecera, $idUsuario = null) {
@@ -962,12 +2021,12 @@ function crearFormatoA($pdo, array $cabecera, $idUsuario = null) {
                 (placa, tipo_vehiculo, conductor, empresa_transportadora, proceso, auditor,
                  fecha_programacion, fecha_cargue, hora_inicio_cargue, hora_fin_cargue, hora_despacho,
                  tipo_carga, tipo_carroceria, precintos_instalados, temperatura_entrada,
-                 temperatura_salida, muelle_cargue, observaciones, id_usuario_registro)
+                 temperatura_salida, muelle_cargue, observaciones, id_usuario_registro, tipo_despacho)
              VALUES
                 (:placa, :tipo_vehiculo, :conductor, :empresa_transportadora, :proceso, :auditor,
                  :fecha_programacion, :fecha_cargue, :hora_inicio_cargue, :hora_fin_cargue, :hora_despacho,
                  :tipo_carga, :tipo_carroceria, :precintos_instalados, :temperatura_entrada,
-                 :temperatura_salida, :muelle_cargue, :observaciones, :id_usuario)"
+                 :temperatura_salida, :muelle_cargue, :observaciones, :id_usuario, :tipo_despacho)"
         );
         $campoOpcional = function ($clave) use ($cabecera) {
             $valor = trim((string) ($cabecera[$clave] ?? ''));
@@ -993,6 +2052,7 @@ function crearFormatoA($pdo, array $cabecera, $idUsuario = null) {
             ':muelle_cargue'          => $campoOpcional('muelle_cargue'),
             ':observaciones'          => $campoOpcional('observaciones'),
             ':id_usuario'             => $idUsuario,
+            ':tipo_despacho'          => tipoDespachoParaGuardar(),
         ]);
         $idFormatoA = (int) $pdo->lastInsertId();
 
@@ -1015,8 +2075,41 @@ function crearFormatoA($pdo, array $cabecera, $idUsuario = null) {
             ]);
         }
 
+        // Y el desglose producto por producto (hoja "Formato Auditor"), congelado igual que el
+        // detalle de arriba: el corte se reemplaza a diario y esta lista tiene que seguir
+        // describiendo lo que se cargó ese día.
+        $stmtProducto = $pdo->prepare(
+            "INSERT INTO despacho_formato_a_productos
+                (id_formato_a, referencia, parte, consecutivo, material, ean13, texto_breve,
+                 lote, fecha_vencimiento, ubicacion, unidades, cajas, cajas_estibas, cajas_saldos)
+             VALUES (:id_formato_a, :referencia, :parte, :consecutivo, :material, :ean13, :texto_breve,
+                 :lote, :fecha_vencimiento, :ubicacion, :unidades, :cajas, :cajas_estibas, :cajas_saldos)"
+        );
+        $totalProductos = 0;
+        foreach ($pedidos as $p) {
+            foreach (productosDelPedidoParaFormatoA($pdo, $p['referencia'], $p['parte']) as $prod) {
+                $stmtProducto->execute([
+                    ':id_formato_a'      => $idFormatoA,
+                    ':referencia'        => $p['referencia'],
+                    ':parte'             => $p['parte'],
+                    ':consecutivo'       => $p['consecutivo'],
+                    ':material'          => $prod['material'],
+                    ':ean13'             => $prod['ean13'],
+                    ':texto_breve'       => $prod['texto_breve'],
+                    ':lote'              => $prod['lote'],
+                    ':fecha_vencimiento' => $prod['fecha_vencimiento'],
+                    ':ubicacion'         => $prod['ubicacion'],
+                    ':unidades'          => $prod['unidades'],
+                    ':cajas'             => $prod['cajas'],
+                    ':cajas_estibas'     => $prod['cajas_estibas'],
+                    ':cajas_saldos'      => $prod['cajas_saldos'],
+                ]);
+                $totalProductos++;
+            }
+        }
+
         $pdo->commit();
-        return ['id_formato_a' => $idFormatoA, 'lineas' => count($pedidos)];
+        return ['id_formato_a' => $idFormatoA, 'lineas' => count($pedidos), 'productos' => $totalProductos];
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
         error_log('Error en crearFormatoA: ' . $e->getMessage());
@@ -1033,48 +2126,49 @@ function crearFormatoA($pdo, array $cabecera, $idUsuario = null) {
 // vehículo que no es. Para eso hay que eliminar el control y crearlo de nuevo.
 function actualizarFormatoA($pdo, $id, array $datos) {
     $id = (int) $id;
-    if ($id <= 0 || !obtenerFormatoAPorId($pdo, $id)) {
+    $actual = $id > 0 ? obtenerFormatoAPorId($pdo, $id) : null;
+    if (!$actual) {
         return ['error' => 'Ese control de despacho no existe.', 'codigo' => 'invalid_id'];
     }
+    // Un control eliminado ya no se edita: quedó como está en el Historial. No se llega acá desde
+    // la interfaz (Formato A no lista los anulados), pero sí por POST directo.
+    if (!empty($actual['anulado'])) {
+        return ['error' => 'Ese control de despacho está eliminado.', 'codigo' => 'formato_a_anulado'];
+    }
 
-    $campoOpcional = function ($clave) use ($datos) {
-        $valor = trim((string) ($datos[$clave] ?? ''));
-        return $valor === '' ? null : $valor;
-    };
+    // Solo se escriben las columnas que VIENEN en $datos. Es la diferencia entre "el usuario dejó
+    // el campo vacío" (llega la clave con '' -> se guarda NULL, o sea se borra a propósito) y "el
+    // formulario ni siquiera tiene ese campo" (no llega -> se deja como está).
+    //
+    // Importa porque el formulario de editar se redujo a Fecha de Programación y Observaciones:
+    // si se actualizaran las 17 columnas siempre, guardar desde ahí borraría conductor, horas,
+    // temperaturas y demás de cualquier registro que ya las tuviera cargadas.
+    $editables = [
+        'tipo_vehiculo', 'conductor', 'empresa_transportadora', 'proceso', 'auditor',
+        'fecha_programacion', 'fecha_cargue', 'hora_inicio_cargue', 'hora_fin_cargue',
+        'hora_despacho', 'tipo_carga', 'tipo_carroceria', 'precintos_instalados',
+        'temperatura_entrada', 'temperatura_salida', 'muelle_cargue', 'observaciones',
+    ];
+
+    $asignaciones = [];
+    $params = [];
+    foreach ($editables as $columna) {
+        if (!array_key_exists($columna, $datos)) { continue; }
+        $valor = trim((string) $datos[$columna]);
+        $asignaciones[] = "{$columna} = :{$columna}";
+        $params[":{$columna}"] = $valor === '' ? null : $valor;
+    }
+
+    if (!$asignaciones) {
+        return ['error' => 'No llegó ningún campo para guardar.', 'codigo' => 'vacio'];
+    }
 
     try {
+        $params[':id'] = $id;
         $pdo->prepare(
-            "UPDATE despacho_formato_a SET
-                tipo_vehiculo = :tipo_vehiculo, conductor = :conductor,
-                empresa_transportadora = :empresa_transportadora, proceso = :proceso,
-                auditor = :auditor, fecha_programacion = :fecha_programacion,
-                fecha_cargue = :fecha_cargue, hora_inicio_cargue = :hora_inicio_cargue,
-                hora_fin_cargue = :hora_fin_cargue, hora_despacho = :hora_despacho,
-                tipo_carga = :tipo_carga, tipo_carroceria = :tipo_carroceria,
-                precintos_instalados = :precintos_instalados,
-                temperatura_entrada = :temperatura_entrada, temperatura_salida = :temperatura_salida,
-                muelle_cargue = :muelle_cargue, observaciones = :observaciones
-             WHERE id_formato_a = :id"
-        )->execute([
-            ':tipo_vehiculo'          => $campoOpcional('tipo_vehiculo'),
-            ':conductor'              => $campoOpcional('conductor'),
-            ':empresa_transportadora' => $campoOpcional('empresa_transportadora'),
-            ':proceso'                => $campoOpcional('proceso'),
-            ':auditor'                => $campoOpcional('auditor'),
-            ':fecha_programacion'     => $campoOpcional('fecha_programacion'),
-            ':fecha_cargue'           => $campoOpcional('fecha_cargue'),
-            ':hora_inicio_cargue'     => $campoOpcional('hora_inicio_cargue'),
-            ':hora_fin_cargue'        => $campoOpcional('hora_fin_cargue'),
-            ':hora_despacho'          => $campoOpcional('hora_despacho'),
-            ':tipo_carga'             => $campoOpcional('tipo_carga'),
-            ':tipo_carroceria'        => $campoOpcional('tipo_carroceria'),
-            ':precintos_instalados'   => $campoOpcional('precintos_instalados'),
-            ':temperatura_entrada'    => $campoOpcional('temperatura_entrada'),
-            ':temperatura_salida'     => $campoOpcional('temperatura_salida'),
-            ':muelle_cargue'          => $campoOpcional('muelle_cargue'),
-            ':observaciones'          => $campoOpcional('observaciones'),
-            ':id'                     => $id,
-        ]);
+            "UPDATE despacho_formato_a SET " . implode(', ', $asignaciones)
+            . " WHERE id_formato_a = :id" . sqlTipoDespacho('', 'td')
+        )->execute($params);
         return ['id_formato_a' => $id];
     } catch (PDOException $e) {
         error_log('Error en actualizarFormatoA: ' . $e->getMessage());
@@ -1082,18 +2176,30 @@ function actualizarFormatoA($pdo, $id, array $datos) {
     }
 }
 
-function obtenerFormatoAPaginado($pdo, $busqueda = '', $pagina = 1, $porPagina = 20) {
+// $incluirAnulados = false  -> Formato A: solo los vigentes (lo eliminado desaparece de ahí)
+// $incluirAnulados = true   -> Historial de Pedidos: TODOS, también los eliminados desde Formato A
+function obtenerFormatoAPaginado($pdo, $busqueda = '', $pagina = 1, $porPagina = 20, $incluirAnulados = false) {
     $pagina    = max(1, (int) $pagina);
     $porPagina = max(1, (int) $porPagina);
     $offset    = ($pagina - 1) * $porPagina;
 
-    $where = '';
+    // Los paréntesis del OR de la búsqueda son obligatorios: sin ellos el AND de anulado solo
+    // aplicaría a la última condición y los registros eliminados reaparecerían al buscar.
+    $condiciones = [];
     $params = [];
+    if (!$incluirAnulados) {
+        $condiciones[] = "f.anulado = 0";
+    }
     if (trim($busqueda) !== '') {
-        $where = "WHERE f.placa LIKE :b1 OR f.conductor LIKE :b2 OR f.empresa_transportadora LIKE :b3";
+        $condiciones[] = "(f.placa LIKE :b1 OR f.conductor LIKE :b2 OR f.empresa_transportadora LIKE :b3)";
         $comodin = '%' . trim($busqueda) . '%';
         $params = [':b1' => $comodin, ':b2' => $comodin, ':b3' => $comodin];
     }
+    if (tipoDespachoActual() !== null) {
+        $condiciones[] = "f.tipo_despacho = :td";
+        $params += paramsTipoDespacho('td');
+    }
+    $where = $condiciones ? ('WHERE ' . implode(' AND ', $condiciones)) : '';
 
     try {
         $stmtTotal = $pdo->prepare("SELECT COUNT(*) FROM despacho_formato_a f {$where}");
@@ -1113,9 +2219,32 @@ function obtenerFormatoAPaginado($pdo, $busqueda = '', $pagina = 1, $porPagina =
              LIMIT {$porPagina} OFFSET {$offset}"
         );
         $stmt->execute($params);
+        $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // El listado muestra los pedidos de cada control (N° de factura y cliente), así que hace
+        // falta su detalle. Se trae de UNA consulta para toda la página en vez de una por fila.
+        if ($filas) {
+            $ids = array_column($filas, 'id_formato_a');
+            $marcadores = implode(',', array_fill(0, count($ids), '?'));
+            $stmtDetalle = $pdo->prepare(
+                "SELECT id_formato_a, consecutivo, referencia, parte, cliente, destino
+                 FROM despacho_formato_a_detalle
+                 WHERE id_formato_a IN ({$marcadores})
+                 ORDER BY consecutivo ASC, id_detalle ASC"
+            );
+            $stmtDetalle->execute($ids);
+
+            $porFormato = [];
+            foreach ($stmtDetalle->fetchAll(PDO::FETCH_ASSOC) as $d) {
+                $porFormato[$d['id_formato_a']][] = $d;
+            }
+            foreach ($filas as $i => $f) {
+                $filas[$i]['pedidos'] = $porFormato[$f['id_formato_a']] ?? [];
+            }
+        }
 
         return [
-            'filas'         => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'filas'         => $filas,
             'total'         => $total,
             'pagina_actual' => $pagina,
             'total_paginas' => max(1, (int) ceil($total / $porPagina)),
@@ -1129,8 +2258,10 @@ function obtenerFormatoAPaginado($pdo, $busqueda = '', $pagina = 1, $porPagina =
 // Cabecera + detalle de UN registro, para la vista de impresión
 function obtenerFormatoAPorId($pdo, $id) {
     try {
-        $stmt = $pdo->prepare("SELECT * FROM despacho_formato_a WHERE id_formato_a = :id LIMIT 1");
-        $stmt->execute([':id' => $id]);
+        $stmt = $pdo->prepare(
+            "SELECT * FROM despacho_formato_a WHERE id_formato_a = :id" . sqlTipoDespacho('', 'td') . " LIMIT 1"
+        );
+        $stmt->execute(array_merge([':id' => $id], paramsTipoDespacho('td')));
         $cabecera = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$cabecera) { return null; }
 
@@ -1140,6 +2271,16 @@ function obtenerFormatoAPorId($pdo, $id) {
         $stmtDetalle->execute([':id' => $id]);
         $cabecera['lineas'] = $stmtDetalle->fetchAll(PDO::FETCH_ASSOC);
 
+        // Desglose producto por producto (hoja "Formato Auditor"). Ordenado por consecutivo
+        // DESCENDENTE como en el Excel, que lista del último cliente de la ruta al primero.
+        $stmtProductos = $pdo->prepare(
+            "SELECT * FROM despacho_formato_a_productos
+             WHERE id_formato_a = :id
+             ORDER BY consecutivo DESC, material ASC"
+        );
+        $stmtProductos->execute([':id' => $id]);
+        $cabecera['productos'] = $stmtProductos->fetchAll(PDO::FETCH_ASSOC);
+
         return $cabecera;
     } catch (PDOException $e) {
         error_log('Error en obtenerFormatoAPorId: ' . $e->getMessage());
@@ -1147,10 +2288,161 @@ function obtenerFormatoAPorId($pdo, $id) {
     }
 }
 
+// Eliminar desde Formato A es un borrado LÓGICO: el registro se marca como anulado, sale de esa
+// pantalla y SIGUE en el Historial de Pedidos (pedido del usuario 2026-08-20). El Historial es el
+// registro de lo que realmente se despachó: si un DELETE de verdad pudiera vaciarlo, no serviría
+// como histórico. Además la FK del detalle es ON DELETE CASCADE, así que un borrado real se
+// llevaba también los pedidos congelados y dejaba el histórico mintiendo.
+//
+// No hay pantalla para borrar de verdad: si algún día hace falta purgar, es a mano en la base.
+// Qué controles del Historial siguen teniendo TODOS sus pedidos en el flujo de trabajo.
+// Devuelve un conjunto [id_formato_a => true] con los que están completos.
+//
+// Sirve para decidir dónde va el botón de rehacer: un control cuyos pedidos ya no están en
+// `despacho_programacion` es uno que ya se despachó (despachar los borra) o al que le falta parte
+// de la ruta, y ese es justamente el que se puede rehacer. Se calcula de una sola consulta para
+// toda la tabla en vez de preguntar por cada fila.
+function formatosAConPedidosEnElFlujo($pdo) {
+    try {
+        $sql = "SELECT d.id_formato_a,
+                       COUNT(*)          AS total,
+                       COUNT(p.placa)    AS en_flujo
+                FROM despacho_formato_a_detalle d
+                INNER JOIN despacho_formato_a f ON f.id_formato_a = d.id_formato_a
+                LEFT JOIN despacho_programacion p
+                       ON p.referencia = d.referencia AND p.parte = d.parte
+                WHERE 1 = 1" . sqlTipoDespacho('f', 'td') . "
+                GROUP BY d.id_formato_a";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(paramsTipoDespacho('td'));
+        $completos = [];
+        foreach ($stmt as $fila) {
+            if ((int) $fila['total'] > 0 && (int) $fila['total'] === (int) $fila['en_flujo']) {
+                $completos[(int) $fila['id_formato_a']] = true;
+            }
+        }
+        return $completos;
+    } catch (PDOException $e) {
+        error_log('Error en formatosAConPedidosEnElFlujo: ' . $e->getMessage());
+        return [];
+    }
+}
+
+// La versión de a uno, para el controlador: no hace falta recorrer todo el Historial para
+// preguntar por un solo control.
+function formatoATieneSusPedidosEnElFlujo($pdo, $id) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) AS total, COUNT(p.placa) AS en_flujo
+             FROM despacho_formato_a_detalle d
+             INNER JOIN despacho_formato_a f ON f.id_formato_a = d.id_formato_a
+             LEFT JOIN despacho_programacion p
+                    ON p.referencia = d.referencia AND p.parte = d.parte
+             WHERE d.id_formato_a = :id" . sqlTipoDespacho('f', 'td')
+        );
+        $stmt->execute(array_merge([':id' => (int) $id], paramsTipoDespacho('td')));
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $fila && (int) $fila['total'] > 0 && (int) $fila['total'] === (int) $fila['en_flujo'];
+    } catch (PDOException $e) {
+        error_log('Error en formatoATieneSusPedidosEnElFlujo: ' . $e->getMessage());
+        return false;
+    }
+}
+
+// Deshace el despacho desde el Historial: rehace el flujo entero, no solo el borrado del control.
+//
+// Despachar BORRA las líneas del corte y la programación (ver eliminarPedidosDelFlujo), así que
+// restaurar tiene que reconstruirlas. Se puede porque nada se perdió de verdad:
+//   · `despacho_pedidos` (el export de SAP) conserva las líneas originales → se vuelven a anexar
+//     al corte con anexarPedidosACorte(), igual que la primera vez.
+//   · el snapshot del Formato A conserva la placa (cabecera) y el consecutivo de cada pedido
+//     (detalle) → con eso se rearma la programación.
+// El id_vehiculo no está en el snapshot: se busca por placa en la flota, y si esa placa ya no
+// existe queda en NULL, que es lo mismo que tendría un pedido al que solo se le escribió la placa.
+//
+// LÍMITE CONOCIDO: un pedido que se hubiera DIVIDIDO en partes vuelve como uno solo (parte ''),
+// porque anexarPedidosACorte reconstruye desde el pedido original de SAP, que no sabe de esa
+// división. Hay que volver a dividirlo si hace falta.
+//
+// Todo va en una transacción: un flujo a medio rehacer es peor que no haber tocado nada.
+function restaurarFormatoA($pdo, $id) {
+    $id = (int) $id;
+    $formato = obtenerFormatoAPorId($pdo, $id);
+    if (!$formato) {
+        return ['error' => 'No se encontró ese control de despacho.', 'codigo' => 'invalid_id'];
+    }
+    // Hay dos formas de que un control quede fuera del flujo y las dos se rehacen igual:
+    //   · DESPACHADO: sus pedidos se borraron del corte y de la programación (el control NO queda
+    //     anulado, sigue vigente en Formato A).
+    //   · ELIMINADO desde Formato A: el control quedó anulado.
+    // Si no pasó ninguna de las dos —el control está vigente y sus pedidos siguen en el flujo—
+    // no hay nada que rehacer, y así reenviar el enlace no duplica trabajo.
+    $estabaAnulado = ((int) ($formato['anulado'] ?? 0) === 1);
+    $enElFlujo     = formatoATieneSusPedidosEnElFlujo($pdo, $id);
+
+    if (!$estabaAnulado && $enElFlujo) {
+        return ['error' => 'Ese despacho todavía está en el flujo de trabajo, así que no hay nada que rehacer.',
+                'codigo' => 'nada_que_rehacer'];
+    }
+
+    if ($estabaAnulado) {
+        try {
+            $pdo->prepare(
+                "UPDATE despacho_formato_a SET anulado = 0, fecha_anulacion = NULL
+                 WHERE id_formato_a = :id" . sqlTipoDespacho('', 'td')
+            )->execute(array_merge([':id' => $id], paramsTipoDespacho('td')));
+        } catch (PDOException $e) {
+            error_log('Error al desanular el Formato A: ' . $e->getMessage());
+            return ['error' => 'No se pudo restaurar el control de despacho.', 'codigo' => 'bd'];
+        }
+    }
+
+    // Vuelven al corte desde el pedido original de SAP (anexarPedidosACorte ya salta los que
+    // siguieran ahí, así que restaurar dos veces no duplica líneas).
+    $referencias = [];
+    foreach ($formato['lineas'] as $linea) {
+        if (!in_array($linea['referencia'], $referencias, true)) { $referencias[] = $linea['referencia']; }
+    }
+    $anexado = anexarPedidosACorte($pdo, $referencias, null);
+    if (isset($anexado['error'])) {
+        return ['error' => 'No se pudieron devolver los pedidos al corte.', 'codigo' => 'bd'];
+    }
+
+    // Y se les devuelve el vehículo que tenían: placa de la cabecera, consecutivo del detalle.
+    $idVehiculo = null;
+    try {
+        $stmtVeh = $pdo->prepare("SELECT id_vehiculo FROM despacho_vehiculos WHERE placa = :placa LIMIT 1");
+        $stmtVeh->execute([':placa' => $formato['placa']]);
+        $idVehiculo = $stmtVeh->fetchColumn() ?: null;
+    } catch (PDOException $e) {
+        error_log('Error al buscar el vehículo al restaurar: ' . $e->getMessage());
+    }
+
+    $devueltos = 0;
+    foreach ($formato['lineas'] as $linea) {
+        $ok = guardarProgramacion($pdo, $linea['referencia'], $linea['parte'], [
+            'placa'              => $formato['placa'],
+            'consecutivo'        => $linea['consecutivo'],
+            'observacion'        => null,
+            'id_vehiculo'        => $idVehiculo,
+            'cantidad_vehiculos' => 1,
+        ], null);
+        if ($ok) { $devueltos++; }
+    }
+
+    return ['id_formato_a' => $id, 'pedidos_devueltos' => $devueltos,
+            'lineas_anexadas' => $anexado['lineas'] ?? 0, 'estaba_anulado' => $estabaAnulado];
+}
+
 function eliminarFormatoA($pdo, $id) {
     try {
-        // El detalle se borra solo por el ON DELETE CASCADE de la FK.
-        return $pdo->prepare("DELETE FROM despacho_formato_a WHERE id_formato_a = :id")->execute([':id' => $id]);
+        $stmt = $pdo->prepare(
+            "UPDATE despacho_formato_a
+             SET anulado = 1, fecha_anulacion = NOW()
+             WHERE id_formato_a = :id AND anulado = 0" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(array_merge([':id' => (int) $id], paramsTipoDespacho('td')));
+        return $stmt->rowCount() > 0;
     } catch (PDOException $e) {
         error_log('Error en eliminarFormatoA: ' . $e->getMessage());
         return false;

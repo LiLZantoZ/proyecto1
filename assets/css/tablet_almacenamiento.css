@@ -1,0 +1,266 @@
+/* =========================================================================================
+   VISTA DE TABLET — rol Control De Almacenamiento
+   =========================================================================================
+   Este archivo lo carga SOLO el sidebar y SOLO cuando entra el rol 3 (ver sidebar.php), así
+   que no hace falta ninguna clase en <body> ni tocar las vistas una por una: cualquier
+   pantalla que ese rol abra —incluidas las que se agreguen después— queda cubierta.
+
+   TODO va dentro del @media de abajo, a propósito. Si esa persona alguna vez entra desde un
+   computador, ve la interfaz normal en vez de una hecha para dedos (decisión del usuario,
+   2026-08-25).
+
+   El rango 768–1366 px cubre la Samsung Tab S10 Lite en sus dos orientaciones sin depender de
+   adivinar el número exacto que reporta el navegador del equipo: las tablets Samsung de 10–11"
+   caen entre ~800×1280 (parada) y ~1280×800 (acostada) según su densidad de pantalla, y el
+   rango los contiene a los dos con margen. Atarlo a un ancho exacto sería frágil.
+
+   Las medidas de toque siguen la guía de Material: 48×48 px mínimo por objetivo táctil, que es
+   bastante más que los ~30 px que alcanzan con un mouse.
+   ========================================================================================= */
+
+/* El botón de menú y su cortina nacen OCULTOS y fuera de cualquier media query: solo la
+   orientación vertical de tablet los enciende. Si se dejaran apagados únicamente dentro del
+   rango de tablet, en un computador el botón quedaba flotando sobre la interfaz —el marcado
+   lo emite el sidebar para este rol en todas las pantallas, sea cual sea el tamaño. */
+.btn-menu-tablet,
+.fondo-menu-tablet {
+    display: none;
+}
+
+@media (min-width: 768px) and (max-width: 1366px) {
+
+    /* ---------------------------------------------------------------------------------
+       1. OBJETIVOS TÁCTILES
+       Botones, enlaces de acción y campos: 48 px de alto mínimo y 16 px de fuente. Los 16 px
+       no son estéticos: por debajo de eso los navegadores móviles hacen zoom solos al enfocar
+       un campo, y la pantalla queda descuadrada.
+       --------------------------------------------------------------------------------- */
+    .btn-crear-producto,
+    .btn-agregar-usuario,
+    .btn-cerrar,
+    .btn-modal-cerrar,
+    .btn-modal-editar,
+    .btn-modal-agregar,
+    .btn-modal-eliminar-detalle,
+    .btn-modal-llevar-picking,
+    .btn-despachar,
+    .btn-rango-rendimiento {
+        min-height: 48px;
+        font-size: 15px;
+        padding-left: 20px;
+        padding-right: 20px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="password"],
+    input[type="date"],
+    input[type="search"],
+    select,
+    textarea {
+        min-height: 48px;
+        font-size: 16px;
+    }
+
+    textarea { min-height: 96px; }
+
+    /* Los íconos de acción de las tablas son los objetivos más chicos de toda la app: con el
+       dedo se falla entre editar y eliminar, que están pegados. Se les agranda el área
+       clickeable sin agrandar el ícono, y se separan entre sí. */
+    .btn-action,
+    .btn-accion-icon {
+        min-width: 48px;
+        min-height: 48px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+    }
+
+    .actions-cell .separator { margin: 0 6px; }
+
+    /* ---------------------------------------------------------------------------------
+       2. APROVECHAR EL ANCHO
+       El relleno de escritorio (40 px del body + 30 px del contenedor) se come 140 px de los
+       800 que tiene la tablet parada. Se recorta para que el contenido respire.
+       --------------------------------------------------------------------------------- */
+    .body-bg { padding: 16px; }
+
+    .sidebar { height: calc(100vh - 32px); }
+
+    /* Cada pantalla usa su propio contenedor; los cuatro que ve este rol son
+       .content-area (su dashboard), .content-area-posiciones, .card-productos-container
+       (Productos y Notificaciones). Los otros dos van incluidos por si alguna vez le habilitan
+       una pantalla más. */
+    .content-area-crud,
+    .content-area-trazabilidad,
+    .content-area-posiciones,
+    .card-productos-container {
+        margin: 0 0 0 12px;
+        padding: 18px;
+        max-height: calc(100vh - 32px);
+    }
+
+    /* ---------------------------------------------------------------------------------
+       3. TABLAS
+       No se convierten en tarjetas: el trabajo de esta persona es comparar filas (ubicación,
+       SKU, lote) y una tarjeta por fila obliga a desplazarse mucho más. Se dejan como tabla
+       con desplazamiento lateral suave y filas más altas para acertarles con el dedo.
+       --------------------------------------------------------------------------------- */
+    .table-container-productos {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+    }
+
+    /* El original usa .tabla-productos thead th / tbody td, que son más específicos que
+       .tabla-productos th|td: hay que igualarles la forma o la regla no gana. */
+    .tabla-productos thead th,
+    .tabla-productos tbody td {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        font-size: 14px;
+    }
+
+    /* ---------------------------------------------------------------------------------
+       4. TARJETAS DE POSICIÓN
+       Son lo que más se toca en esta pantalla. Más grandes y con más aire entre ellas.
+       --------------------------------------------------------------------------------- */
+    .grid-posiciones {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 16px;
+    }
+
+    .card-posicion { min-height: 132px; }
+
+    .btn-editar-posicion {
+        width: 40px;
+        height: 40px;
+        top: 4px;
+        right: 4px;
+    }
+
+    /* ---------------------------------------------------------------------------------
+       5. MODALES
+       En una tablet un modal de 620 px deja casi todo el fondo a la vista y se siente como
+       una ventanita perdida. Se ensanchan y su cuerpo scrollea, para que los botones del pie
+       queden siempre alcanzables (mismo arreglo que .modal-container-confirmar).
+       --------------------------------------------------------------------------------- */
+    .modal-container,
+    .modal-container-detalles {
+        width: 92%;
+        max-width: 720px;
+        max-height: 88vh;
+    }
+
+    .modal-container-detalles .modal-body-detalles,
+    .modal-container .modal-body {
+        overflow-y: auto;
+        min-height: 0;
+    }
+
+    .modal-footer,
+    .modal-footer-detalles {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    /* ---------------------------------------------------------------------------------
+       6. BUSCADORES
+       En Posiciones y Productos son varias cajas en fila; en 800 px no entran y se aprietan.
+       --------------------------------------------------------------------------------- */
+    .search-container-posiciones-grupo,
+    .search-container-conciliador-grupo {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .search-input-posiciones-wrap { min-width: 220px; flex: 1 1 220px; }
+
+    /* =================================================================================
+       ORIENTACIÓN HORIZONTAL (~1280×800): el menú lateral cabe, solo se agranda al tacto
+       ================================================================================= */
+    @media (orientation: landscape) {
+        /* .sidebar .nav-link y no .nav-link a secas: con la misma especificidad que
+           style_sidebar.css el resultado depende del orden de carga de las hojas, y ese orden
+           lo decide cada vista. Con un nivel más gana siempre. */
+        .sidebar .nav-link {
+            padding: 14px;
+            font-size: 15px;
+        }
+
+        /* El botón de menú no hace falta: la barra ya está a la vista */
+        .btn-menu-tablet,
+        .fondo-menu-tablet { display: none; }
+    }
+
+    /* =================================================================================
+       ORIENTACIÓN VERTICAL (~800×1280): el menú de 260 px se come un tercio del ancho,
+       así que se pliega fuera de pantalla y se abre con un botón.
+       ================================================================================= */
+    @media (orientation: portrait) {
+
+        .sidebar {
+            position: fixed;
+            top: 16px;
+            left: -320px;          /* 280 de ancho + 40 de sombra: queda entero fuera de pantalla */
+            z-index: 1200;
+            width: 280px;
+            transition: left 0.25s ease;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+        }
+
+        .sidebar.sidebar-abierto { left: 16px; }
+
+        /* El contenido ocupa todo: al pasar el menú a position:fixed sale del flujo y deja de
+           restarle ancho. */
+        .content-area,
+        .content-area-crud,
+        .content-area-trazabilidad,
+        .content-area-posiciones,
+        .card-productos-container {
+            margin-left: 0;
+            width: 100%;
+        }
+
+        /* Deja lugar para el botón flotante, que si no tapa el título de la pantalla */
+        .productos-header,
+        .posiciones-header,
+        .content-area-crud > h2:first-child {
+            padding-top: 8px;
+            padding-left: 60px;
+        }
+
+        .btn-menu-tablet {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 1300;
+            width: 52px;
+            height: 52px;
+            border: none;
+            border-radius: 14px;
+            background: var(--verde-primario, #2e7d32);
+            color: #ffffff;
+            font-size: 20px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+            cursor: pointer;
+        }
+
+        .btn-menu-tablet:active { background: var(--verde-hover, #256428); }
+
+        /* Cortina detrás del menú abierto: da a dónde tocar para cerrarlo, que en una tablet
+           es más natural que buscar un botón de cerrar. */
+        .fondo-menu-tablet {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 1100;
+            background: rgba(0, 0, 0, 0.45);
+        }
+
+        .fondo-menu-tablet.activo { display: block; }
+    }
+}

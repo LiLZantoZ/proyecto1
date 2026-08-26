@@ -870,6 +870,12 @@ body.body-bg.profile-standalone {
     color: var(--rojo-eliminar);
 }
 
+/* Restaurar (Historial): deshace el borrado lógico de un Formato A. Verde, no azul: no es otra
+   forma de consultar sino la contracara del botón rojo de eliminar. */
+.btn-action.btn-restaurar-formato-a {
+    color: var(--verde-primario, #2e7d32);
+}
+
 .separator {
     color: #d6d6d6;
     margin: 0 2px;
@@ -2263,7 +2269,11 @@ body.body-bg.profile-standalone {
     cursor: pointer;
     transition: background-color 0.2s ease;
 }
-.btn-modal-eliminar-detalle {
+/* "Llevar a Picking" comparte el estilo de "Sacar Estiba": son los dos botones rojos del
+   mismo modal y verlos distintos se lee como un descuido. Sin regla propia, el botón nuevo
+   heredaba el borde y el relleno por defecto del navegador. */
+.btn-modal-eliminar-detalle,
+.btn-modal-llevar-picking {
     background-color: #d32f2f;
     color: #fff;
     border: none;
@@ -2274,7 +2284,8 @@ body.body-bg.profile-standalone {
     transition: background-color 0.2s ease;
 }
 
-.btn-modal-eliminar-detalle:hover {
+.btn-modal-eliminar-detalle:hover,
+.btn-modal-llevar-picking:hover {
     background-color: #c62828;
 }
 
@@ -3901,48 +3912,72 @@ input[type="checkbox"]:disabled {
     color: #000000;
 }
 
-/* --- Encabezado (las filas 1-8 de la hoja: banner verde + logo) --- */
+/* --- Encabezado (filas 1-8 de la hoja): logo · banda del título · control documental ---
+   En el Excel las tres partes son imágenes, así que no hay celdas de donde leerlas: se replican
+   con HTML. El texto del código y la versión se transcribe en modal_ver_formato_a.php. */
 .fa-encabezado {
     display: flex;
-    align-items: center;
-    gap: 18px;
-    padding: 10px 14px;
-    margin-bottom: 14px;
-    border: 1px solid #000000;
-    border-left: 6px solid #4e8c33;
-    background: linear-gradient(90deg, #ffffff 0%, #ffffff 55%, #e8f2e0 100%);
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 6px;
+    padding: 6px 8px;
+    border: 1px solid #4e8c33;
+    border-radius: 4px;
+    background: #ffffff;
 }
 
 .fa-logo {
-    height: 46px;
+    height: 42px;
     width: auto;
     flex-shrink: 0;
+    align-self: center;
 }
 
-.fa-encabezado-titulo {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.2;
+/* La franja verde con el nombre del documento */
+.fa-encabezado-banda {
     flex: 1 1 auto;
-}
-
-.fa-encabezado-nombre {
-    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 8px 14px;
+    background: #4e8c33;
+    color: #ffffff;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.03em;
+    line-height: 1.2;
 }
 
-.fa-encabezado-sub {
-    font-size: 12px;
-    color: #3f5d2c;
-    letter-spacing: 0.04em;
-}
-
-.fa-encabezado-meta {
-    font-size: 11px;
-    color: #444444;
-    text-align: right;
+/* El recuadro de la esquina: Código / Versión del formato */
+.fa-encabezado-control {
     flex-shrink: 0;
+    align-self: center;
+    min-width: 168px;
+    border: 1px solid #4e8c33;
+    border-radius: 4px;
+    font-size: 11px;
+    line-height: 1.3;
+}
+
+.fa-control-linea {
+    padding: 4px 8px;
+}
+
+/* Divide Código de Versión, como las dos filas del recuadro original */
+.fa-control-linea + .fa-control-linea {
+    border-top: 1px solid #4e8c33;
+}
+
+.fa-control-etiqueta { font-weight: 700; }
+
+/* Cuándo se registró ESTE control: dato del sistema, no del formato. Va afuera del encabezado
+   para no ensuciar la réplica. */
+.fa-registrado {
+    margin: 0 0 12px;
+    font-size: 10px;
+    color: #555555;
+    text-align: right;
 }
 
 /* --- Grilla --- */
@@ -3964,6 +3999,12 @@ input[type="checkbox"]:disabled {
     word-wrap: break-word;
     overflow-wrap: anywhere;
 }
+
+/* Todas las casillas de dato (las blancas) van centradas. Va sobre el `td` en general y no sobre
+   cada clase suelta porque las líneas de pedidos se arman por JS y sus celdas no llevan clase:
+   sin esto quedaban a la izquierda mientras el resto de la hoja iba centrado.
+   Los rótulos verdes son `th` y no se ven afectados: mantienen su .fa-rotulo / .fa-izq. */
+.fa-grilla td { text-align: center; }
 
 /* Rótulo: el verde de la hoja */
 .fa-rotulo {
@@ -4012,11 +4053,14 @@ input[type="checkbox"]:disabled {
 .fa-fila-firma td, .fa-fila-firma th { height: 24px; }
 .fa-fila-observaciones td { height: 90px; }
 
-/* pre-wrap: desde que Observaciones es un textarea se pueden escribir saltos de línea, y sin
-   esto el HTML los colapsa y la hoja impresa sale con todo en un solo renglón. */
-.fa-observaciones {
-    text-align: left;
-    vertical-align: top;
+/* Selector con `td` a propósito: `.fa-observaciones` sola (0,1,0) pierde contra `.fa-grilla td`
+   (0,1,1), así que las alineaciones de acá no se aplicaban. Centrado en los dos ejes es además lo
+   que hace la hoja del Excel en esa celda (B354 = center/center).
+   pre-wrap: desde que Observaciones es un textarea se pueden escribir saltos de línea, y sin esto
+   el HTML los colapsa y la hoja impresa sale con todo en un solo renglón. */
+.fa-grilla td.fa-observaciones {
+    text-align: center;
+    vertical-align: middle;
     padding: 6px;
     white-space: pre-wrap;
 }
@@ -4043,9 +4087,11 @@ input[type="checkbox"]:disabled {
 
 .fa-sino { color: #8497B0; font-size: 11px; }
 
-/* Las líneas de pedidos: mismo tamaño y negrita que la hoja */
+/* Las líneas de pedidos: mismo tamaño y negrita que la hoja. El centrado ya lo pone
+   `.fa-grilla td`; acá solo queda el peso de fuente (en la hoja los textos largos —cliente y
+   destino— van en redonda y los números en negrita). */
 .fa-grilla .fa-linea td { height: 22px; font-weight: 700; font-size: 11px; }
-.fa-grilla .fa-linea .fa-linea-texto { text-align: center; font-weight: 400; }
+.fa-grilla .fa-linea .fa-linea-texto { font-weight: 400; }
 
 /* ==========================================================================
    TEXTAREA DENTRO DE UN MODAL (.form-group)
@@ -4080,4 +4126,549 @@ input[type="checkbox"]:disabled {
 .form-group textarea.textarea-form:focus {
     border-color: #10b981;
     box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+/* ==========================================================================
+   ETIQUETA DE UBICACIÓN EN LAS LÍNEAS DE PEDIDO (Despacho → Bodega)
+   Es la columna UBICACIÓN que la hoja "Facturacion" del Excel calculaba por línea: dónde está
+   guardado cada SKU. Un SKU puede estar en varias posiciones, así que son varias etiquetas
+   chicas en la misma celda y el tooltip trae lote, vencimiento y estado.
+   ========================================================================== */
+.badge-ubicacion {
+    display: inline-block;
+    margin: 1px 3px 1px 0;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: #e8f2e0;
+    border: 1px solid #a5c98d;
+    color: #2f5220;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    white-space: nowrap;
+    cursor: help;   /* el dato completo está en el title */
+}
+
+/* La estiba está en esa posición pero su producto NO se puede despachar (Bloqueado, Defectuoso,
+   En Control De Calidad). Hay que verlo ANTES de caminar hasta el pasillo. */
+.badge-ubicacion-alerta {
+    background: #fdecea;
+    border-color: #e6a9a2;
+    color: #8c2f26;
+}
+
+/* El "+N" que pliega las posiciones que no entran en la celda */
+.badge-ubicacion-mas {
+    background: #eef1f5;
+    border-color: #c3ccd8;
+    color: #445;
+}
+
+/* Fila "Total N" del desglose por cliente en el Formato A: en la hoja del Excel va en verde,
+   como los rótulos, para separar visualmente cada cliente de la ruta. */
+.fa-grilla .fa-total-cliente td {
+    background: #C5E0B4;
+    font-weight: 700;
+}
+
+/* Columna "Unidades Disponibles" de Pedidos: cuántas unidades del SKU hay en bodega.
+   Verde = hay stock · gris = está ubicado pero sin cantidad cargada · rojo = agotado o con una
+   novedad que impide despacharlo (Bloqueado, En Control De Calidad, Defectuoso). */
+.badge-stock {
+    display: inline-block;
+    margin: 1px 2px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    white-space: nowrap;
+    cursor: help;
+}
+
+.badge-stock-hay      { background: #e8f2e0; border-color: #a5c98d; color: #2f5220; }
+.badge-stock-agotado  { background: #fdecea; border-color: #e6a9a2; color: #8c2f26; }
+.badge-stock-novedad  { background: #fdecea; border-color: #e6a9a2; color: #8c2f26; font-weight: 600; }
+
+/* "Sin cantidad" no es agotado ni es stock: es un dato que falta cargar, y se ve distinto de
+   los dos para que nadie lo lea como un cero. */
+.badge-stock-dudoso   { background: #f4f5f7; border-color: #c3ccd8; color: #4a5568; font-weight: 600; }
+
+/* Barrio del cliente en la cabecera de cada pedido (Despacho → Pedidos). Discreto: acompaña al
+   nombre del cliente sin competir con el número de pedido, que es lo que se busca primero. */
+.badge-barrio {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 9px;
+    border-radius: 12px;
+    background: #eef4fb;
+    border: 1px solid #c2d6ea;
+    color: #2c4a68;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.badge-barrio i { margin-right: 4px; opacity: 0.75; }
+
+/* Filas de subtotal de la pantalla de Picking (las "Total N" de la dinámica del Excel) */
+.fila-total-picking td {
+    background: #C5E0B4 !important;
+    font-weight: 600;
+}
+
+/* Facturación: la hoja del Excel separa visualmente lo que se PEGA del corte de lo que se
+   CALCULA, con un rótulo arriba de cada bloque. Esta fila extra del encabezado hace lo mismo:
+   con 28 columnas, sin esa referencia no se sabe de dónde sale cada dato. */
+.tabla-facturacion thead tr.fila-bloques-facturacion th {
+    background: #1b4332;
+    color: #ffffff;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 6px 10px;
+    border-right: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.tabla-facturacion thead tr.fila-bloques-facturacion th:last-child { border-right: none; }
+
+/* Con tantas columnas conviene que la tabla no se comprima: mejor desplazarla que ilegible */
+.tabla-facturacion { min-width: 2400px; }
+
+/* Botón "Despachar" de Pedidos Pendientes. Antes era un ícono suelto que no se leía como botón
+   (un check negro sobre fondo blanco, del mismo tamaño que los de editar/eliminar) para una
+   acción que es la más definitiva de la pantalla: saca el pedido de la lista. */
+.btn-despachar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: none;
+    border-radius: 999px;
+    background: var(--verde-primario, #2e7d32);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.18s, box-shadow 0.18s, transform 0.1s;
+}
+
+.btn-despachar:hover:not(:disabled) {
+    background: var(--verde-hover, #256428);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.btn-despachar:active:not(:disabled) { transform: translateY(1px); }
+
+/* Sin vehículo asignado no se puede despachar: el botón queda a la vista pero apagado, con el
+   motivo en el title. Esconderlo dejaría la columna vacía y sin explicar por qué. */
+.btn-despachar-bloqueado,
+.btn-despachar:disabled {
+    background: #e5e7eb;
+    color: #9ca3af;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+/* ---- Modal de confirmación de despacho ---- */
+.confirmar-despacho-intro {
+    margin: 0 0 16px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.confirmar-despacho-resumen {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 20px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+    background: #f3f7f1;
+    border: 1px solid #d7e4d2;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.confirmar-despacho-rotulo {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #6b7280;
+    margin-bottom: 2px;
+}
+
+.confirmar-despacho-titulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #8a5a00;
+}
+
+.confirmar-despacho-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.confirmar-despacho-lista li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    background: #fdf6e7;
+    border-left: 3px solid #e0a800;
+    border-radius: 0 6px 6px 0;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.confirmar-despacho-lista li i {
+    color: #8a5a00;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+    .confirmar-despacho-resumen { grid-template-columns: 1fr; }
+}
+
+/* Filas que comparten vehículo: la celda de la acción va con rowspan sobre todas, así que se
+   centra vertical y se separa con una línea del siguiente camión, para que se lea como un
+   bloque y no como filas sueltas que casualmente tienen un botón al lado. */
+.celda-despachar-grupo {
+    vertical-align: middle;
+    border-left: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.tabla-productos tbody tr.fila-grupo-placa td { border-bottom-style: dotted; }
+.tabla-productos tbody tr.fila-grupo-placa td.celda-despachar-grupo { border-bottom-style: solid; }
+
+/* El modal de confirmar despacho es alto: resumen del pedido + los cuatro recordatorios + el aviso
+   de bloqueo. En pantallas bajas el pie quedaba fuera de la vista y no había forma de llegar a los
+   botones. Mismo arreglo que .modal-container-ancho y .modal-container-formato-a: scrollea el
+   CUERPO y deja fijos la cabecera y el pie, en vez de scrollear el modal entero.
+   El min-height: 0 no es opcional — sin él un hijo flex no se encoge por debajo de su contenido y
+   el overflow no llega a activarse nunca. */
+.modal-container-confirmar .modal-body {
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.modal-container-confirmar .modal-header,
+.modal-container-confirmar .modal-footer {
+    flex-shrink: 0;
+}
+
+/* Barra discreta, del mismo verde que las otras del sistema (ver .modal-form::-webkit-scrollbar) */
+.modal-container-confirmar .modal-body::-webkit-scrollbar { width: 8px; }
+.modal-container-confirmar .modal-body::-webkit-scrollbar-track { background: transparent; }
+.modal-container-confirmar .modal-body::-webkit-scrollbar-thumb {
+    background: var(--verde-borde, #cfe8d2);
+    border-radius: 10px;
+}
+.modal-container-confirmar .modal-body::-webkit-scrollbar-thumb:hover {
+    background: var(--verde-primario, #2e7d32);
+}
+/* El Formato A no es un recordatorio más: es requisito para despachar. Rojo mientras falta, verde
+   cuando está. Los otros tres puntos se quedan en ámbar — no se pueden comprobar desde el software
+   (que se haya impreso un papel, que alguien revisara unos totales), así que siguen siendo avisos. */
+.confirmar-despacho-lista li.requisito-pendiente {
+    background: #fdeaea;
+    border-left-color: #c62828;
+}
+
+.confirmar-despacho-lista li.requisito-pendiente i { color: #c62828; }
+
+.confirmar-despacho-lista li.requisito-cumplido {
+    background: #eaf6ec;
+    border-left-color: #2e7d32;
+}
+
+.confirmar-despacho-lista li.requisito-cumplido i { color: #2e7d32; }
+
+.requisito-estado {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+}
+
+.requisito-estado-falta { background: #c62828; color: #ffffff; }
+.requisito-estado-ok    { background: #2e7d32; color: #ffffff; }
+
+/* Por qué el botón está apagado. Un botón bloqueado sin explicación se lee como pantalla rota. */
+.confirmar-despacho-bloqueo {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    background: #fdeaea;
+    border: 1px solid #f2c4c4;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #7f1d1d;
+}
+
+.confirmar-despacho-bloqueo i { margin-top: 2px; flex-shrink: 0; }
+.confirmar-despacho-bloqueo[hidden] { display: none; }
+/* Franjas de grupo en Programación: separan "Pendientes de Programar" de "Ya Programados" dentro
+   de la misma tabla. Van en dos tonos distintos a propósito — el ámbar marca lo que falta hacer y
+   el verde lo que ya está resuelto, igual que el semáforo del resto del software. */
+.tabla-productos tbody tr.fila-grupo-despacho td {
+    padding: 10px 16px;
+    border-top: 2px solid rgba(0, 0, 0, 0.18);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.tabla-productos tbody tr.fila-grupo-pendientes td  { background: #FDEBC8 !important; }
+.tabla-productos tbody tr.fila-grupo-programados td { background: #C5E0B4 !important; }
+
+.grupo-despacho-titulo {
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.grupo-despacho-titulo i { margin-right: 8px; }
+.fila-grupo-pendientes .grupo-despacho-titulo  { color: #8a5a00; }
+.fila-grupo-programados .grupo-despacho-titulo { color: #1b5e20; }
+
+.grupo-despacho-resumen {
+    margin-left: 14px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0.75;
+}
+
+/* El cartel de grupo sin pedidos no lleva la caja gris de "sin registros" a toda la tabla */
+.tabla-productos tbody tr.fila-grupo-vacia td {
+    padding: 12px 16px;
+    font-style: italic;
+}
+/* Filtro de placa en Picking: mismo look que los <select> de los formularios de la app
+   (.form-group select), no la apariencia por defecto del navegador. Sin ícono superpuesto: acá
+   el select va con su propio <label> al lado, no dentro de una caja de búsqueda con ícono. */
+.filtro-picking-placa {
+    margin-bottom: 22px;
+}
+
+.filtro-picking-placa-form {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.filtro-picking-placa-form label {
+    font-weight: 600;
+    color: #374151;
+    white-space: nowrap;
+}
+
+.filtro-picking-placa-form select {
+    flex: 1 1 320px;
+    max-width: 460px;
+    padding: 10px 14px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #374151;
+    background-color: #ffffff;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.filtro-picking-placa-form select:focus {
+    border-color: #2e7d32;
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+/* Listado de Formato A: un control lleva varios pedidos, así que las columnas Número Clientes /
+   N° de Factura / Nombre del Cliente apilan una línea por pedido. El separador punteado deja ver
+   dónde termina uno y empieza el siguiente sin cargar la tabla de bordes. */
+.linea-pedido-fa {
+    padding: 3px 0;
+    line-height: 1.3;
+}
+
+.linea-pedido-fa + .linea-pedido-fa {
+    border-top: 1px dotted #cbd5e1;
+}
+
+/* ==========================================================================
+   FILTRO DE VEHÍCULOS DEL CONSOLIDADO COMERCIAL
+   A diferencia de Picking (un solo vehículo, un <select>), acá se pueden tildar varios — la hoja
+   del Excel usa el filtro de placa en modo "Varios elementos". Se resuelve con chips en vez de un
+   <select multiple>, que en la práctica es incómodo de usar con el mouse.
+   ========================================================================== */
+.filtro-consolidado {
+    margin-bottom: 22px;
+    padding: 14px 16px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+}
+
+.filtro-consolidado-titulo {
+    margin: 0 0 10px;
+    font-weight: 600;
+    color: #374151;
+    font-size: 14px;
+}
+
+.filtro-consolidado-ayuda {
+    font-weight: 400;
+    color: #6b7280;
+    font-size: 13px;
+}
+
+.filtro-consolidado-placas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.chip-placa {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid #d1d5db;
+    border-radius: 999px;
+    background: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s;
+}
+
+.chip-placa:hover { border-color: #a5c98d; }
+
+/* Tildado: verde, para que se lea de un vistazo qué vehículos se están consolidando */
+.chip-placa-activo {
+    background: #e8f2e0;
+    border-color: #a5c98d;
+    color: #2f5220;
+}
+
+.chip-placa-detalle {
+    font-weight: 400;
+    color: #6b7280;
+    font-size: 12px;
+}
+
+.chip-placa-activo .chip-placa-detalle { color: #4a7a35; }
+
+/* ==========================================================================
+   DOCUMENTOS DE RUTA (Rutero · Planilla · Informe · Prioridades · Trazabilidad)
+   ========================================================================== */
+
+/* Cabecera de la PLANILLA: fecha de ruta y placa, como el bloque superior de la hoja */
+.planilla-cabecera {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.planilla-campo {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid #000000;
+}
+
+.planilla-rotulo {
+    background: #C5E0B4;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    border-right: 1px solid #000000;
+}
+
+.planilla-valor {
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    min-width: 120px;
+}
+
+/* Filas con celdas que se llenan a mano (planilla y prioridades): más altas, para que quepa
+   la firma o el dato escrito sobre el papel impreso. */
+.tabla-productos tbody tr.fila-planilla td {
+    height: 34px;
+}
+
+/* Título de PRIORIDADES PARA CARGUE */
+.prioridades-titulo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    background: #C5E0B4;
+    border: 1px solid #000000;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+}
+
+.prioridades-titulo-texto {
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.04em;
+}
+
+.prioridades-fecha { font-size: 13px; font-weight: 600; }
+
+.prioridades-observaciones { margin-top: 18px; }
+
+.prioridades-rotulo {
+    display: block;
+    background: #C5E0B4;
+    border: 1px solid #000000;
+    border-bottom: none;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 6px 14px;
+    text-align: center;
+}
+
+/* Recuadro vacío para escribir a mano tras imprimir */
+.prioridades-caja {
+    border: 1px solid #000000;
+    height: 90px;
+}
+
+/* Lo que no tiene sentido en el papel impreso: filtros, buscadores y botones */
+@media print {
+    .no-imprimir,
+    .tabs-inventario,
+    .sidebar,
+    .productos-header .btn-crear-producto { display: none !important; }
 }

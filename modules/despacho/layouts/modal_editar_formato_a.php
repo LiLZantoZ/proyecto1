@@ -37,95 +37,21 @@
                     </span>
                 </p>
 
-                <div class="form-grid">
-                    <div class="form-column">
-                        <div class="form-group">
-                            <label for="efa_conductor">Conductor:</label>
-                            <input type="text" id="efa_conductor" name="conductor" autocomplete="off">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_tipo_vehiculo">Tipo de Vehículo:</label>
-                            <input type="text" id="efa_tipo_vehiculo" name="tipo_vehiculo" placeholder="Ej: Turbo" autocomplete="off">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_empresa_transportadora">Empresa Transportadora:</label>
-                            <input type="text" id="efa_empresa_transportadora" name="empresa_transportadora" autocomplete="off">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_tipo_carga">Tipo de Carga:</label>
-                            <select id="efa_tipo_carga" name="tipo_carga">
-                                <option value="">—</option>
-                                <option value="LOCAL">LOCAL</option>
-                                <option value="NACIONAL">NACIONAL</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_tipo_carroceria">Tipo de Carrocería:</label>
-                            <!-- Las cuatro opciones de la hoja (E20), no solo dos -->
-                            <select id="efa_tipo_carroceria" name="tipo_carroceria">
-                                <option value="">—</option>
-                                <option value="ESTACAS">ESTACAS</option>
-                                <option value="FURGÓN">FURGÓN</option>
-                                <option value="BOTELLERO">BOTELLERO</option>
-                                <option value="PLANCHÓN">PLANCHÓN</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_precintos_instalados">Precintos Instalados:</label>
-                            <select id="efa_precintos_instalados" name="precintos_instalados">
-                                <option value="">—</option>
-                                <option value="SI">SI</option>
-                                <option value="NO">NO</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_muelle_cargue">Muelle de Cargue:</label>
-                            <input type="text" id="efa_muelle_cargue" name="muelle_cargue" autocomplete="off">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_proceso">Proceso:</label>
-                            <input type="text" id="efa_proceso" name="proceso" autocomplete="off">
-                        </div>
-                    </div>
+                <!-- Solo Fecha de Programación y Observaciones (pedido del usuario 2026-08-20).
+                     Conductor, horas, temperaturas, precintos, muelle, proceso, auditor y los
+                     tipos de carga/carrocería se llenan A MANO sobre la hoja impresa y no se
+                     transcriben: por eso ya no están acá ni en el modal de alta.
 
-                    <div class="form-column">
-                        <div class="form-group">
-                            <label for="efa_fecha_programacion">Fecha de Programación:</label>
-                            <input type="date" id="efa_fecha_programacion" name="fecha_programacion">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_fecha_cargue">Fecha de Cargue:</label>
-                            <input type="date" id="efa_fecha_cargue" name="fecha_cargue">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_hora_inicio_cargue">Hora Inicio de Cargue:</label>
-                            <input type="time" id="efa_hora_inicio_cargue" name="hora_inicio_cargue">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_hora_fin_cargue">Hora Fin de Cargue:</label>
-                            <input type="time" id="efa_hora_fin_cargue" name="hora_fin_cargue">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_hora_despacho">Hora de Despacho:</label>
-                            <input type="time" id="efa_hora_despacho" name="hora_despacho">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_temperatura_entrada">Temperatura Entrada:</label>
-                            <input type="text" id="efa_temperatura_entrada" name="temperatura_entrada" placeholder="Ej: 4°C" autocomplete="off">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_temperatura_salida">Temperatura Salida:</label>
-                            <input type="text" id="efa_temperatura_salida" name="temperatura_salida" placeholder="Ej: 4°C" autocomplete="off">
-                        </div>
-                        <div class="form-group">
-                            <label for="efa_auditor">Auditor:</label>
-                            <input type="text" id="efa_auditor" name="auditor" autocomplete="off">
-                        </div>
-                    </div>
+                     `actualizarFormatoA()` solo escribe las columnas que llegan en el POST, así
+                     que sacar campos de este formulario NO borra lo que un registro viejo tenga
+                     guardado en ellas. -->
+                <div class="form-group">
+                    <label for="efa_fecha_programacion">Fecha de Programación:</label>
+                    <input type="date" id="efa_fecha_programacion" name="fecha_programacion">
                 </div>
 
-                <!-- Mismo textarea que el modal de alta: crecer hacia abajo en vez de correr el
-                     texto hacia la derecha (ver nota en modal_crear_formato_a.php). -->
+                <!-- Textarea y no input: crece hacia abajo en vez de correr el texto hacia la
+                     derecha (ver nota en modal_crear_formato_a.php). -->
                 <div class="form-group">
                     <label for="efa_observaciones">Observaciones:</label>
                     <textarea id="efa_observaciones" name="observaciones" class="textarea-form"

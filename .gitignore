@@ -1,0 +1,80 @@
+# =============================================================================
+# proyecto_bogeda — qué NO entra al repositorio
+# =============================================================================
+# Regla de fondo: al repo va lo que hace falta para RECONSTRUIR el sistema.
+# No van los datos, ni lo que se genera solo, ni la configuración de la máquina
+# de cada quien.
+#
+# OJO: agregar algo acá NO lo saca del historial ni deja de rastrear lo que ya
+# está adentro. Lo que ya se commiteó hay que sacarlo aparte con
+# `git rm --cached` (ver el README de commits).
+# =============================================================================
+
+
+# --- DATOS REALES ------------------------------------------------------------
+# Los respaldos son un volcado COMPLETO de la base: clientes, pedidos, usuarios.
+# Nunca deben viajar al repositorio. La carpeta sí tiene que existir en el
+# servidor (ahí escribe el botón de respaldo y el cron), por eso se conservan
+# su .htaccess y el .gitkeep.
+backups/*
+!backups/.htaccess
+!backups/.gitkeep
+
+# Fotos de perfil que suben los usuarios: son datos, no código.
+assets/img/uploads/*
+!assets/img/uploads/.htaccess
+!assets/img/uploads/.gitkeep
+
+public/assets/images/perfil/*
+!public/assets/images/perfil/.htaccess
+!public/assets/images/perfil/.gitkeep
+
+# Cualquier volcado suelto que quede por ahí
+*.sql
+*.sql.gz
+
+
+# --- LO QUE SE GENERA SOLO ---------------------------------------------------
+# Se reconstruye con `composer install`. composer.json y composer.lock SÍ van al
+# repo: con esos dos, cualquiera reproduce exactamente las mismas versiones.
+# (Para el servidor: `composer install --no-dev --optimize-autoloader`.)
+vendor/
+
+# Registros de la aplicación
+logs/*
+!logs/.htaccess
+!logs/.gitkeep
+
+# Caché de PHPUnit: dice qué prueba tardó más en TU máquina, no le sirve a nadie más
+.phpunit.result.cache
+.phpunit.cache/
+
+
+# --- CONFIGURACIÓN DE CADA MÁQUINA -------------------------------------------
+# Credenciales. El proyecto las lee de variables de entorno (ver config.php),
+# así que un .env nunca debería llegar al repositorio.
+.env
+.env.*
+!.env.example
+
+.vscode/
+.idea/
+*.sublime-workspace
+
+# Herramientas de asistencia
+.claude/
+
+
+# --- BASURA DEL SISTEMA OPERATIVO --------------------------------------------
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+*~
+
+
+# --- TEMPORALES DE TRABAJO ---------------------------------------------------
+# Las páginas congeladas que se generan para probar una vista en el navegador
+_prueba_*.html
+_tab_*.html
+*.tmp

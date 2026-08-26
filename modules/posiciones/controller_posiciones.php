@@ -36,6 +36,9 @@ $permisoRequeridoPorAccion = [
     'actualizar_detalle' => 'posiciones_editar_detalle',
     'agregar_detalle'    => 'posiciones_mover_estibas',
     'eliminar_detalle'   => 'posiciones_mover_estibas',
+    // Llevar a picking mueve la estiba Y borra un producto: se exige el permiso de mover
+    // estibas acá y, además, el de eliminar productos justo antes de ejecutar (abajo).
+    'llevar_a_picking'   => 'posiciones_mover_estibas',
 ];
 
 if (isset($permisoRequeridoPorAccion[$accion])) {
@@ -209,6 +212,62 @@ switch ($accion) {
             exit();
         }
         break;
+
+    // --- LLEVAR A PICKING: la estiba sale de la posición Y del listado de productos ---
+    case 'llevar_a_picking':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { break; }
+
+        // Borra un registro de Administrar Productos, así que además del permiso de mover
+        // estibas exige el de eliminar productos: son dos cosas distintas y quien puede una
+        // no necesariamente puede la otra.
+        requierePermiso('productos_eliminar', BASE_URL . '/modules/posiciones/views/posiciones.php');
+
+        $id_posicion = $_POST['id_posicion'] ?? null;
+        if (empty($id_posicion)) {
+            header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=vacio");
+            exit();
+        }
+
+        $estiba = $model->obtenerDetallePorPosicion($id_posicion);
+        if (!$estiba) {
+            header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error=sin_estiba");
+            exit();
+        }
+
+        $descripcion = describirEstiba(
+            $estiba['ubicacion'], $estiba['sku_producto'], $estiba['lote'],
+            $estiba['cantidad_cajas'], $estiba['estiba_completa'], $estiba['fecha_vencimiento']
+        );
+        $cantidadMovimiento = $estiba['estiba_completa']
+            ? 1
+            : ($estiba['cantidad_cajas'] > 0 ? $estiba['cantidad_cajas'] : 1);
+
+        // El Kardex se registra ANTES de borrar, no después: movimientos.id_producto tiene FK
+        // contra productos(Sku), así que si esta era la última estiba de ese SKU el INSERT
+        // fallaría por integridad referencial y el movimiento se perdería en silencio (el
+        // registro es "best effort", ver model_movimientos.php). Si el borrado no sale, se
+        // deshace el movimiento para no dejar dicho que salió stock que sigue en la posición.
+        $movimientoOk = registrarMovimiento($pdo, $_SESSION['usuario_id'] ?? null, $id_posicion,
+            $estiba['sku_producto'], 'Salida', $cantidadMovimiento, 'A picking — ' . $descripcion);
+        $idMovimiento = $movimientoOk ? (int) $pdo->lastInsertId() : 0;
+
+        $resultadoPicking = $model->llevarEstibaAPicking($id_posicion);
+
+        if (isset($resultadoPicking['error'])) {
+            if ($idMovimiento > 0) {
+                $pdo->prepare("DELETE FROM movimientos WHERE id_movimiento = :id")
+                    ->execute([':id' => $idMovimiento]);
+            }
+            header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?error={$resultadoPicking['codigo']}");
+            exit();
+        }
+
+        actualizarDetalleActividad($pdo, $idActividad,
+            "Llevó una estiba a picking: {$descripcion}"
+            . ($resultadoPicking['productos_borrados'] > 0 ? '; salió del listado de productos' : ''));
+
+        header("Location: " . BASE_URL . "/modules/posiciones/views/posiciones.php?exito=llevado_a_picking");
+        exit();
 
     // --- ELIMINAR POSICIÓN ---
     case 'eliminar':

@@ -6,12 +6,16 @@ require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
 require_once __DIR__ . '/../../../config/permisos.php';
 require_once __DIR__ . '/../model_despacho.php';
+require_once __DIR__ . '/../layouts/helper_ubicacion.php';
 
 requierePermiso('modulo_despacho_corte', BASE_URL . '/public/login.php');
 
 $busqueda = trim($_GET['busqueda'] ?? '');
 $pagina   = (int) ($_GET['pagina'] ?? 1);
 $resultado = obtenerCortePaginado($pdo, $busqueda, $pagina);
+
+// Solo los SKU de la página que se está viendo: el corte pagina de a 100 líneas
+$ubicaciones = ubicacionesPorSku($pdo, array_column($resultado['filas'], 'material'));
 
 // Totales de TODO el corte cargado (no solo de la página que se está viendo)
 $totales = $pdo->query(
@@ -86,6 +90,7 @@ if (!empty($imagenBD)) {
                         <th>Cliente</th>
                         <th>Material</th>
                         <th>Descripción</th>
+                        <th>Ubicación</th>
                         <th class="text-center">Cantidad</th>
                         <th class="text-center">Cajas</th>
                         <th class="text-center">Peso (kg)</th>
@@ -102,6 +107,9 @@ if (!empty($imagenBD)) {
                                 <td style="min-width: 190px;"><?php echo htmlspecialchars($l['razon_social'] ?? ''); ?></td>
                                 <td><?php echo htmlspecialchars($l['material']); ?></td>
                                 <td style="min-width: 200px;"><?php echo htmlspecialchars($l['texto_breve'] ?? ''); ?></td>
+                                <td style="min-width: 130px;">
+                                    <?php echo celdaUbicacionSku($ubicaciones[$l['material']] ?? []); ?>
+                                </td>
                                 <td class="text-center"><?php echo number_format((float) $l['cantidad'], 0); ?></td>
                                 <td class="text-center"><?php echo $l['cajas'] !== null ? number_format((float) $l['cajas'], 2) : '—'; ?></td>
                                 <td class="text-center dato-destacado">
@@ -117,7 +125,7 @@ if (!empty($imagenBD)) {
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="10" class="sin-registros">
+                            <td colspan="11" class="sin-registros">
                                 Todavía no hay corte cargado. Andá a <strong>Pedidos</strong> y usá
                                 "Anexar a Corte" en los pedidos que se van a despachar hoy.
                             </td>

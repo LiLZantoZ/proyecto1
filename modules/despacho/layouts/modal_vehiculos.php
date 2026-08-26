@@ -7,7 +7,12 @@
 // entre sí y quedan a medio camino. Guardar recarga la página, por eso el controlador vuelve con
 // ?gestion=vehiculos y el JS reabre este panel.
 //
+// Para Despacho NACIONALES no se muestra nada de placas: a ellos les llega cualquier camión del
+// tipo contratado, así que esta pantalla es un catálogo de TIPOS con su capacidad. Los registros
+// quedan con placa NULL, que es el "vehículo genérico" que la tabla ya contemplaba.
+//
 // Espera $vehiculosFlota (TODOS, incluidos los inactivos) y $tiposVehiculo del que lo incluye.
+$mvSinPlaca = esDespachoNacionales();
 ?>
 <div id="modal-vehiculos" class="modal-overlay">
     <div class="modal-container modal-container-ancho">
@@ -30,6 +35,7 @@
                 </p>
 
                 <div class="form-grid">
+                    <?php if (!$mvSinPlaca): ?>
                     <div class="form-column">
                         <div class="form-group">
                             <label for="mv_placa">Placa:</label>
@@ -38,6 +44,7 @@
                             <small class="form-text">Se guarda en mayúsculas y sin espacios ni guiones.</small>
                         </div>
                     </div>
+                    <?php endif; ?>
 
                     <div class="form-column">
                         <div class="form-group">
@@ -89,7 +96,7 @@
                     <table class="tabla-productos">
                         <thead>
                             <tr>
-                                <th>Placa</th>
+                                <?php if (!$mvSinPlaca): ?><th>Placa</th><?php endif; ?>
                                 <th>Tipo</th>
                                 <th class="text-center">Capacidad (kg)</th>
                                 <th class="text-center">Carga útil (kg)</th>
@@ -101,6 +108,7 @@
                             <?php if (!empty($vehiculosFlota)): ?>
                                 <?php foreach ($vehiculosFlota as $v): ?>
                                     <tr>
+                                        <?php if (!$mvSinPlaca): ?>
                                         <td>
                                             <?php if (!empty($v['placa'])): ?>
                                                 <strong><?php echo htmlspecialchars($v['placa']); ?></strong>
@@ -110,6 +118,7 @@
                                                 </span>
                                             <?php endif; ?>
                                         </td>
+                                        <?php endif; ?>
                                         <td><?php echo htmlspecialchars($v['tipo']); ?></td>
                                         <td class="text-center"><?php echo number_format((float) $v['capacidad_kg'], 0); ?></td>
                                         <td class="text-center dato-destacado">
@@ -145,7 +154,7 @@
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="6" class="sin-registros">
+                                    <td colspan="<?php echo $mvSinPlaca ? 5 : 6; ?>" class="sin-registros">
                                         Todavía no hay vehículos cargados. Agregá el primero con el formulario de arriba.
                                     </td>
                                 </tr>
