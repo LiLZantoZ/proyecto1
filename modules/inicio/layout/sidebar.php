@@ -32,6 +32,14 @@ if ($esElevador) {
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="stylesheet" href="<?php echo BASE_URL; ?>/modules/inicio/layout/style_sidebar.css?v=<?php echo assetVersion(ROOT_PATH . '/modules/inicio/layout/style_sidebar.css'); ?>">
 
+<?php if ($esElevador): ?>
+    <!-- Vista de tablet para Control De Almacenamiento. Se carga desde acá y no desde cada
+         vista porque el sidebar lo incluyen todas: así queda cubierta cualquier pantalla que
+         ese rol abra, incluidas las que se agreguen después. El archivo entero está dentro de
+         un @media de 768–1366 px, así que desde un computador no cambia nada. -->
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/tablet_almacenamiento.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/tablet_almacenamiento.css'); ?>">
+<?php endif; ?>
+
 <!-- Campana de notificaciones flotante (visible en todos los módulos) -->
 <?php include __DIR__ . '/../../notificaciones/layout/campana_notificaciones.php'; ?>
 
@@ -40,8 +48,19 @@ if ($esElevador) {
      con ?error= o ?exito= muestra el aviso sin que haya que tocar su pantalla. -->
 <?php include __DIR__ . '/mensaje_sistema.php'; ?>
 
+<?php if ($esElevador): ?>
+    <!-- Solo se ven en tablet vertical (lo decide el CSS): ahí el menú se pliega fuera de
+         pantalla porque sus 260 px se comen un tercio del ancho. En horizontal y en
+         computador quedan ocultos y la barra sigue a la vista. -->
+    <button type="button" class="btn-menu-tablet" id="btn-menu-tablet"
+            aria-label="Abrir el menú" aria-expanded="false" aria-controls="sidebar-principal">
+        <i class="fa-solid fa-bars"></i>
+    </button>
+    <div class="fondo-menu-tablet" id="fondo-menu-tablet"></div>
+<?php endif; ?>
+
 <main class="body-bg">
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar-principal">
         <!-- Cabecera / Logo -->
         <div class="sidebar-header">
             <div class="logo-box">
@@ -133,15 +152,14 @@ if ($esElevador) {
                 </a>
             <?php endif; ?>
 
-            <!-- Módulo Despacho: replica el flujo del Excel "CONSOLIDADOS PLANILLA LOCALES"
-                 (Corte -> Programación). Cada pantalla tiene su propio permiso, hoy otorgados al
-                 Administrador y al rol Despacho. -->
-            <?php if (tienePermiso('modulo_despacho_corte')): ?>
-                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/corte.php" class="nav-link">
-                    <i class="fa-solid fa-scissors"></i>
-                    <span>Corte</span>
-                </a>
-            <?php endif; ?>
+            <!-- Módulo Despacho: replica el flujo del Excel "CONSOLIDADOS PLANILLA LOCALES".
+                 Cada pantalla tiene su propio permiso, hoy otorgados al Administrador y al rol
+                 Despacho.
+                 El ORDEN de estas entradas lo fijó el usuario (2026-08-25) y sigue el recorrido
+                 real de un pedido: llega de SAP (Pedidos), se anexa al Corte, se le asigna
+                 vehículo (Programación), se controla lo que falta salir (Pedidos Pendientes), se
+                 alista (Picking) y se cierra el control de despacho (Formato A). Lo de después son
+                 pantallas de consulta. -->
 
             <!-- Export crudo de SAP tal como lo entrega Mike, sin normalizar en la pestaña CORTE
                  (ver nota en scripts/crear_tablas_despacho.php). Es solo de consulta. -->
@@ -149,6 +167,22 @@ if ($esElevador) {
                 <a href="<?php echo BASE_URL; ?>/modules/despacho/views/pedidos.php" class="nav-link">
                     <i class="fa-solid fa-cart-shopping"></i>
                     <span>Pedidos</span>
+                </a>
+            <?php endif; ?>
+
+            <?php if (tienePermiso('modulo_despacho_corte')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/corte.php" class="nav-link">
+                    <i class="fa-solid fa-scissors"></i>
+                    <span>Corte</span>
+                </a>
+            <?php endif; ?>
+
+            <!-- Facturación: la hoja motor del Excel, una fila por LÍNEA de pedido. Va después de
+                 Corte porque es lo que el archivo calcula a partir de él. -->
+            <?php if (tienePermiso('modulo_despacho_facturacion')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/facturacion.php" class="nav-link">
+                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                    <span>Facturación</span>
                 </a>
             <?php endif; ?>
 
@@ -166,6 +200,15 @@ if ($esElevador) {
                 </a>
             <?php endif; ?>
 
+            <!-- Picking: la lista de alistamiento de un vehículo (hoja "Formato PIKING" del Excel),
+                 de donde se descarga el FORMATO P que se le entrega al alistador. -->
+            <?php if (tienePermiso('modulo_despacho_picking')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/picking.php" class="nav-link">
+                    <i class="fa-solid fa-boxes-packing"></i>
+                    <span>Picking</span>
+                </a>
+            <?php endif; ?>
+
             <!-- Réplica de la hoja "FORMATO A": control de despacho por vehículo (conductor,
                  horas, temperatura, precintos). A diferencia de Programación, esto SÍ se guarda
                  como registro de auditoría. -->
@@ -173,6 +216,25 @@ if ($esElevador) {
                 <a href="<?php echo BASE_URL; ?>/modules/despacho/views/formato_a.php" class="nav-link">
                     <i class="fa-solid fa-truck-ramp-box"></i>
                     <span>Formato A</span>
+                </a>
+            <?php endif; ?>
+
+            <!-- Consolidado Comercial: la hoja "ConsolidadoComercia" del Excel — el mismo despacho
+                 que Picking pero totalizado por SKU en vez de abierto por cliente. -->
+            <?php if (tienePermiso('modulo_despacho_consolidado')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/consolidado_comercial.php" class="nav-link">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>Consolidado Comercial</span>
+                </a>
+            <?php endif; ?>
+
+            <!-- Documentos de Ruta: las hojas RUTERO, PLANILLAS, INFORME, PRIORIDADES y
+                 Trazabilidad, en una sola pantalla con pestañas (ver la nota de documentos_ruta.php
+                 sobre por qué no son cinco entradas del menú). -->
+            <?php if (tienePermiso('modulo_despacho_documentos')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/despacho/views/documentos_ruta.php" class="nav-link">
+                    <i class="fa-solid fa-route"></i>
+                    <span>Documentos de Ruta</span>
                 </a>
             <?php endif; ?>
 
@@ -219,6 +281,44 @@ if ($esElevador) {
         </div>
     </aside>
 </main>
+<?php if ($esElevador): ?>
+<script>
+    // Menú plegable de la vista de tablet (solo aplica en vertical; en horizontal el botón está
+    // oculto por CSS y este código no llega a hacer nada). No usa ninguna librería: es abrir y
+    // cerrar una clase.
+    (function () {
+        const boton   = document.getElementById('btn-menu-tablet');
+        const menu    = document.getElementById('sidebar-principal');
+        const cortina = document.getElementById('fondo-menu-tablet');
+        if (!boton || !menu || !cortina) { return; }
+
+        function abrir(mostrar) {
+            menu.classList.toggle('sidebar-abierto', mostrar);
+            cortina.classList.toggle('activo', mostrar);
+            boton.setAttribute('aria-expanded', mostrar ? 'true' : 'false');
+        }
+
+        boton.addEventListener('click', function () {
+            abrir(!menu.classList.contains('sidebar-abierto'));
+        });
+        // Tocar fuera cierra: en una tablet es más natural que buscar un botón de cerrar
+        cortina.addEventListener('click', function () { abrir(false); });
+        // Al elegir una opción el menú se va solo, si no tapa la pantalla que se acaba de abrir
+        menu.querySelectorAll('.nav-link').forEach(function (enlace) {
+            enlace.addEventListener('click', function () { abrir(false); });
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { abrir(false); }
+        });
+        // Si gira la tablet a horizontal, el menú vuelve a estar fijo: se limpia el estado para
+        // que la cortina no quede tapando la pantalla.
+        window.matchMedia('(orientation: landscape)').addEventListener('change', function (e) {
+            if (e.matches) { abrir(false); }
+        });
+    })();
+</script>
+<?php endif; ?>
+
 
 <!-- Cierre de sesión automático por inactividad (respaldado también por el servidor en config/auth_guard.php) -->
 <script>

@@ -217,6 +217,33 @@ $tablas['despacho_formato_a_detalle'] = "
             REFERENCES despacho_formato_a (id_formato_a) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
 
+// Detalle PRODUCTO POR PRODUCTO del Formato A: es la hoja "Formato Auditor" del Excel, la lista
+// con la que se arma el picking (qué SKU, en qué pasillo, cuántas cajas van en estiba completa y
+// cuántas sueltas). Se congela igual que despacho_formato_a_detalle y por el mismo motivo: el
+// corte se reemplaza todos los días, así que calcularlo en vivo dejaría los formatos viejos vacíos.
+$tablas['despacho_formato_a_productos'] = "
+    CREATE TABLE IF NOT EXISTS despacho_formato_a_productos (
+        id_producto_detalle INT(11)       NOT NULL AUTO_INCREMENT,
+        id_formato_a        INT(11)       NOT NULL,
+        referencia          VARCHAR(40)   NOT NULL,
+        parte               VARCHAR(10)   NOT NULL DEFAULT '',
+        consecutivo         INT(11)       DEFAULT NULL COMMENT 'Columna CLIENTE de la hoja',
+        material            VARCHAR(20)   NOT NULL COMMENT 'SKU',
+        ean13               VARCHAR(20)   DEFAULT NULL,
+        texto_breve         VARCHAR(255)  DEFAULT NULL COMMENT 'Columna TEXTO',
+        lote                VARCHAR(100)  DEFAULT NULL,
+        fecha_vencimiento   DATE          DEFAULT NULL,
+        ubicacion           VARCHAR(60)   DEFAULT NULL COMMENT 'PASILLO N, de la posición donde está',
+        unidades            DECIMAL(14,3) NOT NULL DEFAULT 0 COMMENT 'UND X FACTURAR',
+        cajas               DECIMAL(14,3) NOT NULL DEFAULT 0,
+        cajas_estibas       DECIMAL(14,3) NOT NULL DEFAULT 0 COMMENT 'CAJAS X ESTIBAS (en estibas completas)',
+        cajas_saldos        DECIMAL(14,3) NOT NULL DEFAULT 0 COMMENT 'CAJAS SALDOS (sueltas)',
+        PRIMARY KEY (id_producto_detalle),
+        KEY idx_fa_productos (id_formato_a),
+        CONSTRAINT fk_formato_a_productos FOREIGN KEY (id_formato_a)
+            REFERENCES despacho_formato_a (id_formato_a) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
+
 foreach ($tablas as $nombre => $sql) {
     $existia = (bool) $pdo->query("SHOW TABLES LIKE " . $pdo->quote($nombre))->fetchColumn();
     $pdo->exec($sql);
@@ -240,6 +267,94 @@ foreach ($columnasCatalogo as $columna => $sql) {
     echo "creada    columna catalogo_sku.{$columna}\n";
 }
 
+// --- Borrado LÓGICO del Formato A -------------------------------------------------------------
+// Eliminar un control desde Formato A ya no lo borra de la base: lo marca como anulado. Así sale
+// de la pantalla de trabajo pero SIGUE en el Historial de Pedidos, que es un registro de lo que
+// realmente se despachó y no debería poder vaciarse (pedido del usuario 2026-08-20).
+// Con DELETE de verdad el detalle se iba en cascada y el histórico quedaba mintiendo.
+$columnasFormatoA = [
+    'anulado'         => "ALTER TABLE despacho_formato_a ADD COLUMN anulado TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Eliminado desde Formato A; sigue visible en el Historial'",
+    'fecha_anulacion' => "ALTER TABLE despacho_formato_a ADD COLUMN fecha_anulacion DATETIME DEFAULT NULL COMMENT 'Cuándo se eliminó desde Formato A'",
+];
+foreach ($columnasFormatoA as $columna => $sql) {
+    $existe = $pdo->query("SHOW COLUMNS FROM despacho_formato_a LIKE " . $pdo->quote($columna))->fetch();
+    if ($existe) {
+        echo "ya existía columna despacho_formato_a.{$columna}\n";
+        continue;
+    }
+    $pdo->exec($sql);
+    echo "creada    columna despacho_formato_a.{$columna}\n";
+}
+
+// --- Tipo de despacho del usuario -------------------------------------------------------------
+// Un usuario con rol Despacho atiende Nacionales o Locales. Se guarda en la propia tabla de
+// usuarios porque es un atributo de la persona, no del pedido, y así viaja con la sesión sin
+// consultas extra. Queda NULL para todos los demás roles, a los que el dato no les aplica.
+$columnasUsuarios = [
+    'tipo_despacho' => "ALTER TABLE usuarios ADD COLUMN tipo_despacho VARCHAR(20) DEFAULT NULL COMMENT 'Nacionales o Locales; solo aplica al rol Despacho'",
+];
+foreach ($columnasUsuarios as $columna => $sql) {
+    $existe = $pdo->query("SHOW COLUMNS FROM usuarios LIKE " . $pdo->quote($columna))->fetch();
+    if ($existe) {
+        echo "ya existía columna usuarios.{$columna}\n";
+        continue;
+    }
+    $pdo->exec($sql);
+    echo "creada    columna usuarios.{$columna}\n";
+}
+// --- Separación de datos entre Nacionales y Locales -------------------------------------------
+// Los dos tipos de despacho tienen las mismas pantallas pero manejan información distinta y
+// delicada, así que no se ven entre sí (pedido del usuario, 2026-08-25). Cada tabla del módulo
+// lleva de qué tipo es su fila; NULL significa "de nadie en particular" y solo lo ven los roles
+// sin tipo (el Administrador), que necesitan verlo todo para supervisar.
+//
+// Se etiqueta la tabla ORIGEN de cada cosa. Las derivadas —despacho_formato_a_detalle,
+// _productos— no llevan columna: se llega a ellas por su cabecera, que sí la tiene.
+$tablasConTipo = [
+    'despacho_pedidos'      => 'Importación cruda de SAP',
+    'despacho_corte'        => 'Líneas del corte del día',
+    'despacho_programacion' => 'Asignación de vehículo',
+    'despacho_formato_a'    => 'Control de despacho (Historial)',
+    'despacho_vehiculos'    => 'Flota: Locales lleva placas, Nacionales tipos',
+    'despacho_clientes'     => 'Maestra de clientes',
+];
+foreach ($tablasConTipo as $tabla => $para) {
+    $existe = $pdo->query("SHOW COLUMNS FROM {$tabla} LIKE 'tipo_despacho'")->fetch();
+    if ($existe) {
+        echo "ya existía columna {$tabla}.tipo_despacho\n";
+        continue;
+    }
+    $pdo->exec("ALTER TABLE {$tabla}
+                ADD COLUMN tipo_despacho VARCHAR(20) DEFAULT NULL
+                COMMENT " . $pdo->quote($para . ' — Nacionales o Locales'));
+    $pdo->exec("CREATE INDEX idx_{$tabla}_tipo ON {$tabla} (tipo_despacho)");
+    echo "creada    columna {$tabla}.tipo_despacho\n";
+
+    // Lo que ya estaba se marca como LOCALES: todo el histórico lo cargó el usuario de Locales
+    // (verificado antes de migrar), y dejarlo en NULL lo habría hecho invisible para los dos.
+    $marcadas = $pdo->exec("UPDATE {$tabla} SET tipo_despacho = 'Locales' WHERE tipo_despacho IS NULL");
+    echo "          {$marcadas} fila(s) existentes marcadas como Locales\n";
+}
+// --- Índices únicos que hay que ampliar para que la separación sea real -----------------------
+// Sin esto, la placa UBP588 de Locales le impediría a Nacionales registrar la suya, y un pedido
+// programado por uno bloquearía al otro. Cada índice pasa a incluir tipo_despacho.
+$indicesUnicos = [
+    // El índice viejo se llama uq_placa (no "placa"): con el nombre equivocado no se borraba y
+    // seguía impidiendo que las dos operaciones tuvieran la misma placa.
+    ['despacho_vehiculos', 'uq_placa', 'uq_vehiculo_placa_tipo', '(placa, tipo_despacho)'],
+    ['despacho_programacion', 'uq_pedido', 'uq_pedido_tipo', '(referencia, parte, tipo_despacho)'],
+];
+foreach ($indicesUnicos as [$tabla, $indiceViejo, $indiceNuevo, $columnas]) {
+    $yaEsta = $pdo->query("SHOW KEYS FROM {$tabla} WHERE Key_name = " . $pdo->quote($indiceNuevo))->fetch();
+    if ($yaEsta) { echo "ya existía índice {$tabla}.{$indiceNuevo}
+"; continue; }
+    $viejo = $pdo->query("SHOW KEYS FROM {$tabla} WHERE Key_name = " . $pdo->quote($indiceViejo))->fetch();
+    if ($viejo) { $pdo->exec("ALTER TABLE {$tabla} DROP INDEX {$indiceViejo}"); }
+    $pdo->exec("ALTER TABLE {$tabla} ADD UNIQUE KEY {$indiceNuevo} {$columnas}");
+    echo "creado    índice {$tabla}.{$indiceNuevo} {$columnas}
+";
+}
+
 // --- Permisos del módulo ----------------------------------------------------------------------
 // Se otorgan al Administrador (1) y al rol Despacho (4), que es de quien es este trabajo.
 $permisos = [
@@ -251,6 +366,10 @@ $permisos = [
     // Historial es la MISMA información de Formato A pero de solo lectura: se separa en su propio
     // permiso para poder darle a alguien la consulta del histórico sin dejarlo crear ni borrar.
     'modulo_despacho_historial'    => 'Consultar el Historial de Pedidos (Formato A, solo lectura)',
+    'modulo_despacho_picking'      => 'Entrar a Picking y descargar el Formato P de un vehículo',
+    'modulo_despacho_facturacion'  => 'Entrar a Facturación (la hoja motor: una fila por línea de pedido)',
+    'modulo_despacho_consolidado'  => 'Consultar el Consolidado Comercial (totales por SKU del despacho)',
+    'modulo_despacho_documentos'   => 'Entrar a Documentos de Ruta (Rutero, Planilla, Informe, Prioridades y Trazabilidad)',
 ];
 foreach ($permisos as $nombre => $descripcion) {
     $pdo->prepare("INSERT IGNORE INTO permisos (nombre_permiso, descripcion) VALUES (?, ?)")
@@ -261,6 +380,39 @@ foreach ($permisos as $nombre => $descripcion) {
          WHERE p.nombre_permiso = ? AND r.id_rol IN (1, 4)"
     )->execute([$nombre]);
     echo "permiso   {$nombre} -> Administrador y Despacho\n";
+}
+
+// --- Consulta de Bodega para el rol Despacho -------------------------------------------------
+// Despacho necesita saber dónde está guardado cada producto para armar el picking. Se le dan las
+// pantallas de Posiciones y Productos en SOLO LECTURA: alcanza con el permiso de módulo, porque
+// crear/editar/eliminar cuelgan de permisos aparte (posiciones_crear, productos_escribir,
+// productos_eliminar...) que NO se otorgan acá.
+//
+// productos_ver_posicion es de consulta y es justamente el dato que sirve para el picking.
+$permisosBodegaDespacho = ['modulo_posiciones', 'modulo_productos', 'productos_ver_posicion'];
+foreach ($permisosBodegaDespacho as $nombre) {
+    $pdo->prepare(
+        "INSERT IGNORE INTO rolespermisos (id_rol, id_permiso)
+         SELECT r.id_rol, p.id_permiso FROM roles r, permisos p
+         WHERE p.nombre_permiso = ? AND r.id_rol = 4"
+    )->execute([$nombre]);
+    echo "permiso   {$nombre} -> Despacho (solo consulta)\n";
+}
+
+// Despacho es de PURA CONSULTA en Bodega (decisión del usuario, 2026-08-20). Traía de antes
+// `posiciones_mover_estibas`, que habilita "Agregar Estiba" / "Sacar Estiba" en el detalle de una
+// posición; era inofensivo mientras no podía entrar a esa pantalla, pero ahora que la ve hay que
+// quitarlo. Se revoca acá y no a mano para que reinstalar no lo devuelva.
+// Ojo: el revoke es SOLO para el rol 4 — Administrador y Control De Almacenamiento lo conservan.
+$permisosEscrituraARevocar = ['posiciones_mover_estibas'];
+foreach ($permisosEscrituraARevocar as $nombre) {
+    $stmt = $pdo->prepare(
+        "DELETE rp FROM rolespermisos rp
+         JOIN permisos p ON p.id_permiso = rp.id_permiso
+         WHERE p.nombre_permiso = ? AND rp.id_rol = 4"
+    );
+    $stmt->execute([$nombre]);
+    echo ($stmt->rowCount() > 0 ? "revocado  " : "ya no lo tenía ") . "{$nombre} <- Despacho\n";
 }
 
 echo "\nListo.\n";

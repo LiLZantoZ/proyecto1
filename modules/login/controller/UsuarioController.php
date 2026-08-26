@@ -60,7 +60,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['nombre_rol']     = $usuario['nombre_rol'];
             $_SESSION['usuario_imagen'] = $usuario['imagen_url_Usuario'] ?? $usuario['imagen_url_usuario'] ?? null;
             $_SESSION['ultima_actividad'] = time();
-            cargarPermisosEnSesion($pdo, $usuario['id_rol']);
+            // Nacionales o Locales: decide qué módulos se le cargan y qué datos ve
+            // (cargarPermisosEnSesion es quien fija $_SESSION['tipo_despacho'], porque solo ahí
+            // se comprueba que el rol sea de verdad Despacho).
+            cargarPermisosEnSesion($pdo, $usuario['id_rol'], $usuario['tipo_despacho'] ?? null);
 
             $usuarioModel->actualizarUltimoAcceso($usuario['id_usuario']);
 

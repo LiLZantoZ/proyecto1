@@ -669,6 +669,50 @@ class PosicionModel {
     }
 
     // Eliminar el detalle/productos de una posición específica
+    // "Llevar a Picking": la estiba sale del rack Y sale de la bodega, porque se va al área de
+    // alistamiento. Es la diferencia con "Sacar Estiba", que solo la desocupa de la posición
+    // (la estiba sigue existiendo, se reubica en otro lado).
+    //
+    // Por eso acá se borran DOS cosas: la fila de detalle_posiciones (libera la posición) y el
+    // registro de `productos` al que apuntaba — UNO solo, el de esta estiba. Ojo: un mismo
+    // SKU+lote tiene varias filas en `productos`, una por estiba (ver
+    // [[project-bogeda-posiciones-pasillo-seccion]]), así que borrar por SKU se llevaría todas.
+    // Se borra por id_producto, que es exactamente la que estaba en esta posición.
+    //
+    // Va en transacción: dejar la posición libre pero el producto en la lista (o al revés) sería
+    // peor que no haber hecho nada.
+    public function llevarEstibaAPicking($id_posicion) {
+        try {
+            $detalle = $this->obtenerDetallePorPosicion($id_posicion);
+            if (!$detalle) {
+                return ['error' => 'Esa posición no tiene ninguna estiba.', 'codigo' => 'sin_estiba'];
+            }
+
+            $this->db->beginTransaction();
+
+            $this->db->prepare("DELETE FROM detalle_posiciones WHERE id_posicion = :id_posicion")
+                ->execute([':id_posicion' => $id_posicion]);
+
+            // id_producto puede venir NULL en estibas viejas cargadas antes de que existiera el
+            // enlace: en ese caso se libera la posición igual, pero no hay producto que sacar.
+            $productosBorrados = 0;
+            if (!empty($detalle['id_producto'])) {
+                $stmt = $this->db->prepare("DELETE FROM productos WHERE id = :id");
+                $stmt->execute([':id' => $detalle['id_producto']]);
+                $productosBorrados = $stmt->rowCount();
+            }
+
+            $this->db->commit();
+            $this->sincronizarEstado($id_posicion);
+
+            return ['detalle' => $detalle, 'productos_borrados' => $productosBorrados];
+        } catch (PDOException $e) {
+            if ($this->db->inTransaction()) { $this->db->rollBack(); }
+            error_log("Error en llevarEstibaAPicking: " . $e->getMessage());
+            return ['error' => 'No se pudo llevar la estiba a picking.', 'codigo' => 'bd'];
+        }
+    }
+
     public function eliminarDetallePorPosicion($id_posicion) {
         try {
             $sql = "DELETE FROM detalle_posiciones WHERE id_posicion = :id_posicion";

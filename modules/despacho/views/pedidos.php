@@ -9,11 +9,25 @@ require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
 require_once __DIR__ . '/../../../config/permisos.php';
 require_once __DIR__ . '/../model_despacho.php';
+require_once __DIR__ . '/../layouts/helper_ubicacion.php';
 
 requierePermiso('modulo_despacho_pedidos', BASE_URL . '/public/login.php');
 
 $pedidos = obtenerPedidosAgrupados($pdo);
 $resumen = obtenerResumenPedidos($pdo);
+
+// Para recomendar vehículo al seleccionar pedidos (peso vs. capacidad útil de cada tipo)
+$vehiculosDespacho = obtenerVehiculosDespacho($pdo);
+
+// Dónde está guardado en bodega cada SKU del día. Una sola consulta para todos los pedidos (son
+// ~90 SKU distintos), no una por línea.
+$skusDelDia = [];
+foreach ($pedidos as $ped) {
+    foreach ($ped['lineas'] as $linea) { $skusDelDia[] = $linea['material']; }
+}
+$ubicaciones = ubicacionesPorSku($pdo, $skusDelDia);
+
+$skusSinUbicar = count(array_diff(array_unique($skusDelDia), array_keys($ubicaciones)));
 
 // Cuáles ya se pasaron al corte: esos no se pueden volver a anexar (duplicaría sus líneas), así
 // que se muestran con badge en vez de botón.
@@ -53,6 +67,11 @@ if (!empty($imagenBD)) {
                 <span class="stat-pill stat-total">Pedidos: <?php echo $resumen['pedidos']; ?></span>
                 <span class="stat-pill stat-ocupado">Líneas: <?php echo $resumen['lineas']; ?></span>
                 <span class="stat-pill stat-libre">Valor: <?php echo number_format($resumen['total'], 0); ?></span>
+                <?php if ($skusSinUbicar > 0): ?>
+                    <span class="stat-pill stat-estado-defectuoso" title="Esos SKU no están en ninguna posición de bodega, así que no se puede indicar dónde buscarlos">
+                        SKU sin ubicar: <?php echo $skusSinUbicar; ?>
+                    </span>
+                <?php endif; ?>
                 <button type="button" class="btn-crear-producto" onclick="document.getElementById('modal-importar-pedidos').classList.add('active')">
                     <i class="fa-solid fa-file-excel"></i> Importar Excel
                 </button>
@@ -81,6 +100,13 @@ if (!empty($imagenBD)) {
                         <i class="fa-solid fa-scissors"></i> Anexar seleccionados a Corte
                     </button>
                 </div>
+
+                <!-- Peso de lo tildado + vehículo recomendado. Oculto hasta que haya al menos un
+                     pedido seleccionado (lo muestra/oculta scripts_despacho.js). -->
+                <div id="resumen-seleccion-pedidos" style="display: none; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 16px; margin-bottom: 16px; background: #eef4fb; border: 1px solid #c2d6ea; border-radius: 10px; font-size: 14px;">
+                    <span id="resumen-peso-seleccion" style="font-weight: 600; color: #2c4a68;"></span>
+                    <span id="resumen-vehiculo-recomendado" style="color: #2c4a68;"></span>
+                </div>
             <?php endif; ?>
 
         <!-- TARJETAS COLAPSABLES (una por pedido) — mismas clases que Administrar Tienda -->
@@ -88,7 +114,10 @@ if (!empty($imagenBD)) {
             <?php if (!empty($pedidos)): ?>
                 <?php foreach ($pedidos as $ped): ?>
                     <?php
+                        // El barrio y el municipio entran en el texto de búsqueda: agrupar los
+                        // pedidos de una misma zona es justo lo que se hace al armar la ruta.
                         $textoBusqueda = strtolower($ped['documento_comercial'] . ' ' . $ped['cliente'] . ' ' .
+                            ($ped['barrio'] ?? '') . ' ' . ($ped['municipio'] ?? '') . ' ' .
                             implode(' ', array_column($ped['lineas'], 'material')) . ' ' .
                             implode(' ', array_column($ped['lineas'], 'denominacion')));
                         $enCorte = in_array((string) $ped['documento_comercial'], $documentosEnCorte, true);
@@ -101,12 +130,22 @@ if (!empty($imagenBD)) {
                                     <!-- stopPropagation: sin esto, tildar el pedido también colapsaría la tarjeta -->
                                     <input type="checkbox" class="chk-anexar" name="documentos[]"
                                            value="<?php echo htmlspecialchars($ped['documento_comercial']); ?>"
+                                           data-peso="<?php echo (float) $ped['peso']; ?>"
+                                           data-peso-incompleto="<?php echo $ped['peso_incompleto'] ? '1' : '0'; ?>"
                                            onclick="event.stopPropagation();"
                                            style="margin-right: 10px; vertical-align: middle;"
                                            title="Elegir este pedido para anexarlo al corte">
                                 <?php endif; ?>
                                 Pedido <?php echo htmlspecialchars($ped['documento_comercial']); ?>
                                 <span style="font-weight: 500; color: #6b7280;">— <?php echo htmlspecialchars($ped['cliente'] ?: $ped['solicitante']); ?></span>
+                                <?php if (!empty($ped['barrio'])): ?>
+                                    <!-- El barrio (BD Clientes lo llama "distrito") es lo que ubica la
+                                         entrega dentro del municipio, así que va junto al cliente. -->
+                                    <span class="badge-barrio" title="Barrio del cliente<?php echo !empty($ped['municipio']) ? ' · ' . htmlspecialchars($ped['municipio']) : ''; ?>">
+                                        <i class="fa-solid fa-location-dot"></i>
+                                        <?php echo htmlspecialchars($ped['barrio']); ?>
+                                    </span>
+                                <?php endif; ?>
                                 <?php if (!empty($ped['estado'])): ?>
                                     <span class="badge-estado <?php echo strtolower($ped['estado']) === 'liberado' ? 'registrado' : 'sin-conciliar'; ?>" style="margin-left: 8px;">
                                         <?php echo htmlspecialchars($ped['estado']); ?>
@@ -119,8 +158,10 @@ if (!empty($imagenBD)) {
                                 <?php endif; ?>
                             </span>
                             <span style="display: flex; align-items: center; gap: 16px;">
-                                <span style="font-weight: 500; font-size: 14px; color: #374151;">
+                                <span style="font-weight: 500; font-size: 14px; color: #374151;"
+                                      <?php if ($ped['peso_incompleto']): ?>title="Hay SKU sin maestra de materiales: el peso real es mayor a este"<?php endif; ?>>
                                     <?php echo $ped['cantidad_lineas']; ?> producto(s) · <?php echo number_format($ped['total_pedido'], 0); ?>
+                                    · <?php echo number_format($ped['peso'], 1); ?> kg<?php echo $ped['peso_incompleto'] ? '+' : ''; ?>
                                 </span>
                                 <i class="fa-solid fa-chevron-down seccion-tienda-chevron"></i>
                             </span>
@@ -142,10 +183,11 @@ if (!empty($imagenBD)) {
                                         <tr>
                                             <th>SKU</th>
                                             <th>Descripción</th>
+                                            <th>Ubicación</th>
                                             <th class="text-center">Cantidad</th>
                                             <th class="text-center">Precio Neto</th>
                                             <th class="text-center">Total</th>
-                                            <th class="text-center">Agotado</th>
+                                            <th class="text-center">Unidades Disponibles</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -153,15 +195,20 @@ if (!empty($imagenBD)) {
                                             <tr>
                                                 <td><?php echo htmlspecialchars($linea['material']); ?></td>
                                                 <td style="min-width: 220px;"><?php echo htmlspecialchars($linea['denominacion'] ?? ''); ?></td>
+                                                <td style="min-width: 130px;">
+                                                    <?php echo celdaUbicacionSku($ubicaciones[$linea['material']] ?? []); ?>
+                                                </td>
                                                 <td class="text-center"><?php echo number_format((float) $linea['cantidad'], 0); ?></td>
                                                 <td class="text-center"><?php echo $linea['precio_neto'] !== null ? number_format((float) $linea['precio_neto'], 2) : '—'; ?></td>
                                                 <td class="text-center dato-destacado"><?php echo number_format((float) $linea['total'], 0); ?></td>
-                                                <td class="text-center">
-                                                    <?php if (!empty($linea['agotado']) && strtolower($linea['agotado']) !== 'ok'): ?>
-                                                        <span class="badge-estado sin-conciliar"><?php echo htmlspecialchars($linea['agotado']); ?></span>
-                                                    <?php else: ?>
-                                                        <span style="color: #9ca3af;">—</span>
-                                                    <?php endif; ?>
+                                                <!-- Reemplaza a la vieja columna "Agotado" (que solo repetía la marca
+                                                     de SAP): ahora dice cuántas unidades hay realmente en bodega.
+                                                     La marca de SAP no se perdió, sigue apareciendo como novedad. -->
+                                                <td class="text-center" style="min-width: 120px;">
+                                                    <?php echo celdaUnidadesDisponibles(
+                                                        $ubicaciones[$linea['material']] ?? [],
+                                                        $linea['agotado'] ?? null
+                                                    ); ?>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
@@ -232,7 +279,7 @@ if (!empty($imagenBD)) {
 
 <script>
     const BASE_URL = '<?php echo BASE_URL; ?>';
-    const DESPACHO_VEHICULOS = [];
+    const DESPACHO_VEHICULOS = <?php echo json_encode($vehiculosDespacho, JSON_UNESCAPED_UNICODE); ?>;
 </script>
 <script src="<?php echo BASE_URL; ?>/modules/despacho/layouts/scripts_despacho.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/despacho/layouts/scripts_despacho.js'); ?>"></script>
 

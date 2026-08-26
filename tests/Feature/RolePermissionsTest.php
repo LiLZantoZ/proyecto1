@@ -85,7 +85,11 @@ final class RolePermissionsTest extends TestCase {
         }
     }
 
-    public function test_despacho_bloqueado_de_escribir_productos_y_de_crear_eliminar_editar_posiciones_pero_puede_mover_estibas(): void {
+    // Despacho pasó a ser de PURA CONSULTA en Bodega (decisión del usuario, 2026-08-20): ve
+    // Posiciones y Productos para saber dónde está cada SKU al armar el picking, pero no escribe
+    // nada. Antes tenía `posiciones_mover_estibas` y esta prueba afirmaba lo contrario; se revocó
+    // en scripts/crear_tablas_despacho.php.
+    public function test_despacho_es_de_pura_consulta_en_productos_y_posiciones(): void {
         $despacho = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_DESPACHO, 'Despacho Regresion Test');
         $posicion = TestDataFactory::crearPosicionPrueba($this->pdo);
         $sku = TestDataFactory::obtenerSkuRealExistente($this->pdo);
@@ -106,12 +110,21 @@ final class RolePermissionsTest extends TestCase {
             ]);
             $this->assertStringContainsString('error=acceso_denegado', (string) $crearPosicion->location, 'Despacho no debe poder crear posiciones');
 
-            // Igual que Elevador, Despacho SÍ puede mover estibas (mismo permiso posiciones_mover_estibas)
+            // Ya NO puede mover estibas: se le revocó posiciones_mover_estibas
             $agregar = $cliente->post('/modules/posiciones/controller_posiciones.php?accion=agregar_detalle', [
                 'id_posicion' => $posicion['id_posicion'], 'sku_producto' => $sku,
                 'cantidad_cajas' => 1, 'csrf_token' => $csrfToken,
             ]);
-            $this->assertStringNotContainsString('error=acceso_denegado', (string) $agregar->location, 'Despacho SÍ debe poder agregar_detalle (mismo permiso que Elevador)');
+            $this->assertStringContainsString('error=acceso_denegado', (string) $agregar->location, 'Despacho no debe poder agregar estibas: en Bodega es de pura consulta');
+
+            $sacar = $cliente->post('/modules/posiciones/controller_posiciones.php?accion=eliminar_detalle', [
+                'id_posicion' => $posicion['id_posicion'], 'csrf_token' => $csrfToken,
+            ]);
+            $this->assertStringContainsString('error=acceso_denegado', (string) $sacar->location, 'Despacho no debe poder sacar estibas');
+
+            // Pero SÍ sigue viendo las dos pantallas: es lo que necesita para el picking
+            $this->assertSame(200, $cliente->get('/modules/posiciones/views/posiciones.php')->status, 'Despacho sí debe poder VER Posiciones');
+            $this->assertSame(200, $cliente->get('/modules/productos/views/productos.php')->status, 'Despacho sí debe poder VER Productos');
         } finally {
             TestDataFactory::borrarUsuario($this->pdo, $despacho['id_usuario']);
             TestDataFactory::borrarPosicion($this->pdo, $posicion['id_posicion']);
@@ -186,6 +199,83 @@ final class RolePermissionsTest extends TestCase {
             TestDataFactory::borrarPosicion($this->pdo, $posicion['id_posicion']);
             TestDataFactory::borrarProductoPorSku($this->pdo, $sku);
             $this->pdo->exec("DELETE FROM posiciones WHERE ubicacion = 'test_auto_elevador_no_deberia'");
+        }
+    }
+
+    // Dentro del rol Despacho hay dos oficios (usuarios.tipo_despacho): Nacionales trabaja con la
+    // programación y el alistamiento; Locales además lleva el maestro de clientes, el histórico y
+    // los documentos de ruta. El recorte se hace al cargar los permisos, no en el sidebar, así que
+    // esta prueba entra por la URL directa: es la parte que un botón oculto NO protege.
+    private const PANTALLAS_SOLO_LOCALES = [
+        'Clientes'             => '/modules/despacho/views/clientes.php',
+        'Consolidado Comercial'=> '/modules/despacho/views/consolidado_comercial.php',
+        'Documentos de Ruta'   => '/modules/despacho/views/documentos_ruta.php',
+    ];
+
+    private const PANTALLAS_DE_NACIONALES = [
+        'Corte'             => '/modules/despacho/views/corte.php',
+        'Pedidos'           => '/modules/despacho/views/pedidos.php',
+        'Programación'      => '/modules/despacho/views/programacion.php',
+        'Pedidos Pendientes'=> '/modules/despacho/views/pendientes.php',
+        'Picking'           => '/modules/despacho/views/picking.php',
+        'Formato A'         => '/modules/despacho/views/formato_a.php',
+        'Posiciones'        => '/modules/posiciones/views/posiciones.php',
+        'Productos'         => '/modules/productos/views/productos.php',
+        // Historial es la ÚNICA puerta para rehacer un despacho (despachar borra los pedidos
+        // del corte y de la programación), así que Nacionales también lo necesita.
+        'Historial'         => '/modules/despacho/views/historial.php',
+    ];
+
+    private function crearDespachoConTipo(string $tipo): array {
+        $usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_DESPACHO, "Despacho {$tipo}");
+        $stmt = $this->pdo->prepare("UPDATE usuarios SET tipo_despacho = :tipo WHERE id_usuario = :id");
+        $stmt->execute([':tipo' => $tipo, ':id' => $usuario['id_usuario']]);
+        return $usuario;
+    }
+
+    public function test_despacho_nacionales_solo_ve_sus_pantallas(): void {
+        $usuario = $this->crearDespachoConTipo('Nacionales');
+        $cliente = $this->loguearComo($usuario);
+
+        try {
+            foreach (self::PANTALLAS_DE_NACIONALES as $pantalla => $url) {
+                $respuesta = $cliente->get($url);
+                $this->assertStringNotContainsString(
+                    'error=acceso_denegado',
+                    (string) $respuesta->location,
+                    "Despacho Nacionales SÍ debe poder entrar a {$pantalla}"
+                );
+            }
+
+            foreach (self::PANTALLAS_SOLO_LOCALES as $pantalla => $url) {
+                $respuesta = $cliente->get($url);
+                $this->assertStringContainsString(
+                    'error=acceso_denegado',
+                    (string) $respuesta->location,
+                    "Despacho Nacionales NO debe poder entrar a {$pantalla}, ni escribiendo la URL"
+                );
+            }
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    public function test_despacho_locales_conserva_todas_las_pantallas(): void {
+        $usuario = $this->crearDespachoConTipo('Locales');
+        $cliente = $this->loguearComo($usuario);
+
+        try {
+            $todas = array_merge(self::PANTALLAS_DE_NACIONALES, self::PANTALLAS_SOLO_LOCALES);
+            foreach ($todas as $pantalla => $url) {
+                $respuesta = $cliente->get($url);
+                $this->assertStringNotContainsString(
+                    'error=acceso_denegado',
+                    (string) $respuesta->location,
+                    "Despacho Locales SÍ debe poder entrar a {$pantalla}"
+                );
+            }
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
         }
     }
 }

@@ -26,11 +26,23 @@ function obtenerNombreRol($pdo, $id_rol) {
     return $stmt->fetchColumn() ?: 'rol desconocido';
 }
 
+// Resuelve el Tipo de Despacho que hay que guardar. El desplegable solo se muestra para el rol
+// Despacho, pero eso es cosa del navegador: acá se vuelve a decidir contra la base, porque una
+// petición armada a mano puede mandar tipo_despacho con cualquier rol, o un valor inventado.
+// Para cualquier otro rol devuelve null, que es lo que corresponde guardar.
+function resolverTipoDespacho($pdo, $id_rol, $valorEnviado) {
+    if (obtenerNombreRol($pdo, $id_rol) !== 'Despacho') {
+        return null;
+    }
+    $valor = trim((string) $valorEnviado);
+    return in_array($valor, ['Nacionales', 'Locales'], true) ? $valor : null;
+}
+
 // Arma una descripción humana y completa de un usuario, para el registro de trazabilidad
-function describirUsuario($nombreCompleto, $nombreUsuario, $cedula, $telefono, $nombreRol, $estado) {
+function describirUsuario($nombreCompleto, $nombreUsuario, $cedula, $telefono, $nombreRol, $estado, $tipoDespacho = null) {
     $partes = ["\"{$nombreCompleto}\"", "usuario {$nombreUsuario}", "cédula {$cedula}"];
     if (!empty($telefono)) $partes[] = "tel. {$telefono}";
-    $partes[] = "rol {$nombreRol}";
+    $partes[] = "rol {$nombreRol}" . (!empty($tipoDespacho) ? " ({$tipoDespacho})" : '');
     $partes[] = "estado {$estado}";
     return implode(', ', $partes);
 }
@@ -54,6 +66,7 @@ switch ($accion) {
             $telefono_usuario = trim($_POST['telefono_usuario'] ?? '');
             $estado           = $_POST['estado'] ?? 'Activo';
             $id_rol           = !empty($_POST['id_rol']) ? $_POST['id_rol'] : null;
+            $tipo_despacho    = resolverTipoDespacho($pdo, $id_rol, $_POST['tipo_despacho'] ?? '');
 
             // Todos los campos son obligatorios al crear un usuario (a pedido del usuario) —
             // el atributo required del formulario ya lo exige en el navegador, pero se vuelve a
@@ -108,12 +121,13 @@ switch ($accion) {
                 $id_rol, 
                 $imagen_url, 
                 $nombreCompleto, 
-                $telefono_usuario
+                $telefono_usuario, 
+                $tipo_despacho
             );
 
             if ($resultado) {
                 $nombreRol = obtenerNombreRol($pdo, $id_rol);
-                $detalle = "Registró al usuario: " . describirUsuario($nombreCompleto, $nombre_usuario, $cedula_usuario, $telefono_usuario, $nombreRol, $estado);
+                $detalle = "Registró al usuario: " . describirUsuario($nombreCompleto, $nombre_usuario, $cedula_usuario, $telefono_usuario, $nombreRol, $estado, $tipo_despacho);
                 actualizarDetalleActividad($pdo, $idActividad, $detalle);
                 header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?exito=creado");
             } else {
@@ -132,6 +146,7 @@ switch ($accion) {
             $telefono_usuario = $_POST['telefono_usuario'] ?? '';
             $estado           = $_POST['estado'] ?? 'Activo';
             $id_rol           = !empty($_POST['id_rol']) ? $_POST['id_rol'] : null;
+            $tipo_despacho    = resolverTipoDespacho($pdo, $id_rol, $_POST['tipo_despacho'] ?? '');
             $imagen_url       = $_POST['imagen_actual'] ?? '';
 
             if (isset($_FILES['imagen_url_usuario']) && $_FILES['imagen_url_usuario']['error'] === UPLOAD_ERR_OK) {
@@ -171,12 +186,13 @@ switch ($accion) {
                 $imagen_url, 
                 $nombreCompleto, 
                 $telefono_usuario, 
-                $contrasena
+                $contrasena, 
+                $tipo_despacho
             );
 
             if ($resultado) {
                 $nombreRol = obtenerNombreRol($pdo, $id_rol);
-                $detalle = "Actualizó al usuario: " . describirUsuario($nombreCompleto, $nombre_usuario, $cedula_usuario, $telefono_usuario, $nombreRol, $estado);
+                $detalle = "Actualizó al usuario: " . describirUsuario($nombreCompleto, $nombre_usuario, $cedula_usuario, $telefono_usuario, $nombreRol, $estado, $tipo_despacho);
                 actualizarDetalleActividad($pdo, $idActividad, $detalle);
                 header("Location: " . BASE_URL . "/modules/usuarios/views/usuarios.php?exito=actualizado");
             } else {

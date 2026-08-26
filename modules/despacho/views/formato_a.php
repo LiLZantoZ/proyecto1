@@ -16,7 +16,8 @@ $pagina   = (int) ($_GET['pagina'] ?? 1);
 $resultado = obtenerFormatoAPaginado($pdo, $busqueda, $pagina);
 $placas    = obtenerPlacasProgramadas($pdo);
 
-$totalRegistros = (int) $pdo->query("SELECT COUNT(*) FROM despacho_formato_a")->fetchColumn();
+// Sin contar los eliminados: acá se listan solo los vigentes (los anulados siguen en el Historial)
+$totalRegistros = (int) $pdo->query("SELECT COUNT(*) FROM despacho_formato_a WHERE anulado = 0")->fetchColumn();
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
@@ -70,9 +71,14 @@ if (!empty($imagenBD)) {
                 <thead>
                     <tr>
                         <th>Placa</th>
-                        <th>Fecha de Cargue</th>
-                        <th>Conductor</th>
-                        <th>Transportadora</th>
+                        <!-- Estas tres reemplazaron a Fecha de Cargue / Conductor / Transportadora
+                             (pedido del usuario 2026-08-21): esos campos ya no se cargan desde el
+                             sistema —se llenan a mano sobre la hoja impresa— así que la columna
+                             mostraba siempre "—". Ahora se ven los pedidos que lleva el vehículo,
+                             con los mismos rótulos de la hoja del Excel. -->
+                        <th class="text-center">Número Clientes</th>
+                        <th>N° de Factura</th>
+                        <th>Nombre del Cliente</th>
                         <th class="text-center">Pedidos</th>
                         <th class="text-center">Peso</th>
                         <th class="text-center">Cajas</th>
@@ -85,9 +91,28 @@ if (!empty($imagenBD)) {
                         <?php foreach ($resultado['filas'] as $f): ?>
                             <tr>
                                 <td><strong><?php echo htmlspecialchars($f['placa']); ?></strong></td>
-                                <td style="white-space: nowrap;"><?php echo !empty($f['fecha_cargue']) ? date('d/m/Y', strtotime($f['fecha_cargue'])) : '—'; ?></td>
-                                <td><?php echo htmlspecialchars($f['conductor'] ?? '—'); ?></td>
-                                <td><?php echo htmlspecialchars($f['empresa_transportadora'] ?? '—'); ?></td>
+                                <?php
+                                // Un control lleva varios pedidos: cada celda apila una línea por
+                                // pedido para que las tres columnas se lean en paralelo.
+                                $pedidosDelControl = $f['pedidos'] ?? [];
+                                ?>
+                                <td class="text-center">
+                                    <?php foreach ($pedidosDelControl as $ped): ?>
+                                        <div class="linea-pedido-fa"><?php echo $ped['consecutivo'] !== null ? (int) $ped['consecutivo'] : '—'; ?></div>
+                                    <?php endforeach; ?>
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <?php foreach ($pedidosDelControl as $ped): ?>
+                                        <div class="linea-pedido-fa"><strong><?php
+                                            echo htmlspecialchars($ped['referencia'] . ($ped['parte'] !== '' ? '-' . $ped['parte'] : ''));
+                                        ?></strong></div>
+                                    <?php endforeach; ?>
+                                </td>
+                                <td style="min-width: 200px;">
+                                    <?php foreach ($pedidosDelControl as $ped): ?>
+                                        <div class="linea-pedido-fa"><?php echo htmlspecialchars($ped['cliente'] ?? ''); ?></div>
+                                    <?php endforeach; ?>
+                                </td>
                                 <td class="text-center"><?php echo (int) $f['cantidad_pedidos']; ?></td>
                                 <td class="text-center"><?php echo number_format((float) $f['peso_total'], 1); ?></td>
                                 <td class="text-center"><?php echo number_format((float) $f['cajas_total'], 0); ?></td>
@@ -95,6 +120,12 @@ if (!empty($imagenBD)) {
                                 <td class="actions-cell">
                                     <a href="#" class="btn-action btn-ver-formato-a" title="Ver / Imprimir" data-id="<?php echo (int) $f['id_formato_a']; ?>">
                                         <i class="fa-solid fa-eye"></i>
+                                    </a>
+                                    <span class="separator">|</span>
+                                    <!-- Descarga directa: es un <a> normal, no pasa por JS -->
+                                    <a class="btn-action btn-pdf-formato-a" title="Descargar PDF"
+                                       href="<?php echo BASE_URL; ?>/modules/despacho/controller_despacho.php?accion=descargar_formato_a_pdf&id=<?php echo (int) $f['id_formato_a']; ?>">
+                                        <i class="fa-solid fa-file-pdf"></i>
                                     </a>
                                     <span class="separator">|</span>
                                     <a href="#" class="btn-action btn-editar-formato-a" title="Editar"

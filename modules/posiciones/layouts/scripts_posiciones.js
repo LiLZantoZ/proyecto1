@@ -86,6 +86,8 @@ function abrirModalDetalles(posicion) {
         const btnAgregar = document.querySelector('.btn-modal-agregar');
         const btnEditar = document.querySelector('.btn-modal-editar');
         const btnEliminarDetalle = document.querySelector('.btn-modal-eliminar-detalle');
+        // Puede no existir: solo se dibuja si el usuario además puede eliminar productos
+        const btnLlevarPicking = document.querySelector('.btn-modal-llevar-picking');
 
         // Limpiar formulario por defecto
         if (inputSku) inputSku.value = '';
@@ -132,6 +134,7 @@ function abrirModalDetalles(posicion) {
                         if (btnAgregar) btnAgregar.style.display = 'none';
                         if (btnEditar) btnEditar.style.display = 'inline-block';
                         if (btnEliminarDetalle) btnEliminarDetalle.style.display = 'inline-block';
+                        if (btnLlevarPicking) btnLlevarPicking.style.display = 'inline-block';
                     } else {
                         // Si está libre: Mostrar solo Agregar, ocultar Editar y Eliminar
                         bloquearCamposDetalles(false, inputSku, inputCajas, checkEstiba, inputFecha, textObs, inputLote);
@@ -139,6 +142,7 @@ function abrirModalDetalles(posicion) {
                         if (btnAgregar) btnAgregar.style.display = 'inline-block';
                         if (btnEditar) btnEditar.style.display = 'none';
                         if (btnEliminarDetalle) btnEliminarDetalle.style.display = 'none';
+                        if (btnLlevarPicking) btnLlevarPicking.style.display = 'none';
                     }
                 })
                 .catch(error => console.error('Error al consultar detalles:', error));
@@ -169,6 +173,35 @@ function confirmarEliminarDetalle() {
                 const inputs = form.querySelectorAll('input, textarea');
                 inputs.forEach(input => input.disabled = false);
 
+                form.submit();
+            }
+        }
+    });
+}
+
+// Llevar a picking: la estiba sale de la posición Y su registro sale de Administrar Productos.
+// Se avisa lo segundo de forma explícita porque es lo que la diferencia de "Sacar Estiba" y no
+// hay forma de deshacerlo desde esta pantalla.
+function confirmarLlevarAPicking() {
+    Swal.fire({
+        title: '¿Llevar esta estiba a picking?',
+        html: 'La posición queda <strong>libre</strong> y el producto <strong>sale del listado ' +
+              'de Administrar Productos</strong>.<br><br>Se retira un solo registro: el de esta ' +
+              'estiba, no los demás del mismo SKU y lote.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#3085d6',
+        confirmButtonText: 'Sí, llevar a picking',
+        cancelButtonText: 'Cancelar'
+    }).then((result) => {
+        if (result.isConfirmed) {
+            const form = document.getElementById('formAgregarProductoPosicion');
+            if (form) {
+                form.action = '../controller_posiciones.php?accion=llevar_a_picking';
+                // Los campos van deshabilitados mientras se ve el detalle: se habilitan para que
+                // el form se envíe completo, igual que hace confirmarEliminarDetalle().
+                form.querySelectorAll('input, textarea').forEach(input => input.disabled = false);
                 form.submit();
             }
         }
