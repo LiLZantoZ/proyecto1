@@ -1,0 +1,309 @@
+/* =========================================
+   ÁREA DE CONTENIDO Y CAJA DE BIENVENIDA
+   ========================================= */
+
+/* Contenedor que ocupa el resto de la pantalla al lado del sidebar */
+.content-area {
+    flex-grow: 1; /* Hace que ocupe todo el ancho restante después del sidebar */
+    display: flex;
+    justify-content: center; /* Centra la caja blanca horizontalmente */
+    height: 100vh;
+    /* Con la galería de marcas el contenido puede pasar de 100vh. Sin este overflow quedaba
+       recortado arriba y abajo sin forma de llegar a él (mismo problema que tenía el body). */
+    overflow-y: auto;
+
+    /* `safe center` en vez de `center` a secas: centrado normal cuando el contenido entra, pero
+       cuando NO entra se alinea al inicio en vez de desbordar hacia arriba, que es donde el
+       scroll no llega y el contenido queda inalcanzable. La primera línea es el respaldo para
+       navegadores que no entiendan la palabra `safe`. */
+    align-items: center;
+    align-items: safe center;
+    position: relative;
+    /* Nota: la foto de fondo del body (bodega_racks.jpg con su velo verde) se ve a través de
+       este contenedor, que es transparente a propósito. */
+}
+
+
+/* Estilos internos para los textos de bienvenida */
+
+.welcome-box h1 {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #144534;         /* Verde corporativo */
+    font-size: 22px;        /* Tamaño estilizado y proporcional */
+    font-weight: 700;       /* Negrita nítida */
+    line-height: 1.35;      /* Interlineado óptimo para evitar que las líneas se peguen */
+    letter-spacing: -0.3px; /* Espaciado moderno entre letras */
+    margin-top: 0;
+    margin-bottom: 14px;
+}
+
+/* Texto secundario (Tu rol en el sistema...) */
+.welcome-box p {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #6b7280;         /* Gris sutil y profesional */
+    font-size: 15px;        /* Tamaño claro y legible */
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: -0.1px;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+/* Resalte en negrita del rol (Administrador) */
+.welcome-box p strong {
+    color: #000000;         /* Negro suave de alto contraste */
+    font-weight: 700;
+}
+
+.welcome-box {
+    background-color: #ffffff;
+    padding: 40px 50px;
+    border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+    text-align: center;
+    max-width: 500px;
+    width: 90%;
+    z-index: 10;
+    box-sizing: border-box;
+
+    /* 2. Mueve la caja blanca 2 cm a la izquierda en perfecta sincronía */
+    transform: translateX(-4cm);
+}
+
+/* =========================================
+   FOTOGRAFÍAS DE MARCA
+   ========================================= */
+
+/* Logo con lema en las dos pantallas de entrada (selección de rol e inicio de sesión).
+   El ancho tope evita que en pantallas grandes el logo quede más ancho que el texto de abajo. */
+.marca-logo-lema {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+    margin: 0 auto 22px;
+}
+
+/* Franja de marcas al pie de la selección de rol. El collage es casi cuadrado (666x715), así que
+   el ancho se mantiene chico a propósito: a 260 px crecía 279 px de alto y empujaba la tarjeta
+   fuera de la pantalla. */
+.marcas-pie {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid #e5e7eb;
+}
+
+.marcas-pie img {
+    display: block;
+    width: 100%;
+    max-width: 170px;
+    height: auto;
+    margin: 0 auto;
+}
+
+/* Foto de cabecera de los paneles de bienvenida. Los márgenes negativos cancelan el padding de
+   .welcome-box (40px arriba, 50px a los lados) para que la foto llegue al borde de la tarjeta en
+   vez de quedar flotando con un marco blanco alrededor. */
+.welcome-hero {
+    display: block;
+    width: calc(100% + 100px);
+    margin: -40px -50px 26px;
+    /* Antes 180px: con el ancho de la tarjeta (500px) y el ratio real de estas fotos (1600x1066,
+       3:2), a esa altura se recortaba casi la mitad del alto de la imagen. A 280px se ve mucho
+       más de la persona de arriba a abajo y sigue sin acercarse a la altura de la tarjeta. */
+    height: 280px;
+    object-fit: cover;
+    border-radius: 12px 12px 0 0;
+}
+
+/* En pantallas angostas .welcome-box reduce su padding lateral, así que la compensación cambia. */
+@media (max-width: 600px) {
+    .welcome-hero {
+        width: calc(100% + 60px);
+        margin: -40px -30px 22px;
+        height: 220px;
+    }
+}
+
+/* Columna del panel de inicio cuando lleva más de un bloque (saludo + portafolio).
+   .content-area centra un único hijo; con dos bloques sueltos cada uno se centraría por su cuenta
+   y quedarían de anchos distintos. Acá van los dos dentro de la misma columna, y se anula el
+   translateX(-4cm) de .welcome-box para que el saludo quede alineado con la galería. */
+.panel-inicio {
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 28px 20px;
+    box-sizing: border-box;
+}
+
+.panel-inicio .welcome-box {
+    max-width: none;
+    width: 100%;
+    transform: none;
+    text-align: center;
+}
+
+/* =========================================
+   PORTAFOLIO DE MARCAS (panel de bienvenida)
+   ========================================= */
+.portafolio-marcas {
+    background-color: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+    padding: 26px 30px 30px;
+    margin-top: 22px;
+    box-sizing: border-box;
+    text-align: left;
+}
+
+.portafolio-header {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 22px;
+}
+
+.portafolio-stand {
+    width: 130px;
+    height: 100px;
+    object-fit: cover;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.portafolio-header h2 {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color: #144534;
+    font-size: 19px;
+    font-weight: 700;
+    margin: 0 0 6px;
+    letter-spacing: -0.3px;
+}
+
+.portafolio-header p {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color: #6b7280;
+    font-size: 14px;
+    margin: 0;
+    line-height: 1.45;
+}
+
+/* auto-fill + minmax: las tarjetas se reacomodan solas según el ancho disponible, sin necesitar
+   un media query por cada tamaño de pantalla. */
+.portafolio-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 16px;
+}
+
+.portafolio-item {
+    margin: 0;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: #fafafa;
+    transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.portafolio-item:hover {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    transform: translateY(-2px);
+}
+
+/* `contain` y no `cover`: son fotos de producto sobre fondo claro; recortarlas cortaría los
+   envases y el logotipo de la marca, que es justo lo que hay que ver. */
+.portafolio-item img {
+    display: block;
+    width: 100%;
+    height: 118px;
+    object-fit: contain;
+    background-color: #ffffff;
+    padding: 6px;
+    box-sizing: border-box;
+}
+
+.portafolio-item figcaption {
+    padding: 9px 10px 11px;
+    text-align: center;
+    border-top: 1px solid #e5e7eb;
+}
+
+.portafolio-nombre {
+    display: block;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: #111827;
+    line-height: 1.3;
+}
+
+.portafolio-sku {
+    display: inline-block;
+    margin-top: 5px;
+    padding: 2px 9px;
+    border-radius: 12px;
+    background: #e8f5e9;
+    border: 1px solid #a5d6a7;
+    color: #2e7d32;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.portafolio-sku-linea {
+    background: #eef4fb;
+    border-color: #c2d6ea;
+    color: #2c4a68;
+}
+
+.portafolio-sku-vacio {
+    background: #f3f4f6;
+    border-color: #d1d5db;
+    color: #6b7280;
+}
+
+@media (max-width: 600px) {
+    .portafolio-header { flex-direction: column; align-items: flex-start; }
+    .portafolio-stand  { width: 100%; height: 120px; }
+}
+
+/* =========================================
+   ESTILO PARA EL BOTÓN DE CERRAR SESIÓN
+   ========================================= */
+.nav-link-logout {
+    margin-top: auto; /* Empuja el elemento al fondo del contenedor vertical */
+    color: #dc2626;   /* Color rojo */
+    font-weight: 700; /* Negrita resaltada igual que el menú principal */
+}
+
+/* Efecto Hover rojo suave */
+.nav-link-logout:hover {
+    background-color: #fef2f2;
+    color: #991b1b;
+}
+
+/* Asegura que los elementos se alineen uno debajo del otro */
+.user-details {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+/* Estilo para el botón / enlace 'Editar Perfil' */
+.btn-edit-profile {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #144534; /* Verde corporativo acorde al diseño */
+    text-decoration: none;
+    transition: all 0.2s ease;
+}
+
+.btn-edit-profile:hover {
+    color: #0b281e;
+    text-decoration: underline;
+}
+

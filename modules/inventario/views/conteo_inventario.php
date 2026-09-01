@@ -52,16 +52,7 @@ $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
 
-$imagenDefault = 'https://i.blogs.es/2d5264/facebook-image/1366_2000.webp';
-if (!empty($imagenBD)) {
-    if (strpos($imagenBD, 'http') === 0 || strpos($imagenBD, '/') === 0) {
-        $imagenRuta = $imagenBD;
-    } else {
-        $imagenRuta = BASE_URL . '/' . ltrim($imagenBD, '/');
-    }
-} else {
-    $imagenRuta = $imagenDefault;
-}
+$imagenRuta = rutaImagenPerfil($imagenBD);
 
 ?>
 <!DOCTYPE html>
@@ -70,7 +61,7 @@ if (!empty($imagenBD)) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Confirmación De Inventario - Nutrium</title>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
+    <?php include ROOT_PATH . '/modules/inicio/layout/estilos.php'; ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>

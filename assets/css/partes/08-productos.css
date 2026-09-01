@@ -1,0 +1,525 @@
+/* =========================================================
+   ESTILOS DE ADMINISTRACIÓN DE PRODUCTOS (ESTILO TARJETA)
+   ========================================================= */
+
+/* Contenedor Principal / Tarjeta con Borde Verde Completo */
+.card-productos-container {
+    flex-grow: 1;
+    align-self: flex-start;
+    margin: 15px 25px 25px 10px;
+    padding: 30px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    max-height: calc(100vh - 40px);
+    
+    /* Efecto Tarjeta */
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-radius: 16px;
+    border: 3.5px solid #2e7d32; /* Marco verde idéntico */
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* --- 1. CABECERA --- */
+.productos-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.productos-header h2 {
+    font-size: 24px;
+    font-weight: 700;
+    color: #1f2937;
+    margin: 0;
+}
+
+/* Botón Verde Corporativo */
+.btn-crear-producto {
+    background-color: #2e7d32;
+    color: #ffffff;
+    border: 1px solid #1b4d1f;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+
+.btn-crear-producto:hover {
+    background-color: #1b4d1f;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Botones de filtro por semáforo de vencimiento (Administrar Productos) — mismos colores que
+   .semaforo-vencimiento/.fila-semaforo-*, para que el botón se reconozca de inmediato con la fila
+   que filtra. Toggle: un clic activa el filtro (.activo), otro clic sobre el mismo lo quita. */
+.btn-filtro-semaforo {
+    color: #ffffff;
+    border: 2px solid transparent;
+    padding: 9px 18px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+
+.btn-filtro-semaforo:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.btn-filtro-semaforo.activo {
+    border-color: #1f2937;
+    box-shadow: 0 0 0 2px #ffffff inset, 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+.btn-filtro-semaforo.rojo { background-color: #e53935; }
+.btn-filtro-semaforo.amarillo { background-color: #f9a825; }
+.btn-filtro-semaforo.verde { background-color: #2e7d32; }
+
+/* Separador vertical entre grupos de botones de una cabecera (ej. Administrar Productos: crear
+   vs. ver/exportar/filtrar) — una barra "|" discreta, alineada con la altura de los botones. */
+.separador-botones-header {
+    display: inline-block;
+    width: 1px;
+    align-self: stretch;
+    background-color: #d1d5db;
+    margin: 0 4px;
+}
+
+/* --- 2. BARRA DE BÚSQUEDA --- */
+.search-container-productos {
+    position: relative;
+    margin-bottom: 25px;
+    width: 100%;
+}
+
+.search-input-productos {
+    width: 100%;
+    padding: 12px 15px 12px 42px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #374151;
+    background-color: #ffffff;
+    box-sizing: border-box;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.search-input-productos::placeholder {
+    color: #9ca3af;
+    font-weight: 400;
+}
+
+.search-input-productos:focus {
+    border-color: #2e7d32;
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+.search-icon-productos {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9ca3af;
+    font-size: 16px;
+}
+
+/* --- 3. TABLA DE PRODUCTOS --- */
+/* Tablas con muchas columnas (Programación tiene 14, Corte 10). Sin un ancho mínimo, el navegador
+   comprime las columnas hasta volverlas ilegibles ANTES de desbordar, así que la barra de scroll
+   nunca aparece: se prefiere que la tabla mantenga un ancho cómodo y se desplace. */
+.tabla-productos.tabla-ancha {
+    min-width: 1180px;
+}
+
+/* `overflow-x: auto` y NO `overflow: hidden`: con hidden, una tabla más ancha que la pantalla
+   quedaba recortada y sin forma de llegar a las últimas columnas (le pasaba a Programación, que
+   tiene 14). Es el mismo criterio que .table-container, que ya scrolleaba bien. El redondeo de
+   esquinas se sigue respetando porque el desbordamiento se recorta igual en el eje horizontal. */
+.table-container-productos {
+    border-radius: 10px;
+    overflow-x: auto;
+    border: 1px solid #e5e7eb;
+    background: #ffffff;
+}
+
+/* La tabla de Productos ya no redefine su propia apariencia aquí — usa las reglas
+   compartidas de .tabla-productos junto con .styled-table (línea ~646) para verse
+   igual que la tabla de Administrar Usuarios (mismo padding, alineación a la
+   izquierda y encabezados que envuelven a dos líneas en vez de forzar una sola). */
+
+/* Badges de Estado */
+.badge-estado {
+    font-weight: 600;
+    color: #374151;
+}
+
+/* --- BANDEJA DE PRODUCTOS NUEVOS (solo en la pantalla de Notificaciones) ---
+   Verde = el producto todavía no se pasó al Formato Conciliador; sin color = ya está registrado.
+   Este sombreado vive ÚNICAMENTE acá: Administrar Productos no cambia de aspecto para ningún rol,
+   y la sección entera depende del permiso notificaciones_productos_nuevos. */
+.tabla-productos tbody tr.fila-sin-conciliar {
+    background-color: var(--verde-claro);
+}
+
+.badge-estado.sin-conciliar {
+    color: #1b5e20;
+}
+
+.badge-estado.registrado {
+    color: #9ca3af;
+    font-weight: 500;
+}
+
+/* Quién pasó el producto al Formato Conciliador. Va en una línea aparte y en gris para que la
+   columna se siga leyendo de un vistazo como "registrado / sin registrar" y el nombre sea el
+   detalle, no el dato principal. */
+.responsable-conciliador {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #6b7280;
+}
+
+/* --- RECONCILIACIÓN (Confirmación de Inventario) ---
+   Dashboard = réplica exacta de la cuadrícula de la hoja "ORIGINAL" del Excel real
+   (5 grupos de columnas UNIDADES/COSTO/SAP/FÍSICO/INDICADOR + Total SKU), no un rediseño
+   propio — por eso es una tabla normal (.styled-table) con clases solo para las celdas
+   que en el Excel llevan relleno de color. */
+.reconciliacion-dashboard-excel th {
+    white-space: nowrap;
+}
+
+.reconciliacion-dashboard-excel td {
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.celda-positiva {
+    background-color: #eaf6ec;
+    color: #1b5e20;
+}
+
+.celda-negativa {
+    background-color: #fdecea;
+    color: #b91c1c;
+}
+
+.celda-diferencia {
+    background-color: #eaf6ec;
+    color: #1b5e20;
+}
+
+.celda-indicador {
+    background-color: #eaf6ec;
+    color: #1b5e20;
+}
+
+.valor-positivo {
+    color: #2e7d32;
+    font-weight: 700;
+}
+
+.valor-negativo {
+    color: #d32f2f;
+    font-weight: 700;
+}
+
+.badge-observacion {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 12px;
+}
+
+.badge-observacion.ok {
+    background-color: #e8f5e9;
+    color: #1b5e20;
+}
+
+.badge-observacion.sobrante {
+    background-color: #eef2ff;
+    color: #3730a3;
+}
+
+.badge-observacion.faltante {
+    background-color: #fef2f2;
+    color: #b91c1c;
+}
+
+.badge-movimiento {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.badge-movimiento.ingreso {
+    background-color: #f0fdf4;
+    color: #2e7d32;
+}
+
+.badge-movimiento.salida {
+    background-color: #fef2f2;
+    color: #d32f2f;
+}
+
+/* --- 4. ACCIONES EN TABLA --- */
+.acciones-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.btn-accion-icon {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    padding: 2px 4px;
+    transition: opacity 0.2s, transform 0.1s;
+}
+
+.btn-accion-icon:hover {
+    opacity: 0.75;
+    transform: scale(1.1);
+}
+
+.btn-accion-icon.btn-editar {
+    color: #2563eb; /* Azul */
+}
+
+.btn-accion-icon.btn-eliminar {
+    color: #dc2626; /* Rojo */
+}
+
+.divider-acciones {
+    color: #d1d5db;
+    font-size: 14px;
+    user-select: none;
+}
+
+/* Mensaje sin registros */
+.sin-registros {
+    padding: 30px !important;
+    color: #9ca3af;
+    font-style: italic;
+}
+
+/* =========================================================
+   MODAL ESTILO LIMPIO (TIPO USUARIOS)
+   ========================================================= */
+
+/* Fondo oscuro con desenfoque (Backdrop) */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(4px);
+    display: none; /* Oculto por defecto, se activa con JS (.active) */
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+.modal-overlay.active {
+    display: flex;
+    opacity: 1;
+}
+
+/* Tarjeta Blanca Principal */
+.modal-card {
+    background: #ffffff;
+    width: 100%;
+    max-width: 620px;
+    max-height: 90vh;
+    border-radius: 12px;
+    border: none;
+    box-shadow: 0 15px 30px rgba(0, 0, 0, 0.18);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transform: translateY(-15px);
+    transition: transform 0.25s ease;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.modal-overlay.active .modal-card {
+    transform: translateY(0);
+}
+
+/* Cabecera Blanca con Línea Divisoria */
+.modal-header {
+    background-color: #ffffff;
+    padding: 20px 26px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+.modal-header h3 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: #263238; /* Azul pizarra oscuro idéntico a la imagen */
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* Botón "X" de cerrar gris */
+.btn-close-modal {
+    background: transparent;
+    border: none;
+    color: #64748b;
+    font-size: 24px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1;
+    transition: color 0.2s, transform 0.15s;
+}
+
+.btn-close-modal:hover {
+    color: #1e293b;
+    transform: scale(1.1);
+}
+
+/* Formulario Interior */
+.modal-form {
+    padding: 24px 26px 20px;
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* Distribución en Grid de 2 Columnas */
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px 20px;
+}
+
+@media (max-width: 576px) {
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Contenedores de cada Campo */
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.form-group label {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a; /* Texto oscuro y en negrita para las etiquetas */
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.form-group label .required {
+    color: #dc2626;
+    margin-left: 2px;
+}
+
+/* Inputs y Selects */
+.form-group input,
+.form-group select {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #1e293b;
+    background-color: #ffffff;
+    box-sizing: border-box;
+    outline: none;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-group input::placeholder {
+    color: #9ca3af;
+    font-weight: 400;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+/* Contenedor de Botones (Pie con línea divisoria) */
+.modal-actions {
+    margin-top: 24px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 18px;
+    flex-shrink: 0;
+}
+
+/* Botón Cerrar (Gris pizarra) */
+.btn-cancelar-modal {
+    background-color: #64748b;
+    color: #ffffff;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    transition: background-color 0.2s, transform 0.1s;
+}
+
+.btn-cancelar-modal:hover {
+    background-color: #475569;
+}
+
+/* Botón Guardar / Agregar (Verde vibrante idéntico a "Agregar Usuario") */
+.btn-guardar-modal {
+    background-color: #16a34a;
+    color: #ffffff;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    transition: background-color 0.2s, transform 0.1s;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+

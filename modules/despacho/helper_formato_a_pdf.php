@@ -7,7 +7,7 @@
 // valores ya resueltos) en vez del modo interactivo que llena el JS.
 //
 // El CSS va incrustado y recortado a las reglas .fa-*: dompdf tiene que parsear todo lo que se le
-// pase, y darle assets/css/style.css entero (4.000+ líneas, con flexbox y variables que no
+// pase, y darle las hojas de assets/css/partes/ enteras (5.500+ líneas en total, con flexbox y variables que no
 // entiende) lo vuelve lento y propenso a fallar.
 
 require_once __DIR__ . '/../../vendor/autoload.php';
@@ -138,7 +138,7 @@ function datosHojaFormatoA(array $f) {
 }
 
 // CSS de la hoja, recortado a lo que dompdf necesita y entiende.
-// Los colores y medidas son los mismos que las reglas .fa-* de assets/css/style.css.
+// Los colores y medidas son los mismos que las reglas .fa-* de assets/css/partes/14-despacho.css.
 function cssHojaFormatoAPdf() {
     return <<<'CSS'
 @page { margin: 8mm; }

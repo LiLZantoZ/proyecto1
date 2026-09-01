@@ -1,0 +1,173 @@
+/* ==========================================================================
+   RÓTULO DE PRODUCCIÓN (Formato Conciliador)
+   Réplica de la hoja "ROTULO" del Excel de notificación de producción.
+   Medidas tomadas 1:1 del original: la hoja mide 27.7cm x 17.6cm (misma
+   proporción que el rango B1:M22 del Excel) y cada bloque conserva el mismo
+   cuerpo de letra en pt que tenía allá, para que impreso salga idéntico.
+   ========================================================================== */
+
+.rotulo-hoja {
+    width: 27.7cm;
+    height: 17.6cm;
+    /* Sin esto, al ser hijo flex de .rotulo-escala el navegador lo encoge para que entre en el
+       modal y se pierde la proporción real del rótulo (27.7 x 17.6 cm). El tamaño visible en
+       pantalla lo maneja el scale() del contenedor, no el ancho del elemento. */
+    flex-shrink: 0;
+    display: grid;
+    /* Anchos reales del Excel: columnas B..L = 123.63 unidades, M = 26 */
+    grid-template-columns: 82.6% 17.4%;
+    /* Alturas reales del Excel, normalizadas sobre 498.75pt totales */
+    grid-template-rows: 7.37% 26.5% 5.4% 28.6% 4.5% 27.7%;
+    background: #ffffff;
+    box-sizing: border-box;
+}
+
+.rotulo-celda {
+    border: 2px solid #000000;
+    /* Los bordes internos se comparten para no duplicar grosor */
+    margin: -1px 0 0 -1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    padding: 2px 6px;
+    box-sizing: border-box;
+    font-family: Calibri, 'Segoe UI', sans-serif;
+    font-weight: bold;
+    color: #000000;
+    line-height: 1;
+}
+
+/* Etiquetas (SKU / LOTE / FECHA VENCIMIENTO / Descripción / Día Juliano / N° Cajas) */
+.rotulo-lbl { font-size: 22pt; }
+.rotulo-hoja > .rotulo-lbl:nth-child(even) { font-size: 18pt; } /* etiquetas del bloque derecho */
+
+/* La etiqueta SKU comparte fila con la fecha de emisión, como en el original */
+.rotulo-lbl-sku {
+    justify-content: space-between;
+    padding: 2px 14px;
+}
+
+.rotulo-fecha-hoy {
+    font-size: 14pt;
+    font-weight: bold;
+}
+
+/* Valores — mismos cuerpos que el Excel */
+.rotulo-val-sku     { font-size: 170pt; }
+.rotulo-val-lote    { font-size: 140pt; }
+.rotulo-val-venc    { font-size: 100pt; }
+.rotulo-val-cajas   { font-size: 72pt; }
+.rotulo-val-desc    { font-size: 21pt; }
+.rotulo-val-juliano { font-size: 24pt; }
+
+/* Los textos largos del bloque derecho sí pueden partirse en varias líneas */
+.rotulo-val-desc,
+.rotulo-val-juliano {
+    white-space: normal;
+    line-height: 1.15;
+}
+
+/* Valores grandes: siempre en una sola línea.
+   line-height reducido a propósito — con line-height:1 la caja de línea mide lo mismo que el
+   cuerpo de la letra (incluyendo espacio para ascendentes/descendentes que estos valores no
+   usan, son dígitos y mayúsculas), y el texto quedaba recortado por el overflow:hidden de la
+   celda. Bajando la altura de línea el glifo se sigue viendo del MISMO tamaño que en el Excel,
+   pero su caja entra en la celda. */
+.rotulo-val-sku,
+.rotulo-val-lote,
+.rotulo-val-venc,
+.rotulo-val-cajas {
+    white-space: nowrap;
+    line-height: 0.75;
+}
+
+/* ---- Vista previa en pantalla: el rótulo real (27.7cm) no entra en un modal,
+        así que se escala. Al imprimir se quita la escala (ver @media print). ---- */
+.rotulo-escala {
+    transform: scale(0.62);
+    transform-origin: top center;
+    /* Compensa el hueco que deja el escalado para que el modal no quede con
+       un espacio vacío enorme debajo del rótulo */
+    height: calc(17.6cm * 0.62);
+    display: flex;
+    justify-content: center;
+}
+
+.rotulo-scroll {
+    overflow-x: auto;
+    overflow-y: auto;
+}
+
+.modal-container-rotulo {
+    max-width: 760px;
+}
+
+.rotulo-nota {
+    margin: 14px 0 0;
+    font-size: 13px;
+    color: #6b7280;
+    text-align: center;
+}
+
+.rotulo-nota.rotulo-nota-alerta {
+    color: #c77700;
+    font-weight: 600;
+}
+
+/* Botón "Generar Rótulo" de la tabla */
+.btn-rotulo {
+    background-color: #2e7d32;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background-color 0.2s ease;
+    white-space: nowrap;
+}
+
+.btn-rotulo:hover { background-color: #1b4d1f; }
+
+/* ==========================================================================
+   IMPRESIÓN DEL RÓTULO
+   Al imprimir se oculta TODO menos el rótulo, y este sale a tamaño real
+   (sin la escala de la vista previa), en una hoja horizontal.
+   ========================================================================== */
+@media print {
+    /* Oculta toda la aplicación (sidebar, tablas, campana, el modal entero...) MENOS el
+       contenedor de impresión. Ojo: un elemento con un ancestro en display:none no se puede
+       volver a mostrar desde el descendiente — por eso el JS MUEVE el rótulo a
+       #rotulo-print-area (hijo directo de <body>) antes de imprimir, y lo devuelve después. */
+    body.imprimiendo-rotulo > *:not(#rotulo-print-area) { display: none !important; }
+
+    #rotulo-print-area {
+        display: block !important;
+        position: absolute;
+        top: 0;
+        left: 0;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Sin escala al imprimir: el rótulo sale a tamaño real (27.7cm x 17.6cm) */
+    #rotulo-print-area .rotulo-hoja {
+        transform: none !important;
+        page-break-inside: avoid;
+    }
+
+    @page {
+        size: landscape;
+        margin: 8mm;
+    }
+}
+
+/* Fuera de impresión el contenedor no ocupa lugar ni se ve */
+#rotulo-print-area { display: none; }
+

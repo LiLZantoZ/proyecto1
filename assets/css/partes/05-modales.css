@@ -1,0 +1,375 @@
+/* ==========================================================================
+   5. OVERLAY Y CONTENEDOR GENÉRICO DE MODAL (Agregar / Editar)
+   ========================================================================== */
+
+/* OJO: esta NO es la definición que manda. `.modal-overlay` está escrita tres veces en el
+   proyecto —acá, en 07-posiciones.css y en 08-productos.css— y como las tres tienen la misma
+   especificidad, gana la última que se carga: la de 08-productos.css, que trae `display: none`
+   junto con `opacity: 0`.
+
+   Consecuencia práctica: un modal SIEMPRE se abre poniéndole la clase `.active`, nunca tocando
+   `style.display` desde JavaScript. Con `display` se gana el `none` pero queda el `opacity: 0`,
+   y el modal aparece perfectamente transparente — o sea, invisible, como si el botón estuviera
+   roto. Ver assets/css/partes/LEEME.md. */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(20, 30, 22, 0.55);
+    display: none; /* Oculto por defecto para que aparezca solo al activarse con JS */
+    align-items: center;
+    justify-content: center;
+    z-index: 9999; /* Z-index alto para evitar solapamientos con el margen negativo */
+    padding: 20px;
+}
+
+/* Soporte para mostrar el overlay mediante clases de control en JS */
+.modal-overlay.active,
+.modal-overlay.show {
+    display: flex;
+}
+
+.modal-container {
+    background: var(--blanco);
+    border-radius: var(--radio-medio);
+    width: 100%;
+    max-width: 620px;
+    max-height: 90vh;
+    box-shadow: var(--sombra-modal);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* ---- Cabecera del modal ---- */
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 28px;
+    border-bottom: 1px solid #eee;
+    flex-shrink: 0;
+}
+
+.modal-header h2 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    color: #1a1a1a;
+}
+
+.modal-close-btn {
+    background: none;
+    border: none;
+    font-size: 24px;
+    line-height: 1;
+    color: #999;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 50%;
+    transition: var(--transicion);
+}
+
+.modal-close-btn:hover {
+    background: #f2f2f2;
+    color: #333;
+}
+
+/* ---- Cuerpo / formulario (con scroll) ---- */
+
+.modal-form {
+    padding: 24px 28px;
+    overflow-y: auto;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 28px;
+}
+
+.form-column {
+    display: flex;
+    flex-direction: column;
+}
+
+.form-group {
+    margin-bottom: 18px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #333;
+}
+
+.form-group input[type="text"],
+.form-group input[type="password"],
+.form-group input[type="date"],
+.form-group select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 14px;
+    border: 1px solid var(--gris-borde);
+    border-radius: var(--radio-chico);
+    font-size: 14px;
+    color: var(--gris-texto);
+    background: var(--blanco);
+    outline: none;
+    transition: var(--transicion);
+}
+
+.form-group input[type="text"]:focus,
+.form-group input[type="password"]:focus,
+.form-group input[type="date"]:focus,
+.form-group select:focus {
+    border-color: var(--verde-primario);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.12);
+}
+
+.form-group input[type="text"][readonly] {
+    background: var(--gris-fondo);
+    color: var(--gris-suave);
+    cursor: not-allowed;
+}
+
+.form-group input[type="file"] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px;
+    border: 1px dashed var(--gris-borde);
+    border-radius: var(--radio-chico);
+    font-size: 13px;
+    color: var(--gris-suave);
+    background: var(--gris-fondo);
+    cursor: pointer;
+}
+
+.form-group input[type="file"]::file-selector-button {
+    background: var(--verde-primario);
+    color: var(--blanco);
+    border: none;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-right: 10px;
+    cursor: pointer;
+    transition: var(--transicion);
+}
+
+.form-group input[type="file"]::file-selector-button:hover {
+    background: var(--verde-hover);
+}
+
+.form-text {
+    display: block;
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: #888;
+}
+
+#edit_preview_imagen {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+#edit_texto_imagen_actual {
+    color: var(--gris-suave);
+}
+
+.modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 18px 28px;
+    border-top: 1px solid #eee;
+    background: var(--gris-fondo);
+    flex-shrink: 0;
+}
+
+.btn-cerrar {
+    background: #455a64;
+    color: var(--blanco);
+    border: none;
+    padding: 11px 22px;
+    border-radius: var(--radio-chico);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transicion);
+}
+
+.btn-cerrar:hover {
+    background: #37474f;
+}
+
+.btn-agregar-usuario {
+    background: var(--verde-primario);
+    color: var(--blanco);
+    border: none;
+    padding: 11px 24px;
+    border-radius: var(--radio-chico);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(46, 125, 50, 0.3);
+    transition: var(--transicion);
+}
+
+.btn-agregar-usuario:hover {
+    background: var(--verde-hover);
+}
+
+/* ==========================================================================
+   6. MODAL DE RENDIMIENTO (Corregido: Ancho y estructura flex)
+   ========================================================================== */
+
+.modal-container-detalles {
+    background: var(--blanco);
+    border-radius: var(--radio-medio);
+    width: 100%;
+    max-width: 680px; /* Corregido: Se agregó ancho para que no colapse */
+    box-shadow: var(--sombra-modal);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    max-height: 85vh;
+}
+
+.modal-header-detalles {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 26px;
+    border-bottom: 1px solid #eee;
+    flex-shrink: 0;
+}
+
+.modal-header-detalles h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #1a1a1a;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.btn-close-detalles {
+    background: none;
+    border: none;
+    font-size: 22px;
+    line-height: 1;
+    color: #999;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 50%;
+    transition: var(--transicion);
+}
+
+.btn-close-detalles:hover {
+    background: #f2f2f2;
+    color: #333;
+}
+
+.modal-body-detalles {
+    padding: 24px 28px; /* Corregido: Se agregó padding para el contenido */
+    overflow-y: auto;   /* Corregido: Permite scroll si el contenido es extenso */
+    background: var(--gris-fondo);
+    flex: 1;
+}
+
+.modal-footer-detalles {
+    display: flex;
+    justify-content: flex-end;
+    padding: 16px 26px;
+    border-top: 1px solid #eee;
+    background: var(--blanco);
+    flex-shrink: 0;
+}
+
+.btn-modal-cerrar {
+    background: #455a64;
+    color: var(--blanco);
+    border: none;
+    padding: 10px 22px;
+    border-radius: var(--radio-chico);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transicion);
+}
+
+.btn-modal-cerrar:hover {
+    background: #37474f;
+}
+
+/* ==========================================================================
+   7. SCROLLBAR PERSONALIZADO
+   ========================================================================== */
+
+.modal-form::-webkit-scrollbar,
+.modal-body-detalles::-webkit-scrollbar {
+    width: 8px;
+}
+
+.modal-form::-webkit-scrollbar-track,
+.modal-body-detalles::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.modal-form::-webkit-scrollbar-thumb,
+.modal-body-detalles::-webkit-scrollbar-thumb {
+    background: var(--verde-borde);
+    border-radius: 10px;
+}
+
+.modal-form::-webkit-scrollbar-thumb:hover,
+.modal-body-detalles::-webkit-scrollbar-thumb:hover {
+    background: var(--verde-primario);
+}
+
+/* ==========================================================================
+   8. RESPONSIVE
+   ========================================================================== */
+
+@media (max-width: 768px) {
+    .content-area-crud {
+        padding: 20px;
+        border-radius: 16px;
+        margin: 12px;
+    }
+
+    .crud-header {
+        flex-direction: column;
+        align-items: flex-start;
+        /* En columna (título arriba, botón abajo) ya no compiten por la misma fila con la
+           campana flotante, así que no hace falta el padding-right reservado para escritorio. */
+        padding-right: 0;
+    }
+
+    .btn-agregar {
+        width: 100%;
+        text-align: center;
+    }
+
+    /* .table-container ya tiene overflow-x:auto en todos los tamaños (ver regla base más
+       arriba) — acá solo se fuerza un ancho mínimo para que las columnas no se aplasten
+       demasiado en pantallas angostas, dejando que el scroll horizontal haga el resto. */
+    .styled-table,
+    .tabla-productos {
+        min-width: 700px;
+    }
+
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .modal-container,
+    .modal-container-detalles {
+        max-height: 95vh;
+    }
+}
+

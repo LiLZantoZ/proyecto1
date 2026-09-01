@@ -1,0 +1,43 @@
+/* =========================================
+   ESTILOS PRINCIPALES DE TRAZABILIDAD
+   (mismo contenedor con scroll interno que Posiciones)
+   ========================================= */
+.content-area-trazabilidad {
+    flex-grow: 1;
+    align-self: flex-start;
+    margin: 15px 25px 25px 10px;
+    padding: 30px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    max-height: calc(100vh - 40px);
+
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-radius: 16px;
+    border: 3.5px solid #2e7d32;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.content-area-trazabilidad .crud-header {
+    margin-bottom: 20px;
+}
+
+/* Leyenda de responsables/códigos en Formato Conciliador (mismo bloque que aparece en el
+   encabezado del documento de Excel original). */
+.leyenda-formato-conciliador {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    background-color: var(--verde-claro);
+    border: 1px solid var(--verde-borde);
+    border-radius: 8px;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+
+.leyenda-formato-conciliador .leyenda-item {
+    color: #1b4d1f;
+}
+
