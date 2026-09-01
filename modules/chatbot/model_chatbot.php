@@ -169,10 +169,21 @@ function _chatbotLlamarAPI(array $messages, array $tools): ?array {
             return json_decode($resp, true);
         }
 
-        // 429 = límite de tokens por minuto. Groq indica cuánto esperar, pero la
-        // ventana es deslizante: si varias consultas caen juntas hay que esperar
-        // más que lo sugerido, así que el margen crece en cada reintento.
-        if ($httpCode === 429 && $intento < $maxIntentos) {
+        // Errores que NO significan que algo esté mal escrito, sino que hay que volver a
+        // intentar dentro de un rato:
+        //   429 = se pasó del límite de peticiones o de tokens por minuto.
+        //   503 = el modelo está saturado ("experiencing high demand"). Le pasa a los modelos
+        //         de Gemini con el plan gratis, y se resuelve solo en segundos. Antes esto NO
+        //         se reintentaba: la primera respuesta 503 llegaba al usuario como
+        //         "El servicio de IA respondió con un error (código 503)" y la consulta se
+        //         perdía, aunque un segundo intento hubiera funcionado.
+        //   500/502/504 = fallos pasajeros del lado del proveedor.
+        //
+        // Cuando el proveedor dice cuánto esperar ("try again in 1.7s") se respeta; si no,
+        // se usan 3 segundos. El margen crece en cada intento porque la ventana del límite es
+        // deslizante: si varias consultas caen juntas hay que esperar más que lo sugerido.
+        $reintentables = [429, 500, 502, 503, 504];
+        if (in_array($httpCode, $reintentables, true) && $intento < $maxIntentos) {
             $espera = _chatbotSegundosDeEspera($resp) * $intento;
             usleep((int) (min($espera, 20.0) * 1_000_000));
             continue;
@@ -182,6 +193,14 @@ function _chatbotLlamarAPI(array $messages, array $tools): ?array {
 
         if ($httpCode === 429) {
             return ['error' => 'El asistente está recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentar.'];
+        }
+        if (in_array($httpCode, $reintentables, true)) {
+            return ['error' => 'El servicio de IA está saturado en este momento. Ya se reintentó varias veces sin suerte; espera un minuto y vuelve a preguntar.'];
+        }
+        if ($httpCode === 404) {
+            // Pasa cuando Google retira un modelo: el nombre configurado deja de existir. El
+            // mensaje del proveedor dice cuál usar en su lugar, y queda en el log.
+            return ['error' => 'El modelo de IA configurado ya no existe. Un administrador debe correr «php scripts/probar_proveedor_chatbot.php» y actualizar CHATBOT_MODELO en config/chatbot_config.php.'];
         }
         return ['error' => "El servicio de IA respondió con un error (código $httpCode)."];
     }

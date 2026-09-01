@@ -37,7 +37,7 @@
 //
 define('CHATBOT_API_KEY', getenv('CHATBOT_API_KEY') ?: 'PEGA-AQUI-TU-CLAVE-DE-GEMINI');
 define('CHATBOT_API_URL', getenv('CHATBOT_API_URL') ?: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
-define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-2.0-flash');
+define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-3.6-flash');
 
 // ── OPCIÓN B · Groq (en uso) ────────────────────────────────────────────────
 // Gratis y rápido, pero con dos topes que ahogan el function calling:
