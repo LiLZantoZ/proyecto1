@@ -17,7 +17,7 @@ $rolUsuario    = $usuario['nombre_rol'] ?? 'Administrador';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mi Perfil - Proyecto Bodega</title>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/style.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/style.css'); ?>">
+    <?php include ROOT_PATH . '/modules/inicio/layout/estilos.php'; ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">    
     <script>
         window.addEventListener('pageshow', function (event) {

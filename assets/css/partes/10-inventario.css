@@ -1,0 +1,107 @@
+/* =========================================
+   MÓDULO DE CONFIRMACIÓN DE INVENTARIO (v2)
+   ========================================= */
+.tabs-inventario {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid #e5e7eb;
+}
+
+.tab-inventario {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #6b7280;
+    text-decoration: none;
+    border-bottom: 3px solid transparent;
+    transition: all 0.15s ease;
+}
+
+.tab-inventario:hover {
+    color: #2e7d32;
+}
+
+.tab-inventario.activa {
+    color: #2e7d32;
+    border-bottom-color: #2e7d32;
+}
+
+.conteos-fila {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    background-color: #ffffff;
+    border-top: 1px solid #e5e7eb;
+}
+
+.btn-conteo-num {
+    flex: 1;
+    padding: 7px 6px;
+    border: 2px solid #d1d5db;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: #6b7280;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: all 0.15s ease;
+}
+
+.btn-conteo-num:hover {
+    border-color: #2e7d32;
+    color: #2e7d32;
+}
+
+.btn-conteo-num.hecho {
+    border-color: #2e7d32;
+    background-color: #e8f5e9;
+    color: #1b5e20;
+}
+
+/* Conteo #3 (desempate): solo aparece cuando #1 y #2 no coinciden, en naranja para que
+   se note que la posición está en conflicto hasta que se resuelva. */
+.btn-conteo-num.conflicto {
+    border-color: #b45309;
+    background-color: #fffbeb;
+    color: #b45309;
+}
+
+.btn-conteo-num.conflicto.hecho {
+    border-color: #2e7d32;
+    background-color: #e8f5e9;
+    color: #1b5e20;
+}
+
+.asignaciones-container,
+.stock-sap-container {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.form-nueva-asignacion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px;
+    padding: 18px;
+    background-color: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+}
+
+.form-nueva-asignacion .form-group {
+    flex: 1;
+    min-width: 140px;
+    margin-bottom: 0;
+}
+

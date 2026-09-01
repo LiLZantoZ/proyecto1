@@ -1,0 +1,144 @@
+/* =========================================
+   MÓDULO DE RENDIMIENTO (estadísticas por usuario)
+   ========================================= */
+.grid-graficos-rendimiento {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-top: 12px;
+}
+
+@media (max-width: 768px) {
+    .grid-graficos-rendimiento {
+        grid-template-columns: 1fr;
+    }
+}
+
+.grafico-container {
+    background: #ffffff;
+    border: 1px solid #e6e6e6;
+    border-radius: 12px;
+    padding: 20px 20px 28px 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    position: relative;
+    height: 400px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+}
+
+.grafico-container h3 {
+    margin: 0 0 14px 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1a1a1a;
+}
+
+.grafico-container canvas {
+    flex: 1;
+    max-height: 100%;
+}
+
+.grafico-sin-datos {
+    margin: auto;
+    color: #9ca3af;
+    font-style: italic;
+    text-align: center;
+}
+
+.medalla-posicion {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-weight: 700;
+    font-size: 13px;
+    background: #f3f4f6;
+    color: #6b7280;
+}
+
+.medalla-1 {
+    background: #fde68a;
+    color: #92400e;
+}
+
+.medalla-2 {
+    background: #e5e7eb;
+    color: #374151;
+}
+
+.medalla-3 {
+    background: #fbd0a3;
+    color: #9a3412;
+}
+
+.lista-sugerencias-usuario {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 4px;
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+    max-height: 260px;
+    overflow-y: auto;
+    z-index: 20;
+}
+
+.sugerencia-usuario {
+    padding: 10px 16px;
+    font-size: 14px;
+    color: #374151;
+    cursor: pointer;
+}
+
+.sugerencia-usuario:hover {
+    background: #f0fdf4;
+    color: #2e7d32;
+}
+
+.sugerencia-usuario.sugerencia-vacia {
+    cursor: default;
+    color: #9ca3af;
+    font-style: italic;
+}
+
+.sugerencia-usuario.sugerencia-vacia:hover {
+    background: none;
+    color: #9ca3af;
+}
+
+/* El modal "Editar SKU" se abre encima del modal "Catálogo de SKU" (ambos quedan
+   activos a la vez) — necesita un z-index más alto para pintarse por encima, ya que
+   en el HTML aparece antes que "Catálogo de SKU" y por orden de aparición perdería. */
+#modalEditarSku {
+    z-index: 10000;
+}
+
+/* Selector de rango (Día/Semana/Mes) del reporte especializado de Control De Almacenamiento */
+.btn-rango-rendimiento {
+    background: #f3f4f6;
+    color: #374151;
+    border: 1px solid #d1d5db;
+    padding: 8px 20px;
+    border-radius: 20px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-rango-rendimiento:hover {
+    background: #e5e7eb;
+}
+
+.btn-rango-rendimiento.activo {
+    background: #2e7d32;
+    color: #ffffff;
+    border-color: #2e7d32;
+}

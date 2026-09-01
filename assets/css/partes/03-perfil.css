@@ -1,0 +1,194 @@
+/* =========================================
+   PERFIL DE USUARIO (SIN SIDEBAR)
+   ========================================= */
+
+/* Fondo general de la página */
+body.body-bg.profile-standalone {
+    background-color: #f4f6f8;
+    /* Esta pantalla comparte la clase .body-bg con la columna del sidebar, que lleva un degradado
+       verde de marca. Acá no va: es una página suelta, sin sidebar, y ese degradado le tapaba el
+       gris claro sobre el que están diseñadas sus tarjetas. */
+    background-image: none;
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+/* Contenedor principal perfectamente centrado */
+.profile-main-container {
+    width: 100%;
+    max-width: 810px;
+    margin: 65px auto;
+    padding: 0 20px;
+    box-sizing: border-box;
+    transform: translateX(-4.5cm);
+}
+
+/* Tarjetas independientes con sombra suave */
+.profile-card {
+    background-color: #ffffff;
+    border-radius: 8px;
+    padding: 30px;
+    margin-bottom: 25px;
+    border: 1px solid #e1e4e8;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
+/* Encabezados y textos */
+.profile-title {
+    color: #2e7d32; /* Verde corporativo Nutrium/Bodega */
+    font-size: 20px;
+    font-weight: 700;
+    margin: 0 0 8px 0;
+}
+
+.profile-desc {
+    color: #555555;
+    font-size: 14px;
+    margin: 0 0 20px 0;
+}
+
+.profile-divider {
+    border: none;
+    border-top: 1px solid #eeeeee;
+    margin-bottom: 20px;
+}
+
+/* Sección Foto de Perfil */
+.photo-upload-container {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.profile-avatar-preview {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #e0e0e0;
+}
+
+.photo-upload-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.btn-upload-photo {
+    background-color: #3b82f6; /* Azul primario */
+    color: #ffffff;
+    padding: 10px 18px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: inline-block;
+    transition: background-color 0.2s ease;
+}
+
+.btn-upload-photo:hover {
+    background-color: #2563eb;
+}
+
+.upload-hint {
+    color: #888888;
+    font-size: 12px;
+}
+
+/* Formulario en Grid (2 Columnas) */
+.profile-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.profile-input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #cccccc;
+    border-radius: 6px;
+    font-size: 14px;
+    color: #333333;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.profile-input:focus {
+    outline: none;
+    border-color: #2e7d32;
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+.profile-input::placeholder {
+    color: #999999;
+}
+
+/* Botón Guardar Cambios */
+.profile-form-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.btn-save-profile {
+    background-color: #2e7d32;
+    color: #ffffff;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.btn-save-profile:hover {
+    background-color: #1b5e20;
+}
+
+/* Responsive (Pantallas pequeñas) */
+@media (max-width: 600px) {
+    .profile-form-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .photo-upload-container {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+
+/* =========================================
+   BOTÓN ATRÁS Y ACCIONES DE PERFIL
+   ========================================= */
+.profile-form-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.btn-back-profile {
+    background-color: #dc2626; /* Color rojo */
+    color: #ffffff;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    display: inline-block;
+    text-align: center;
+}
+
+.btn-back-profile:hover {
+    background-color: #b91c1c; /* Rojo más oscuro al pasar el cursor */
+}
+

@@ -1,0 +1,189 @@
+/* =========================================================
+   CAMPANA DE NOTIFICACIONES GLOBAL (flotante en todos los módulos)
+   ========================================================= */
+
+.campana-flotante {
+    position: fixed;
+    top: 18px;
+    right: 30px;
+    z-index: 10000;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.campana-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background-color: #2e7d32;
+    color: #ffffff;
+    border: none;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+    font-size: 19px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.campana-btn:hover {
+    background-color: #1b4d1f;
+    transform: translateY(-1px);
+}
+
+.campana-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    background-color: #d32f2f;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    border: 2px solid #ffffff;
+}
+
+.campana-panel {
+    position: absolute;
+    top: 58px;
+    right: 0;
+    width: 340px;
+    max-height: 70vh;
+    overflow-y: auto;
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    border: 1px solid #e5e7eb;
+    display: none;
+    flex-direction: column;
+}
+
+.campana-panel.activo {
+    display: flex;
+}
+
+.campana-panel-header {
+    padding: 14px 18px;
+    font-weight: 700;
+    font-size: 15px;
+    color: #1f2937;
+    border-bottom: 1px solid #f0f0f0;
+    background-color: #f8faf8;
+    border-radius: 12px 12px 0 0;
+}
+
+.campana-panel-body {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.campana-vacio {
+    text-align: center;
+    color: #9ca3af;
+    font-size: 13px;
+    padding: 24px 10px;
+    margin: 0;
+}
+
+.campana-notif-card {
+    position: relative;
+    background-color: #f5f6f8;
+    border-radius: 10px;
+    padding: 12px 32px 12px 14px;
+    border-left: 4px solid #2e7d32;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.campana-notif-card:hover {
+    background-color: #eceef1;
+}
+
+/* Mismos colores que el semáforo de vencimiento de Administrar Productos. */
+.campana-notif-card.rojo {
+    border-left-color: #d32f2f;
+    background-color: #fdecea;
+}
+
+.campana-notif-card.amarillo {
+    border-left-color: #f9a825;
+    background-color: #fff8e1;
+}
+
+.campana-notif-card.rojo:hover {
+    background-color: #fbdedb;
+}
+
+.campana-notif-card.amarillo:hover {
+    background-color: #fff2c4;
+}
+
+.campana-notif-card.personal {
+    border-left-color: #1d4ed8;
+    cursor: default;
+}
+
+.campana-notif-card.personal .campana-notif-titulo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.campana-notif-card.personal .campana-notif-titulo i {
+    color: #1d4ed8;
+}
+
+.campana-notif-categoria {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #1d4ed8;
+    margin: 0 0 4px;
+}
+
+.campana-notif-titulo {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: #1f2937;
+    margin: 0 0 4px;
+}
+
+.campana-notif-meta {
+    font-size: 12.5px;
+    color: #4b5563;
+    margin: 2px 0;
+}
+
+.campana-notif-fecha {
+    font-size: 11.5px;
+    color: #9ca3af;
+    margin-top: 6px;
+}
+
+.campana-notif-cerrar {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: none;
+    border: none;
+    color: #d32f2f;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 2px 4px;
+    line-height: 1;
+    transition: opacity 0.15s ease;
+}
+
+.campana-notif-cerrar:hover {
+    opacity: 0.65;
+}
+

@@ -1,0 +1,370 @@
+/* ==========================================================================
+   ESTILOS CRUD + MODALES — Proyecto Bodega
+   Paleta basada en la estética verde/blanca ya usada en el proyecto.
+   Incluye: tabla de administración (usuarios/productos), modal Agregar,
+   modal Editar y modal de Rendimiento.
+   ========================================================================== */
+
+:root {
+    --verde-oscuro:    #1b4332;
+    --verde-primario:  #2e7d32;
+    --verde-hover:     #256428;
+    --verde-claro:     #eaf6ec;
+    --verde-borde:     #cfe8d2;
+
+    --blanco:          #ffffff;
+    --gris-texto:      #333333;
+    --gris-suave:      #6b6b6b;
+    --gris-borde:      #dcdcdc;
+    --gris-fondo:      #fafafa;
+
+    --azul-editar:     #1e88e5;
+    --rojo-eliminar:   #e53935;
+
+    --radio-grande:    24px;
+    --radio-medio:     16px;
+    --radio-chico:     8px;
+
+    --sombra-suave:    0 6px 20px rgba(0, 0, 0, 0.06);
+    --sombra-modal:    0 12px 40px rgba(0, 0, 0, 0.22);
+
+    --transicion:      all 0.2s ease-in-out;
+}
+
+/* ==========================================================================
+   1. CONTENEDOR PRINCIPAL DEL CRUD
+   ========================================================================== */
+
+/* El <body> global centra verticalmente su contenido (display:flex; align-items:center
+   en un contenedor de 100vh) — Posiciones y Productos ya se anclan arriba con
+   align-self:flex-start (ver .content-area-posiciones / .card-productos-container). Esta
+   caja no lo tenía, así que quedaba centrada verticalmente y alguien la "corrigió" a mano
+   con un margin-top de -5cm (de ahí el "Subido 9 cm" del comentario viejo) — un parche que
+   además le impedía hacer scroll propio si el contenido era más alto que la pantalla.
+   Mismos valores de margen/padding/borde que Posiciones y Productos para que las 3
+   pantallas se vean alineadas igual, sin el hack. */
+.content-area-crud {
+    flex-grow: 1;
+    align-self: flex-start;
+    margin: 15px 25px 25px 10px;
+    padding: 30px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    max-height: calc(100vh - 40px);
+    max-width: 1400px;
+
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-radius: 16px;
+    border: 3.5px solid var(--verde-primario);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+}
+
+/* Reserva espacio a la derecha de la cabecera del CRUD (p.ej. el botón "Agregar Nuevo
+   Usuario") para que nunca quede debajo de la campana de notificaciones flotante
+   (position: fixed; top:18px; right:30px). Se aplica al propio .crud-header (no al
+   contenedor .content-area-crud) porque agrandar el padding del contenedor termina
+   agrandando también su ancho renderizado en vez de solo achicar el contenido —
+   aquí, en cambio, sí es un simple margen dentro de un ancho que ya está fijo. */
+.crud-header {
+    padding-right: 90px;
+}
+
+@media (max-width: 1450px) {
+    .crud-header {
+        padding-right: 165px;
+    }
+}
+
+.crud-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.crud-header h2 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    color: #1a1a1a;
+}
+
+.btn-agregar {
+    background: var(--verde-primario);
+    color: var(--blanco);
+    border: none;
+    padding: 13px 26px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(46, 125, 50, 0.35);
+    transition: var(--transicion);
+}
+
+.btn-agregar:hover {
+    background: var(--verde-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(46, 125, 50, 0.4);
+}
+
+/* ==========================================================================
+   2. BARRA DE BÚSQUEDA
+   ========================================================================== */
+
+.search-container {
+    position: relative;
+    margin-bottom: 24px;
+}
+
+.search-icon {
+    position: absolute;
+    left: 18px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9a9a9a;
+    font-size: 14px;
+    pointer-events: none;
+}
+
+.search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 13px 20px 13px 44px;
+    border: 1px solid var(--gris-borde);
+    border-radius: 30px;
+    font-size: 14px;
+    background: var(--gris-fondo);
+    color: var(--gris-texto);
+    outline: none;
+    transition: var(--transicion);
+}
+
+.search-input:focus {
+    border-color: var(--verde-primario);
+    background: var(--blanco);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.12);
+}
+
+.search-input::placeholder {
+    color: #a3a3a3;
+}
+
+/* ==========================================================================
+   3. TABLA DE REGISTROS (Unificada con el estilo de productos)
+   ========================================================================== */
+
+.table-container {
+    border-radius: var(--radio-medio);
+    overflow-x: auto;
+    border: 1px solid #e6e6e6;
+}
+
+.styled-table,
+.tabla-productos {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--blanco);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.styled-table thead tr,
+.tabla-productos thead tr {
+    background: var(--verde-primario);
+}
+
+.styled-table thead th,
+.tabla-productos thead th {
+    color: var(--blanco);
+    text-align: left;
+    padding: 12px 14px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.styled-table tbody td,
+.tabla-productos tbody td {
+    padding: 11px 14px;
+    font-size: 13.5px;
+    color: var(--gris-texto);
+    border-bottom: 1px solid #f0f0f0;
+    vertical-align: middle;
+    text-align: left;
+}
+
+.styled-table tbody tr:last-child td,
+.tabla-productos tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.styled-table tbody tr:hover,
+.tabla-productos tbody tr:hover {
+    background: var(--verde-claro);
+}
+
+.styled-table th.text-center,
+.styled-table td.text-center,
+.tabla-productos th.text-center,
+.tabla-productos td.text-center {
+    text-align: center;
+}
+
+/* Semáforo de vencimiento (Administrar Productos): rojo = vencido, amarillo = entre 6 meses y
+   1 año de vida útil, verde = cualquier otro caso sin vencer. */
+.semaforo-vencimiento {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.semaforo-vencimiento.rojo {
+    background-color: #e53935;
+}
+
+.semaforo-vencimiento.amarillo {
+    background-color: #f9a825;
+}
+
+.semaforo-vencimiento.verde {
+    background-color: #2e7d32;
+}
+
+.dias-restantes-vencimiento {
+    font-size: 12px;
+    color: #6b7280;
+    margin-left: 4px;
+}
+
+/* Tinte suave en toda la fila según el semáforo de vencimiento (además del punto de color) —
+   colores pastel, no tan marcados, para que siga siendo fácil leer el texto encima. */
+.tabla-productos tbody tr.fila-semaforo-rojo {
+    background-color: #fdecea;
+}
+
+.tabla-productos tbody tr.fila-semaforo-amarillo {
+    background-color: #fff8e1;
+}
+
+.tabla-productos tbody tr.fila-semaforo-verde {
+    background-color: var(--verde-claro);
+}
+
+.table-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--verde-borde);
+    display: block;
+    margin: 0 auto;
+}
+
+.paginacion-controles {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 16px;
+    padding: 12px;
+}
+
+.paginacion-controles button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border: 1px solid var(--verde-borde);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--verde-primario);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.paginacion-controles button:hover:not(:disabled) {
+    background: var(--verde-claro);
+}
+
+.paginacion-controles button:disabled {
+    color: #aaa;
+    border-color: #ddd;
+    cursor: not-allowed;
+}
+
+.paginacion-controles span {
+    color: #555;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.dato-destacado {
+    color: var(--verde-primario);
+    font-weight: 700;
+}
+
+/* ==========================================================================
+   4. BOTONES DE ACCIÓN DENTRO DE LA TABLA
+   ========================================================================== */
+
+.btn-rendimiento {
+    background: var(--blanco);
+    color: var(--verde-primario);
+    border: 1px solid var(--verde-primario);
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transicion);
+    white-space: nowrap;
+}
+
+.btn-rendimiento:hover {
+    background: var(--verde-primario);
+    color: var(--blanco);
+}
+
+.actions-cell {
+    text-align: left;
+    white-space: nowrap;
+}
+
+.btn-action {
+    color: var(--azul-editar);
+    font-size: 15px;
+    padding: 4px 6px;
+    text-decoration: none;
+    display: inline-block;
+    border: none;
+    outline: none;
+    background: transparent;
+    transition: var(--transicion);
+}
+
+.btn-action:hover {
+    transform: scale(1.15);
+}
+
+.btn-action.btn-delete {
+    color: var(--rojo-eliminar);
+}
+
+/* Restaurar (Historial): deshace el borrado lógico de un Formato A. Verde, no azul: no es otra
+   forma de consultar sino la contracara del botón rojo de eliminar. */
+.btn-action.btn-restaurar-formato-a {
+    color: var(--verde-primario, #2e7d32);
+}
+
+.separator {
+    color: #d6d6d6;
+    margin: 0 2px;
+}
+
