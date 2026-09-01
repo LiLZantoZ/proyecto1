@@ -9,10 +9,23 @@
    computador, ve la interfaz normal en vez de una hecha para dedos (decisión del usuario,
    2026-08-25).
 
-   El rango 768–1366 px cubre la Samsung Tab S10 Lite en sus dos orientaciones sin depender de
-   adivinar el número exacto que reporta el navegador del equipo: las tablets Samsung de 10–11"
-   caen entre ~800×1280 (parada) y ~1280×800 (acostada) según su densidad de pantalla, y el
-   rango los contiene a los dos con margen. Atarlo a un ancho exacto sería frágil.
+   EQUIPOS QUE TIENE QUE CUBRIR
+   · Samsung Galaxy Tab S10 Lite 10.9" — 1340×2000 físicos
+   · Samsung Galaxy Tab A9      8.7"  —  800×1340 físicos  (agregada el 2026-08-28)
+
+   El viewport en px de CSS NO es el número de píxeles físicos: el navegador lo divide por el
+   DPR del equipo, que no publica ninguna ficha técnica. Según cuál sea, la Tab A9 parada mide
+   533 px (DPR 1.5) o 457 px (DPR 1.75), y acostada 893 o 766. La S10 Lite parada mide 893 o
+   766, y acostada 1333 o 1143.
+
+   Por eso el piso bajó de 768 a 440 px: con 768 la Tab A9 PARADA se quedaba afuera y no le
+   aplicaba nada de este archivo, cualquiera fuera su DPR. 440 entra debajo del caso más
+   angosto (457) y sigue dejando afuera a un teléfono, que parado anda entre 360 y 430 px.
+
+   Y por eso el menú lateral ya no se pliega por ORIENTACIÓN sino por ANCHO (ver más abajo):
+   que quepa una barra de 260 px es una pregunta de ancho, no de si el equipo está parado o
+   acostado. Así la Tab A9 queda bien resuelta en sus dos orientaciones sin que haya que
+   acertarle al DPR, y la S10 Lite se comporta igual que antes.
 
    Las medidas de toque siguen la guía de Material: 48×48 px mínimo por objetivo táctil, que es
    bastante más que los ~30 px que alcanzan con un mouse.
@@ -27,7 +40,7 @@
     display: none;
 }
 
-@media (min-width: 768px) and (max-width: 1366px) {
+@media (min-width: 440px) and (max-width: 1366px) {
 
     /* ---------------------------------------------------------------------------------
        1. OBJETIVOS TÁCTILES
@@ -177,9 +190,12 @@
     .search-input-posiciones-wrap { min-width: 220px; flex: 1 1 220px; }
 
     /* =================================================================================
-       ORIENTACIÓN HORIZONTAL (~1280×800): el menú lateral cabe, solo se agranda al tacto
+       PANTALLA ANCHA (901 px o más): el menú lateral cabe, solo se agranda al tacto.
+       En la práctica es la S10 Lite acostada (1333 o 1143 px). Antes esto se decidía por
+       (orientation: landscape), pero eso dejaba a la Tab A9 acostada —que mide 893 px— con
+       la barra fija comiéndose 260 de sus 893 px, casi un tercio de la pantalla.
        ================================================================================= */
-    @media (orientation: landscape) {
+    @media (min-width: 901px) {
         /* .sidebar .nav-link y no .nav-link a secas: con la misma especificidad que
            style_sidebar.css el resultado depende del orden de carga de las hojas, y ese orden
            lo decide cada vista. Con un nivel más gana siempre. */
@@ -194,10 +210,12 @@
     }
 
     /* =================================================================================
-       ORIENTACIÓN VERTICAL (~800×1280): el menú de 260 px se come un tercio del ancho,
+       PANTALLA ANGOSTA (hasta 900 px): el menú de 260 px se come un tercio del ancho o más,
        así que se pliega fuera de pantalla y se abre con un botón.
+       Acá caen: la S10 Lite parada (893 o 766), y la Tab A9 en SUS DOS orientaciones
+       (533/457 parada, 893/766 acostada).
        ================================================================================= */
-    @media (orientation: portrait) {
+    @media (max-width: 900px) {
 
         .sidebar {
             position: fixed;
@@ -262,5 +280,70 @@
         }
 
         .fondo-menu-tablet.activo { display: block; }
+    }
+
+    /* =================================================================================
+       PANTALLA MUY ANGOSTA (hasta 640 px): la Tab A9 parada, que mide 533 o 457 px.
+       Es casi la mitad de ancho que la S10 Lite parada, así que los rellenos pensados para
+       800 px se comen una porción enorme: 16 del .body-bg + 18 del contenedor + 12 de margen
+       dejaban 441 px útiles de 533, y solo 411 si el equipo reporta 457. Acá se recortan.
+       Todo lo demás (menú plegado, botón flotante, cortina) ya viene del bloque de arriba,
+       porque 640 está dentro de sus 900.
+       ================================================================================= */
+    @media (max-width: 640px) {
+
+        .body-bg { padding: 10px; }
+        .sidebar { height: calc(100vh - 20px); }
+
+        .content-area,
+        .content-area-crud,
+        .content-area-trazabilidad,
+        .content-area-posiciones,
+        .card-productos-container {
+            padding: 12px;
+            max-height: calc(100vh - 20px);
+        }
+
+        /* 260 en vez de 280: sobre 457 px, una barra de 280 tapa el 61% de la pantalla.
+           El -300 la sigue dejando entera afuera, sombra incluida. */
+        .sidebar { width: 260px; left: -300px; }
+        .sidebar.sidebar-abierto { left: 10px; }
+
+        /* Con 200 px de mínimo las tarjetas caían a UNA sola columna en cuanto el equipo
+           reportaba 457 px de ancho (2 columnas necesitaban 416 y quedaban 411 útiles).
+           Con 170 entran dos columnas en los dos casos, que es lo que hace utilizable la
+           pantalla de Posiciones. */
+        .grid-posiciones {
+            grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+            gap: 12px;
+        }
+
+        /* Los encabezados de pantalla llevan el título, las píldoras de totales y el botón de
+           acción en una sola fila; en este ancho no entran y se aplastan unos contra otros. */
+        .productos-header,
+        .posiciones-header {
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        /* Se conserva el alto de 48 px (es el objetivo táctil), se recorta solo lo ancho */
+        .btn-crear-producto,
+        .btn-agregar-usuario,
+        .btn-despachar {
+            padding-left: 14px;
+            padding-right: 14px;
+            font-size: 14px;
+        }
+
+        /* Las tablas siguen desplazándose de costado, pero con 14 px de relleno por celda el
+           desplazamiento se vuelve larguísimo. 10 px sigue dando una fila cómoda de tocar. */
+        .tabla-productos thead th,
+        .tabla-productos tbody td {
+            padding-left: 10px;
+            padding-right: 10px;
+        }
+
+        /* Los buscadores pasan a una caja por renglón: en este ancho, dos no entran */
+        .search-input-posiciones-wrap { min-width: 100%; flex: 1 1 100%; }
     }
 }

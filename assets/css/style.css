@@ -8,20 +8,38 @@
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
-/* Fondo general con la imagen de Nutrium y sin barra lateral de scroll */
+/* Fondo general: foto de la bodega, fija y cubriendo toda la pantalla.
+   Antes era una pieza de redes de 554x553 px estirada con `contain`, que se veía pixelada y
+   dejaba franjas vacías a los lados. Ahora va la foto real del almacén con `cover` y encima un
+   velo verde oscuro (el degradado): sin ese velo las tarjetas blancas del contenido pierden
+   contraste contra los amarillos del racking. `fixed` evita que la foto se mueva al hacer scroll
+   en las pantallas largas. */
 body {
-    /* background-color: #2e7d32; */ 
-    
-    /* Imagen de fondo opcional centrada sobre el verde */
-    background-image: url('../../assets/img/fondoindex.jpg');
-    background-size: contain;       
-    background-position: center;  
-    background-repeat: no-repeat; 
-    
+    background-color: #2e7d32;   /* respaldo si la foto no carga */
+    background-image:
+        linear-gradient(rgba(27, 61, 25, 0.82), rgba(27, 61, 25, 0.82)),
+        url('../../assets/img/bodega_racks.jpg');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+
     display: flex;
     justify-content: center;
     align-items: center;
-    height: 100vh;
+    /* min-height y no height: con `height: 100vh` cualquier tarjeta más alta que la pantalla se
+       recortaba por arriba y por abajo sin dejar scroll (la de selección de rol llegó a 830 px en
+       una pantalla de 720). Así se centra igual cuando entra, y cuando no, la página scrollea.
+
+       SIN padding: las pantallas de módulo montan un <main class="body-bg"> que ya mide 100vh
+       exactos, así que cualquier padding acá les sumaba de más y sacaba una barra de scroll
+       permanente de 48 px que no llevaba a ninguna parte. El aire de las tarjetas de entrada va
+       en ellas mismas (ver el margin de .main-container y .login-box). */
+    min-height: 100vh;
+
+    /* `safe center`: centrado normal cuando entra, alineado al inicio cuando no — si no, lo que
+       se desborda hacia arriba queda fuera del alcance del scroll. */
+    align-items: safe center;
 }
 
 
@@ -40,6 +58,9 @@ body {
        largas ("CONTROL DE ALMACENAMIENTO") se desbordaban sobre la columna vecina. */
     max-width: 860px;
     width: 90%;
+    /* El aire vertical va acá y no en el padding del body: el body es compartido con las
+       pantallas de módulo, que ya miden 100vh exactos. */
+    margin: 24px 0;
 }
 
 /* Estilo del texto superior */
@@ -129,6 +150,7 @@ body {
     width: 100%;
     max-width: 400px;
     text-align: center;
+    margin: 24px 0;   /* mismo criterio que .main-container */
 }
 
 .login-box h2 {
@@ -228,11 +250,20 @@ input[type="number"]::-webkit-outer-spin-button {
     flex-grow: 1; /* Hace que ocupe todo el ancho restante después del sidebar */
     display: flex;
     justify-content: center; /* Centra la caja blanca horizontalmente */
-    align-items: center;     /* Centra la caja blanca verticalmente */
     height: 100vh;
+    /* Con la galería de marcas el contenido puede pasar de 100vh. Sin este overflow quedaba
+       recortado arriba y abajo sin forma de llegar a él (mismo problema que tenía el body). */
+    overflow-y: auto;
+
+    /* `safe center` en vez de `center` a secas: centrado normal cuando el contenido entra, pero
+       cuando NO entra se alinea al inicio en vez de desbordar hacia arriba, que es donde el
+       scroll no llega y el contenido queda inalcanzable. La primera línea es el respaldo para
+       navegadores que no entiendan la palabra `safe`. */
+    align-items: center;
+    align-items: safe center;
     position: relative;
-    /* Nota: El background-image de 'fondoindex.jpg' que tienes en el body 
-       se verá perfectamente detrás de este contenedor transparente */
+    /* Nota: la foto de fondo del body (bodega_racks.jpg con su velo verde) se ve a través de
+       este contenedor, que es transparente a propósito. */
 }
 
 
@@ -283,6 +314,204 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 /* =========================================
+   FOTOGRAFÍAS DE MARCA
+   ========================================= */
+
+/* Logo con lema en las dos pantallas de entrada (selección de rol e inicio de sesión).
+   El ancho tope evita que en pantallas grandes el logo quede más ancho que el texto de abajo. */
+.marca-logo-lema {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+    margin: 0 auto 22px;
+}
+
+/* Franja de marcas al pie de la selección de rol. El collage es casi cuadrado (666x715), así que
+   el ancho se mantiene chico a propósito: a 260 px crecía 279 px de alto y empujaba la tarjeta
+   fuera de la pantalla. */
+.marcas-pie {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid #e5e7eb;
+}
+
+.marcas-pie img {
+    display: block;
+    width: 100%;
+    max-width: 170px;
+    height: auto;
+    margin: 0 auto;
+}
+
+/* Foto de cabecera de los paneles de bienvenida. Los márgenes negativos cancelan el padding de
+   .welcome-box (40px arriba, 50px a los lados) para que la foto llegue al borde de la tarjeta en
+   vez de quedar flotando con un marco blanco alrededor. */
+.welcome-hero {
+    display: block;
+    width: calc(100% + 100px);
+    margin: -40px -50px 26px;
+    /* Antes 180px: con el ancho de la tarjeta (500px) y el ratio real de estas fotos (1600x1066,
+       3:2), a esa altura se recortaba casi la mitad del alto de la imagen. A 280px se ve mucho
+       más de la persona de arriba a abajo y sigue sin acercarse a la altura de la tarjeta. */
+    height: 280px;
+    object-fit: cover;
+    border-radius: 12px 12px 0 0;
+}
+
+/* En pantallas angostas .welcome-box reduce su padding lateral, así que la compensación cambia. */
+@media (max-width: 600px) {
+    .welcome-hero {
+        width: calc(100% + 60px);
+        margin: -40px -30px 22px;
+        height: 220px;
+    }
+}
+
+/* Columna del panel de inicio cuando lleva más de un bloque (saludo + portafolio).
+   .content-area centra un único hijo; con dos bloques sueltos cada uno se centraría por su cuenta
+   y quedarían de anchos distintos. Acá van los dos dentro de la misma columna, y se anula el
+   translateX(-4cm) de .welcome-box para que el saludo quede alineado con la galería. */
+.panel-inicio {
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 28px 20px;
+    box-sizing: border-box;
+}
+
+.panel-inicio .welcome-box {
+    max-width: none;
+    width: 100%;
+    transform: none;
+    text-align: center;
+}
+
+/* =========================================
+   PORTAFOLIO DE MARCAS (panel de bienvenida)
+   ========================================= */
+.portafolio-marcas {
+    background-color: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+    padding: 26px 30px 30px;
+    margin-top: 22px;
+    box-sizing: border-box;
+    text-align: left;
+}
+
+.portafolio-header {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 22px;
+}
+
+.portafolio-stand {
+    width: 130px;
+    height: 100px;
+    object-fit: cover;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.portafolio-header h2 {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color: #144534;
+    font-size: 19px;
+    font-weight: 700;
+    margin: 0 0 6px;
+    letter-spacing: -0.3px;
+}
+
+.portafolio-header p {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color: #6b7280;
+    font-size: 14px;
+    margin: 0;
+    line-height: 1.45;
+}
+
+/* auto-fill + minmax: las tarjetas se reacomodan solas según el ancho disponible, sin necesitar
+   un media query por cada tamaño de pantalla. */
+.portafolio-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 16px;
+}
+
+.portafolio-item {
+    margin: 0;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: #fafafa;
+    transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.portafolio-item:hover {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    transform: translateY(-2px);
+}
+
+/* `contain` y no `cover`: son fotos de producto sobre fondo claro; recortarlas cortaría los
+   envases y el logotipo de la marca, que es justo lo que hay que ver. */
+.portafolio-item img {
+    display: block;
+    width: 100%;
+    height: 118px;
+    object-fit: contain;
+    background-color: #ffffff;
+    padding: 6px;
+    box-sizing: border-box;
+}
+
+.portafolio-item figcaption {
+    padding: 9px 10px 11px;
+    text-align: center;
+    border-top: 1px solid #e5e7eb;
+}
+
+.portafolio-nombre {
+    display: block;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: #111827;
+    line-height: 1.3;
+}
+
+.portafolio-sku {
+    display: inline-block;
+    margin-top: 5px;
+    padding: 2px 9px;
+    border-radius: 12px;
+    background: #e8f5e9;
+    border: 1px solid #a5d6a7;
+    color: #2e7d32;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.portafolio-sku-linea {
+    background: #eef4fb;
+    border-color: #c2d6ea;
+    color: #2c4a68;
+}
+
+.portafolio-sku-vacio {
+    background: #f3f4f6;
+    border-color: #d1d5db;
+    color: #6b7280;
+}
+
+@media (max-width: 600px) {
+    .portafolio-header { flex-direction: column; align-items: flex-start; }
+    .portafolio-stand  { width: 100%; height: 120px; }
+}
+
+/* =========================================
    ESTILO PARA EL BOTÓN DE CERRAR SESIÓN
    ========================================= */
 .nav-link-logout {
@@ -328,6 +557,10 @@ input[type="number"]::-webkit-outer-spin-button {
 /* Fondo general de la página */
 body.body-bg.profile-standalone {
     background-color: #f4f6f8;
+    /* Esta pantalla comparte la clase .body-bg con la columna del sidebar, que lleva un degradado
+       verde de marca. Acá no va: es una página suelta, sin sidebar, y ese degradado le tapaba el
+       gris claro sobre el que están diseñadas sus tarjetas. */
+    background-image: none;
     margin: 0;
     padding: 0;
     min-height: 100vh;
@@ -4195,23 +4428,242 @@ input[type="checkbox"]:disabled {
    los dos para que nadie lo lea como un cero. */
 .badge-stock-dudoso   { background: #f4f5f7; border-color: #c3ccd8; color: #4a5568; font-weight: 600; }
 
-/* Barrio del cliente en la cabecera de cada pedido (Despacho → Pedidos). Discreto: acompaña al
-   nombre del cliente sin competir con el número de pedido, que es lo que se busca primero. */
-.badge-barrio {
+/* Zona de reparto del cliente en la cabecera de cada pedido (Despacho → Pedidos). */
+.badge-zona {
     display: inline-block;
     margin-left: 8px;
     padding: 2px 9px;
     border-radius: 12px;
-    background: #eef4fb;
-    border: 1px solid #c2d6ea;
-    color: #2c4a68;
+    background: #e8f5e9;
+    border: 1px solid #a5d6a7;
+    color: #2e7d32;
     font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
     vertical-align: middle;
 }
 
-.badge-barrio i { margin-right: 4px; opacity: 0.75; }
+.badge-zona i { margin-right: 4px; opacity: 0.75; }
+
+/* Fecha del documento en el encabezado de la tarjeta de Pedido. Discreta: acompaña a los
+   productos/valor/peso sin competir con ellos, que es el dato que se lee primero. */
+.pedido-fecha-header {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 500;
+    color: #6b7280;
+}
+
+.pedido-fecha-header i { opacity: 0.7; }
+
+/* Distrito del cliente, pegado a la zona. Misma familia de verdes pero en versión contorno:
+   la zona es el dato principal (con ella se arma la ruta) y el distrito la acompaña, así que
+   se lee como un par y no como dos etiquetas compitiendo.
+   NO se repite el azul que tenía antes (.badge-barrio, retirado el 2026-08-28): era ese
+   contraste el que hacía ver la cabecera cargada. */
+.badge-distrito {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 9px;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid #a5d6a7;
+    color: #4a6b4c;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.badge-distrito i { margin-right: 4px; opacity: 0.7; }
+
+/* =========================================================================================
+   FACTURACIÓN AL DÍA (Despacho → Facturación)
+   ========================================================================================= */
+
+/* Aviso de que la tabla quedó vieja. Ámbar y no rojo: no es un error, es que hay datos nuevos
+   esperando; el trabajo de la pantalla sigue siendo válido hasta que se decida actualizar. */
+.aviso-datos-viejos {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    padding: 12px 18px;
+    border: 1px solid #f0d9a0;
+    border-left: 5px solid #d99b1c;
+    border-radius: 12px;
+    background: #fdf7e8;
+    color: #7a5a10;
+    font-size: 14px;
+}
+
+.aviso-datos-viejos[hidden] { display: none; }   /* si no, el display:flex le gana al atributo */
+
+.aviso-datos-viejos i { margin-right: 6px; }
+.aviso-datos-viejos strong { margin-left: 4px; }
+
+/* Parpadeo corto cuando una píldora cambia de número: sin esto el dato se actualiza solo y
+   nadie se entera de que cambió. */
+@keyframes pill-cambio {
+    0%   { background-color: #fff3c4; box-shadow: 0 0 0 3px rgba(217, 155, 28, 0.28); }
+    100% { background-color: inherit; box-shadow: none; }
+}
+
+.pill-actualizada { animation: pill-cambio 1.1s ease-out; }
+
+/* Quien prefiere no ver animaciones igual tiene el número al día: solo se saca el parpadeo */
+@media (prefers-reduced-motion: reduce) {
+    .pill-actualizada { animation: none; }
+}
+
+/* =========================================================================================
+   NUMERAR LA RUTA POR ORDEN DE SELECCIÓN (Despacho → Programación)
+   ========================================================================================= */
+
+/* Barra que aparece al tildar el primer pedido.
+   En COLUMNA: arriba el resumen (pedidos, peso, vehículo recomendado) y abajo la fila de campos
+   con los botones a la derecha. En una sola fila, los cinco campos de Nacionales le robaban el
+   ancho a los botones hasta partirles el texto en tres renglones. */
+.barra-numerar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding: 14px 18px;
+    border: 1px solid #a5d6a7;
+    border-left: 5px solid #2e7d32;
+    border-radius: 12px;
+    background: #f1f8f2;
+}
+
+/* Los campos se acomodan solos y se llevan el espacio sobrante; los botones no se achican */
+.barra-numerar-campos {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+}
+
+.barra-numerar[hidden] { display: none; }   /* sin esto, el display:flex le gana al atributo */
+
+.barra-numerar-texto { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: #1b5e20; }
+.barra-numerar-texto i { font-size: 17px; }
+.barra-numerar-detalle { color: #4a6b4c; font-size: 13px; }
+
+/* Peso de lo tildado + vehículo recomendado. Separado del detalle con una barrita para que se
+   lea como otro dato y no como continuación de la frase anterior. */
+.barra-numerar-peso {
+    color: #2e7d32;
+    font-size: 13px;
+    font-weight: 600;
+    padding-left: 12px;
+    border-left: 1px solid #a5d6a7;
+}
+
+/* Cuando no entra en el camión elegido (o en ninguno): el color es la primera señal */
+.barra-numerar-peso-alerta {
+    color: #c62828;
+    border-left-color: #ef9a9a;
+}
+/* Los botones, pegados a la derecha y sin achicarse. El nowrap es lo que impide que "Empezar de
+   nuevo" se parta en tres renglones cuando la barra se angosta; el flex-shrink:0 impide que el
+   botón mismo se comprima. El min-width les da un tamaño parejo entre sí. */
+.barra-numerar-acciones {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+    flex: 0 0 auto;
+}
+
+.barra-numerar-acciones .btn-cerrar,
+.barra-numerar-acciones .btn-crear-producto {
+    white-space: nowrap;
+    flex: 0 0 auto;
+    min-height: 42px;
+    padding: 10px 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+/* En pantallas angostas los botones pasan a ocupar el ancho completo, uno al lado del otro:
+   apretujarlos contra el borde derecho los volvía a partir. */
+@media (max-width: 900px) {
+    .barra-numerar-acciones { margin-left: 0; width: 100%; }
+    .barra-numerar-acciones .btn-cerrar,
+    .barra-numerar-acciones .btn-crear-producto { flex: 1 1 0; }
+}
+
+/* La casilla y, al lado, el número que le tocaría a esa fila */
+.numerar-marca { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+
+.numerar-orden {
+    min-width: 20px;
+    font-weight: 700;
+    font-size: 13px;
+    color: #2e7d32;
+    text-align: left;
+}
+
+/* Un pedido sin vehículo no tiene ruta a la que pertenecer */
+.numerar-sin-placa { color: #c0c6cf; }
+
+/* Desplegable de placa dentro de la barra verde (Locales): se elige UNA vez para toda la ruta */
+.barra-numerar-placa {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1b5e20;
+}
+
+.sel-vehiculo-ruta {
+    min-width: 168px;
+    padding: 9px 10px;
+    border: 1px solid #a5d6a7;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 13px;
+    color: #374151;
+    cursor: pointer;
+}
+
+.sel-vehiculo-ruta:focus { outline: 2px solid #2e7d32; outline-offset: 1px; }
+
+/* Campos que solo lleva Nacionales: el número del camión y la zona. Su flota son tipos sin
+   placa, así que esos dos completan el "TIPO NÚMERO ZONA" que va al Formato A. */
+.inp-ruta-corto,
+.inp-ruta-zona {
+    padding: 9px 10px;
+    border: 1px solid #a5d6a7;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 13px;
+    color: #374151;
+}
+
+/* Angostos a propósito: son cinco campos en una fila y con 190px cada uno "Cita" se bajaba sola
+   y empujaba los botones a un tercer renglón. Con 158 entran los cinco en un portátil de 1366. */
+.inp-ruta-corto { width: 72px; }
+.inp-ruta-zona  { width: 158px; }
+
+.inp-ruta-corto:focus,
+.inp-ruta-zona:focus { outline: 2px solid #2e7d32; outline-offset: 1px; }
+
+/* Mientras se numera una ruta, los pedidos de otras placas quedan apagados */
+.numerar-bloqueado { opacity: 0.35; }
+
+.tabla-productos tbody tr.fila-numerando { background: #eaf5ea; }
 
 /* Filas de subtotal de la pantalla de Picking (las "Total N" de la dinámica del Excel) */
 .fila-total-picking td {
@@ -4461,6 +4913,30 @@ input[type="checkbox"]:disabled {
     opacity: 0.75;
 }
 
+/* Mismas bandas de Programación (arriba), pero como <div> sueltos en vez de filas de tabla: los
+   usa Pedidos, que muestra las tarjetas colapsables de "Administrar Tienda" en vez de una tabla. */
+.banda-grupo-pedidos {
+    padding: 12px 18px;
+    border-radius: 10px;
+    margin: 18px 0 10px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.banda-grupo-pendientes  { background: #FDEBC8; }
+.banda-grupo-programados { background: #C5E0B4; }
+
+.banda-grupo-pendientes .grupo-despacho-titulo  { color: #8a5a00; }
+.banda-grupo-programados .grupo-despacho-titulo { color: #1b5e20; }
+
+.banda-grupo-pedidos-vacia {
+    font-style: italic;
+    color: #6b7280;
+    padding: 8px 18px 16px;
+    margin: 0;
+}
+
 /* El cartel de grupo sin pedidos no lleva la caja gris de "sin registros" a toda la tabla */
 .tabla-productos tbody tr.fila-grupo-vacia td {
     padding: 12px 16px;
@@ -4665,10 +5141,441 @@ input[type="checkbox"]:disabled {
     height: 90px;
 }
 
-/* Lo que no tiene sentido en el papel impreso: filtros, buscadores y botones */
+/* =========================================================================================
+   ENCABEZADO DE LOS PAPELES DE RUTA (Rutero y Planilla) — SOLO AL IMPRIMIR
+   =========================================================================================
+   Calca la hoja que hoy sale del Excel: la píldora de la marca con el nombre del documento en
+   blanco sobre la banda verde, el logo en el hueco de la derecha y el de la izquierda vacío.
+
+   Las posiciones van en PORCENTAJES porque son porcentajes DE LA IMAGEN, no medidas de la hoja:
+   despacho_banner.png (2217x188) trae sus dos recortes transparentes en sitios fijos —izquierdo
+   0.86%–13.35% del ancho, derecho 69.73%–99.01%, ambos entre 15.96% y 82.98% del alto—. Así la
+   píldora se estira al ancho del papel y el título y el logo la siguen, sea carta u oficio.
+
+   Nace oculto: en pantalla la pestaña ya tiene su propio título y sus filtros, y repetir la
+   marca ahí sería ruido. Solo aparece dentro del @media print de más abajo.
+   ========================================================================================= */
+.doc-ruta-encabezado { display: none; }
+
+.doc-ruta-datos { display: none; }
+
 @media print {
+
+    /* ---- Lo que no tiene sentido en el papel: filtros, buscadores y botones ---- */
     .no-imprimir,
     .tabs-inventario,
     .sidebar,
+    .campana-flotante,
     .productos-header .btn-crear-producto { display: none !important; }
+
+    /* El papel va sobre blanco. Son DOS capas: la foto de bodega la pone <body> y el degradado
+       verde lo pone .body-bg encima; hay que apagar las dos o queda una de fondo. No son parte
+       del documento, y en una impresora a color se comerían el tóner. */
+    body,
+    .body-bg {
+        background: #ffffff !important;
+        background-image: none !important;
+        padding: 0 !important;
+        height: auto !important;
+        display: block !important;
+    }
+
+    /* En los papeles de ruta se va TODO el encabezado de pantalla (el "Documentos de Ruta" y
+       las píldoras de totales): el papel lleva su propio encabezado de marca, y los totales
+       ya van en la fila "Total general". Va acotado a esta pantalla para no tocar el resto. */
+    .documentos-ruta .productos-header { display: none !important; }
+
+    .doc-ruta-encabezado {
+        display: block;
+        position: relative;
+        width: 100%;
+        /* 188/2217 del ancho: mantiene la proporción de la imagen sin fijar una altura */
+        aspect-ratio: 2217 / 188;
+        margin-bottom: 10px;
+    }
+
+    /* El fondo verde de la píldora y el blanco del título son parte del documento, no
+       decoración: sin esto el navegador los descarta al imprimir y el título queda ilegible. */
+    .doc-ruta-encabezado,
+    .doc-ruta-encabezado * {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .doc-ruta-banner {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    /* Centrado en la banda verde, o sea entre el final del hueco izquierdo (13.35%) y el
+       comienzo del derecho (69.73%). */
+    .doc-ruta-titulo {
+        position: absolute;
+        left: 13.35%;
+        width: 56.38%;
+        top: 15.96%;
+        height: 67.02%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 13pt;
+        letter-spacing: 0.08em;
+        text-align: center;
+    }
+
+    /* Dentro del hueco derecho, con un respiro para que no toque el verde */
+    .doc-ruta-logo {
+        position: absolute;
+        left: 71.5%;
+        width: 25.7%;
+        top: 20%;
+        height: 59%;
+        object-fit: contain;
+    }
+
+    /* Fila "Placa | XXX" debajo de la píldora, como en la hoja */
+    .doc-ruta-datos {
+        display: table;
+        border-collapse: collapse;
+        margin-bottom: 8px;
+    }
+
+    .doc-ruta-datos th,
+    .doc-ruta-datos td {
+        border: 1px solid #000000;
+        padding: 3px 14px;
+        font-size: 10pt;
+        text-align: left;
+    }
+
+    .doc-ruta-datos th { background: #C5E0B4; font-weight: 700; }
+    .doc-ruta-datos td { min-width: 130px; font-weight: 600; }
+
+    /* En pantalla la tabla scrollea de costado dentro de su caja; en papel eso RECORTA las
+       últimas columnas (se perdía "Cajas"). Al imprimir se suelta el desbordamiento y se saca
+       el ancho mínimo, para que las columnas se repartan el ancho de la hoja. */
+    .documentos-ruta .table-container-productos {
+        overflow: visible !important;
+        max-height: none !important;
+    }
+
+    .documentos-ruta .tabla-ancha,
+    .documentos-ruta .tabla-productos {
+        min-width: 0 !important;
+        width: 100% !important;
+        table-layout: fixed;
+    }
+
+    .documentos-ruta .tabla-productos th,
+    .documentos-ruta .tabla-productos td {
+        min-width: 0 !important;
+        word-wrap: break-word;
+        font-size: 9pt;
+    }
+
+    /* ---- Rejilla completa, como la hoja del Excel ----
+       En pantalla la tabla se lee por bandas de color y las filas solo llevan una línea gris
+       clarísima abajo (#f0f0f0), sin líneas verticales. En papel eso deja de funcionar: sin
+       rejilla las columnas se confunden, y si además la hoja se fotocopia —que es lo que pasa
+       con estos papeles— los grises claros desaparecen del todo. Se le pone borde negro a cada
+       celda. */
+    .documentos-ruta .tabla-productos {
+        border-collapse: collapse !important;
+        border: 1px solid #000000 !important;
+    }
+
+    .documentos-ruta .tabla-productos th,
+    .documentos-ruta .tabla-productos td {
+        border: 1px solid #000000 !important;
+        padding: 5px 7px !important;
+    }
+
+    /* El encabezado pasa a verde claro con letra negra: en pantalla es verde oscuro con letra
+       blanca, que gasta tóner y se fotocopia como una banda negra ilegible. Es el mismo
+       #C5E0B4 que ya usan el Formato A y el rótulo del Conciliador al imprimirse. */
+    .documentos-ruta .tabla-productos thead th {
+        background: #C5E0B4 !important;
+        background-image: none !important;
+        color: #000000 !important;
+    }
+
+    /* Las filas de datos, blancas: el resaltado por hover y las bandas de color de pantalla no
+       significan nada en el papel. */
+    .documentos-ruta .tabla-productos tbody tr,
+    .documentos-ruta .tabla-productos tbody td { background: #ffffff !important; }
+
+    .documentos-ruta .tabla-productos tbody tr.fila-total-picking td {
+        background: #C5E0B4 !important;
+        color: #000000 !important;
+    }
+
+    /* Sin esto el navegador descarta los rellenos y el encabezado sale blanco sobre blanco */
+    .documentos-ruta .tabla-productos,
+    .documentos-ruta .tabla-productos th,
+    .documentos-ruta .tabla-productos td,
+    .documentos-ruta .doc-ruta-datos th {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    /* La tarjeta de la pantalla no es parte del papel: sin sombra, sin bordes redondeados y
+       sin su relleno, para que la hoja empiece arriba a la izquierda. El borde verde de 3px
+       que la enmarca en pantalla también se va: en el papel encerraba todo el documento en un
+       recuadro que no existe en la hoja original. */
+    .documentos-ruta {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-height: none !important;
+        width: 100% !important;
+    }
+
+    /* Su borde gris sobra: la rejilla negra de la tabla ya delimita el bloque */
+    .documentos-ruta .table-container-productos {
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+
+    /* La tabla no debe cortar una fila entre dos hojas, y los títulos se repiten en cada una:
+       una planilla de 30 clientes pasa de página y el conductor necesita saber qué es cada
+       columna en la segunda. */
+    .documentos-ruta .tabla-productos thead { display: table-header-group; }
+    .documentos-ruta .tabla-productos tr { page-break-inside: avoid; }
+
+    /* NO se declara un @page acá. `@page` es GLOBAL: no se puede acotar a una pantalla, y el
+       archivo ya trae dos (el del rótulo del Conciliador y el del Formato A), los dos con
+       `size: landscape; margin: 8mm`. Uno tercero acá ganaría por orden y les cambiaría el
+       margen a los otros dos, que están calibrados —el rótulo mide 27.7 x 17.6 cm exactos—.
+       Como los dos que hay ya piden horizontal, estas hojas salen horizontales igual, que es
+       lo que necesitan: el rutero lleva 8 columnas y en vertical quedan ilegibles.
+
+       Las filas de la planilla van altas: es donde firma el cliente y hay que dejar lugar.
+       El !important no es capricho: ya existe `.tabla-productos tbody tr.fila-planilla td
+       { height: 34px }`, pensada para la pantalla, y le gana a este selector por especificidad
+       (dos clases + dos elementos contra dos clases + uno). En papel 34px es poco para firmar. */
+    .documentos-ruta .fila-planilla td { height: 11mm !important; }
+}
+
+/* ============================  CHATBOT FLOTANTE  ============================ */
+
+.chatbot-burbuja {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #2ecc71;
+    color: #fff;
+    font-size: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,.25);
+    z-index: 9998;
+    transition: transform .2s, opacity .2s;
+}
+.chatbot-burbuja:hover { transform: scale(1.1); }
+.chatbot-burbuja-oculta { opacity: 0; pointer-events: none; transform: scale(.6); }
+
+.chatbot-panel {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    width: 380px;
+    height: 520px;
+    max-height: calc(100vh - 56px);
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgba(0,0,0,.18);
+    display: flex;
+    flex-direction: column;
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(20px) scale(.95);
+    transition: opacity .25s, transform .25s;
+}
+.chatbot-panel-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+}
+
+.chatbot-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    background: #2ecc71;
+    color: #fff;
+    border-radius: 16px 16px 0 0;
+    flex-shrink: 0;
+}
+.chatbot-header-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 15px;
+}
+.chatbot-header-info i { font-size: 20px; }
+.chatbot-header-acciones {
+    display: flex;
+    gap: 6px;
+}
+.chatbot-header-acciones button {
+    background: none;
+    border: none;
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 6px;
+    opacity: .8;
+    transition: opacity .15s, background .15s;
+}
+.chatbot-header-acciones button:hover {
+    opacity: 1;
+    background: rgba(255,255,255,.2);
+}
+
+.chatbot-mensajes {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.chatbot-bienvenida {
+    text-align: center;
+    color: #888;
+    padding: 40px 16px;
+}
+.chatbot-bienvenida-icono {
+    font-size: 44px;
+    color: #2ecc71;
+    margin-bottom: 12px;
+    display: block;
+}
+.chatbot-bienvenida p {
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 0;
+}
+
+.chatbot-msg {
+    display: flex;
+    max-width: 85%;
+}
+.chatbot-msg-user  { align-self: flex-end; }
+.chatbot-msg-assistant { align-self: flex-start; }
+
+.chatbot-msg-contenido {
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.chatbot-msg-user .chatbot-msg-contenido {
+    background: #2ecc71;
+    color: #fff;
+    border-bottom-right-radius: 4px;
+}
+.chatbot-msg-assistant .chatbot-msg-contenido {
+    background: #f0f0f0;
+    color: #333;
+    border-bottom-left-radius: 4px;
+}
+
+.chatbot-msg-nuevo {
+    animation: chatbotEntrada .3s ease;
+}
+@keyframes chatbotEntrada {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Indicador de "escribiendo..." */
+.chatbot-escribiendo {
+    display: flex;
+    gap: 5px;
+    padding: 12px 18px !important;
+}
+.chatbot-escribiendo span {
+    width: 8px;
+    height: 8px;
+    background: #aaa;
+    border-radius: 50%;
+    animation: chatbotPunto 1.2s infinite;
+}
+.chatbot-escribiendo span:nth-child(2) { animation-delay: .2s; }
+.chatbot-escribiendo span:nth-child(3) { animation-delay: .4s; }
+@keyframes chatbotPunto {
+    0%, 60%, 100% { opacity: .3; transform: scale(.8); }
+    30% { opacity: 1; transform: scale(1); }
+}
+
+.chatbot-form {
+    display: flex;
+    padding: 12px;
+    gap: 8px;
+    border-top: 1px solid #eee;
+    flex-shrink: 0;
+}
+.chatbot-input {
+    flex: 1;
+    border: 1px solid #ddd;
+    border-radius: 24px;
+    padding: 10px 16px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .15s;
+}
+.chatbot-input:focus { border-color: #2ecc71; }
+.chatbot-input:disabled {
+    background: #f8f8f8;
+    color: #999;
+}
+
+.chatbot-btn-enviar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: #2ecc71;
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background .15s;
+}
+.chatbot-btn-enviar:hover { background: #27ae60; }
+
+@media (max-width: 480px) {
+    .chatbot-panel {
+        width: calc(100vw - 16px);
+        height: calc(100vh - 16px);
+        bottom: 8px;
+        right: 8px;
+        border-radius: 12px;
+    }
+    .chatbot-burbuja { bottom: 16px; right: 16px; width: 50px; height: 50px; font-size: 20px; }
 }

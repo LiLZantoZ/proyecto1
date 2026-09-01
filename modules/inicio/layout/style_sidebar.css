@@ -2,9 +2,16 @@
                  Sidebar 
    ========================================= */
 
-/* Estilos generales de la página de prueba */
+/* Columna que contiene el sidebar. Ojo: NO es el fondo de toda la página — mide lo que el
+   sidebar más su padding (340 px), y de ahí a la derecha se ve la foto de la bodega del <body>.
+   Estaba en un rosa pálido plano (#f7f3f2) que cortaba en seco contra esa foto y se veía como un
+   parche de otro diseño.
+   Ahora se deja pasar la misma foto y encima va un velo verde de marca, más denso arriba: la
+   columna queda con color propio y se lee como un panel, pero sin romper la continuidad con el
+   resto de la pantalla. La tarjeta blanca del sidebar resalta contra el verde. */
 .body-bg {
-    background-color: #f7f3f2;
+    background-color: transparent;
+    background-image: linear-gradient(165deg, rgba(20, 69, 52, 0.78), rgba(46, 125, 50, 0.45));
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     margin: 0;
     padding: 40px;
@@ -18,7 +25,9 @@
     height: calc(100vh - 80px);
     background-color: #ffffff;
     border-radius: 20px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+    /* Sombra más marcada que la de antes (0.05): sobre el verde de la columna, una sombra tan
+       tenue no despegaba la tarjeta del fondo y el sidebar parecía pegado. */
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -33,6 +42,15 @@
     gap: 12px;
     padding-bottom: 24px;
     margin-bottom: 12px;
+}
+
+/* La marca ocupa todo el ancho del sidebar. La imagen ya trae su propio fondo verde, así que el
+   borde redondeado va sobre la <img> misma y no sobre un contenedor. */
+.sidebar-marca {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 10px;
 }
 
 .logo-box {
@@ -90,23 +108,45 @@
     background: var(--verde-primario, #2e7d32);
 }
 
+/* El enlace lleva una barrita verde a la izquierda que aparece al pasar el mouse y se queda fija
+   en el módulo activo. Va como ::before y no como border-left para que al aparecer no empuje el
+   texto 3 px hacia la derecha. */
 .nav-link {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 14px;
     padding: 12px 14px;
-    color: #6b7280;
+    /* Antes #6b7280: un gris tan claro sobre blanco que el menú entero se leía apagado. */
+    color: #374151;
     text-decoration: none;
     font-size: 15px;
     font-weight: 500;
     border-radius: 10px;
-    transition: all 0.2s ease;
+    transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
 
+.nav-link::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 0;                      /* crece desde el centro al activarse */
+    border-radius: 0 3px 3px 0;
+    background-color: var(--verde-primario, #2e7d32);
+    transition: height 0.18s ease;
+}
+
+/* Los íconos en verde de marca: es el cambio que más levanta el menú, que era gris sobre blanco
+   de arriba abajo. */
 .nav-link i {
     font-size: 18px;
     width: 20px;
     text-align: center;
+    color: var(--verde-primario, #2e7d32);
+    transition: color 0.18s ease;
 }
 
 /* Hover VERDE para los enlaces del menu.
@@ -116,6 +156,11 @@
 .nav-link:not(.nav-link-logout):hover {
     background-color: var(--verde-claro, #eaf6ec);
     color: var(--verde-primario, #2e7d32);
+    transform: translateX(2px);
+}
+
+.nav-link:not(.nav-link-logout):hover::before {
+    height: 20px;
 }
 
 /* El icono hereda el color del enlace, pero se fuerza por si alguna regla previa lo fija */
@@ -134,10 +179,25 @@
     color: #c62828;
 }
 
-/* Estado activo opcional para resaltar */
+/* Módulo en el que está parado el usuario. La clase la pone el script del final de sidebar.php
+   comparando la URL; antes esta regla existía pero nunca se aplicaba a ningún enlace. */
 .nav-link.active {
-    color: #111827;
-    font-weight: 600;
+    background-color: var(--verde-claro, #eaf6ec);
+    color: var(--verde-oscuro, #144534);
+    font-weight: 700;
+}
+
+.nav-link.active::before {
+    height: 22px;
+}
+
+.nav-link.active i {
+    color: var(--verde-oscuro, #144534);
+}
+
+/* El activo no se mueve al pasar el mouse: ya está donde está. */
+.nav-link.active:hover {
+    transform: none;
 }
 
 /* Sección de usuario (Pie de página) */
@@ -145,15 +205,24 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding-top: 16px;
-    border-top: 1px solid #f3f4f6;
+    /* Recuadro propio en verde muy claro: separa el bloque del usuario del menú mejor que la
+       línea gris de 1 px que había, que casi no se veía. */
+    margin-top: 14px;
+    padding: 14px 12px;
+    border-radius: 12px;
+    background-color: var(--verde-claro, #eaf6ec);
+    border: 1px solid var(--verde-borde, #cfe8d2);
 }
 
+/* Aro verde alrededor de la foto, para que no quede como un círculo suelto sobre el fondo. */
 .user-avatar {
     width: 42px;
     height: 42px;
     border-radius: 50%;
     object-fit: cover;
+    flex-shrink: 0;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 2px var(--verde-primario, #2e7d32);
 }
 
 .user-details {
@@ -167,7 +236,10 @@
     color: #1f2937;
 }
 
+/* #9ca3af sobre el verde claro del recuadro quedaba casi ilegible; este verde apagado mantiene
+   la jerarquía (el nombre pesa más) sin perder contraste. */
 .user-role {
     font-size: 12px;
-    color: #9ca3af;
+    color: #4b7a52;
+    font-weight: 500;
 }

@@ -48,6 +48,11 @@ if (sesionUsuarioActiva()) {
 <?php include ROOT_PATH . '/modules/inicio/layout/mensaje_sistema.php'; ?>
 
     <div class="main-container">
+        <!-- Logo con el lema: es la primera pantalla del sistema, así que acá va la identidad
+             completa de la marca y no solo el isotipo. -->
+        <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_logo_lema.jpg"
+             alt="Nutrium — ¡Alimentos para disfrutar más la vida!" class="marca-logo-lema">
+
         <!-- Título superior centrado -->
         <h1>Bienvenido al sistema de bodegas</h1>
         
@@ -91,6 +96,13 @@ if (sesionUsuarioActiva()) {
                 <p class="role-label">Notificador</p>
             </div>
 
+        </div>
+
+        <!-- Las marcas que se manejan en la bodega. Da contexto de qué mueve el sistema, y de paso
+             cierra la tarjeta con algo de color en vez de terminar en un borde suelto. -->
+        <div class="marcas-pie">
+            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_marcas.jpg"
+                 alt="Marcas: Tostao, Bilac, Bary, Nature Baby, Doña Guayaba, Pompeya">
         </div>
     </div>
 

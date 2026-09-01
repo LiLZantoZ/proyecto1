@@ -53,6 +53,10 @@ if (!empty($imagenBD)) {
     <!-- Contenedor del contenido principal -->
     <div class="content-area">
         <div class="welcome-box">
+            <!-- El producto terminado listo para salir: es lo que este rol mueve todos los días. -->
+            <img src="<?php echo BASE_URL; ?>/assets/img/bodega_estanteria.jpg"
+                 alt="Estantería de producto terminado" class="welcome-hero">
+
             <h1>Bienvenido Despacho: <?php echo htmlspecialchars($nombreUsuario); ?></h1>
             <p>Tu rol en el sistema es: <strong><?php echo htmlspecialchars($rolUsuario); ?></strong></p>
         </div>
