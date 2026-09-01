@@ -37,7 +37,7 @@ $permisoRequeridoPorAccion = [
     'agregar_detalle'    => 'posiciones_mover_estibas',
     'eliminar_detalle'   => 'posiciones_mover_estibas',
     // Llevar a picking mueve la estiba Y borra un producto: se exige el permiso de mover
-    // estibas acá y, además, el de eliminar productos justo antes de ejecutar (abajo).
+    // estibas acá y, además, el suyo propio justo antes de ejecutar (abajo).
     'llevar_a_picking'   => 'posiciones_mover_estibas',
 ];
 
@@ -218,9 +218,10 @@ switch ($accion) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { break; }
 
         // Borra un registro de Administrar Productos, así que además del permiso de mover
-        // estibas exige el de eliminar productos: son dos cosas distintas y quien puede una
-        // no necesariamente puede la otra.
-        requierePermiso('productos_eliminar', BASE_URL . '/modules/posiciones/views/posiciones.php');
+        // estibas exige el suyo propio. NO se apoya en `productos_eliminar`: ese es el permiso
+        // del botón de borrar del catálogo, y quien manda estibas a picking no tiene por qué
+        // poder borrar productos a mano (es el caso de Control De Almacenamiento).
+        requierePermiso('posiciones_llevar_a_picking', BASE_URL . '/modules/posiciones/views/posiciones.php');
 
         $id_posicion = $_POST['id_posicion'] ?? null;
         if (empty($id_posicion)) {
