@@ -48,15 +48,14 @@ function chatbotLimpiarHistorial(PDO $pdo, int $idUsuario): void {
     $stmt->execute([':id_usuario' => $idUsuario]);
 }
 
-function chatbotEnviarMensajeIA(PDO $pdo, string $mensajeUsuario, array $historial, string $nombreUsuario, string $rolUsuario): ?string {
-    if (defined('CHATBOT_CONFIG_FALTANTE')) {
-        return "Falta el archivo config/chatbot_config.php. Copiá config/chatbot_config.example.php con ese nombre y pegá la clave de API adentro.";
-    }
-    if (CHATBOT_API_KEY === '') {
-        return "El chatbot no está configurado. El administrador debe agregar una clave de API en config/chatbot_config.php";
-    }
-
-    $sistemaPrompt = <<<PROMPT
+// Las instrucciones de NutriBot, en UNA sola función.
+//
+// Vive aparte porque hay dos proveedores posibles (el compatible con OpenAI y Anthropic, ver
+// proveedor_anthropic.php) y cada uno manda el prompt en un sitio distinto de la petición. Si
+// cada camino tuviera su copia, cualquier ajuste habría que hacerlo dos veces — y la mitad de
+// este texto son reglas ganadas a fuerza de errores concretos del bot, no adornos.
+function chatbotPromptSistema(string $nombreUsuario, string $rolUsuario): string {
+    return <<<PROMPT
 Eres NutriBot, asistente del sistema de bodega Nutrium Santos. Respondes en español, breve y profesional.
 Usuario: {$nombreUsuario} (rol: {$rolUsuario}).
 
@@ -78,6 +77,26 @@ Si te piden algo para lo que no tienes herramienta, responde que su rol no tiene
 información y que lo consulte con un administrador. No inventes el dato ni uses otra herramienta
 para rodear la restricción.
 PROMPT;
+}
+
+function chatbotEnviarMensajeIA(PDO $pdo, string $mensajeUsuario, array $historial, string $nombreUsuario, string $rolUsuario): ?string {
+    if (defined('CHATBOT_CONFIG_FALTANTE')) {
+        return "Falta el archivo config/chatbot_config.php. Copiá config/chatbot_config.example.php con ese nombre y pegá la clave de API adentro.";
+    }
+
+    // Proveedor Anthropic (Claude): habla un formato de API distinto —bloques de contenido en vez
+    // del formato de OpenAI— así que tiene su propio archivo y su propio bucle. Está DESACTIVADO
+    // salvo que se ponga CHATBOT_PROVEEDOR = 'anthropic' en la configuración.
+    if (defined('CHATBOT_PROVEEDOR') && CHATBOT_PROVEEDOR === 'anthropic') {
+        require_once __DIR__ . '/proveedor_anthropic.php';
+        return chatbotEnviarMensajeAnthropic($pdo, $mensajeUsuario, $historial, $nombreUsuario, $rolUsuario);
+    }
+
+    if (CHATBOT_API_KEY === '') {
+        return "El chatbot no está configurado. El administrador debe agregar una clave de API en config/chatbot_config.php";
+    }
+
+    $sistemaPrompt = chatbotPromptSistema($nombreUsuario, $rolUsuario);
 
     $messages = [['role' => 'system', 'content' => $sistemaPrompt]];
     foreach ($historial as $msg) {
