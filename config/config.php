@@ -104,6 +104,30 @@ function assetVersion($rutaAbsolutaArchivo) {
     return file_exists($rutaAbsolutaArchivo) ? filemtime($rutaAbsolutaArchivo) : time();
 }
 
+// URL de la foto de perfil que se muestra en el pie del sidebar.
+//
+// Este cálculo estaba copiado, palabra por palabra, en 24 vistas: diez líneas idénticas en
+// cada archivo que abre una pantalla. Cambiar el avatar por defecto significaba editar 24
+// archivos y no olvidarse de ninguno.
+//
+// El avatar por defecto era además un enlace directo a una imagen alojada en un blog externo
+// (i.blogs.es): una petición a un servidor de terceros en cada carga de cada pantalla, que
+// podía desaparecer o cambiar de contenido sin que nadie se enterara. Ahora es un SVG propio.
+//
+// $imagenBD es lo que hay guardado en usuarios.imagen_url_Usuario (normalmente vía
+// $_SESSION['usuario_imagen']): puede venir vacío, como URL absoluta, como ruta que arranca
+// en / , o como ruta relativa a la raíz del proyecto.
+function rutaImagenPerfil($imagenBD) {
+    if (empty($imagenBD)) {
+        return BASE_URL . '/assets/img/avatar_por_defecto.svg';
+    }
+    // Absoluta (http/https) o ya empieza en la raíz del sitio: se deja intacta
+    if (strpos($imagenBD, 'http') === 0 || strpos($imagenBD, '/') === 0) {
+        return $imagenBD;
+    }
+    return BASE_URL . '/' . ltrim($imagenBD, '/');
+}
+
 // Destruye por completo la sesión actual (variables, cookie y datos en el servidor),
 // igual que hace modules/login/controller/logout.php.
 function destruirSesionActual() {

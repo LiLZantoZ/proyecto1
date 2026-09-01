@@ -29,16 +29,7 @@ $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
 
-$imagenDefault = 'https://i.blogs.es/2d5264/facebook-image/1366_2000.webp';
-if (!empty($imagenBD)) {
-    if (strpos($imagenBD, 'http') === 0 || strpos($imagenBD, '/') === 0) {
-        $imagenRuta = $imagenBD;
-    } else {
-        $imagenRuta = BASE_URL . '/' . ltrim($imagenBD, '/');
-    }
-} else {
-    $imagenRuta = $imagenDefault;
-}
+$imagenRuta = rutaImagenPerfil($imagenBD);
 
 ?>
 <!DOCTYPE html>
@@ -173,7 +164,13 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                 <!-- COLUMNA DE KARDEX: solo Administrador (permiso productos_ver_kardex) -->
                                 <?php if (tienePermiso('productos_ver_kardex')): ?>
                                     <td class="text-center">
-                                        <button type="button" class="btn-accion-icon" title="Ver Kardex" onclick="abrirModalKardex('<?php echo htmlspecialchars($prod['Sku'], ENT_QUOTES, "UTF-8"); ?>', '<?php echo htmlspecialchars(addslashes($prod['nombre_producto']), ENT_QUOTES, "UTF-8"); ?>')">
+                                        <!-- Los datos viajan en atributos data-, no incrustados en un onclick:
+                                             ahí adentro un apóstrofo en el nombre del producto cierra la cadena
+                                             de JavaScript y el botón deja de funcionar. Lo engancha el listener
+                                             delegado de scripts_productos.js. -->
+                                        <button type="button" class="btn-accion-icon btn-kardex" title="Ver Kardex"
+                                                data-sku="<?php echo htmlspecialchars($prod['Sku'], ENT_QUOTES, "UTF-8"); ?>"
+                                                data-nombre="<?php echo htmlspecialchars($prod['nombre_producto'], ENT_QUOTES, "UTF-8"); ?>">
                                             <i class="fa-solid fa-clock-rotate-left"></i>
                                         </button>
                                     </td>
@@ -190,7 +187,9 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                         <?php if (tienePermiso('productos_eliminar')): ?>
                                             <span class="divider-acciones">|</span>
 
-                                            <button type="button" class="btn-accion-icon btn-eliminar" title="Eliminar Producto" onclick="confirmarEliminar(<?php echo $prod['id']; ?>, '<?php echo htmlspecialchars($prod['Sku'], ENT_QUOTES, "UTF-8"); ?>')">
+                                            <button type="button" class="btn-accion-icon btn-eliminar" title="Eliminar Producto"
+                                                    data-id="<?php echo (int) $prod['id']; ?>"
+                                                    data-sku="<?php echo htmlspecialchars($prod['Sku'], ENT_QUOTES, "UTF-8"); ?>">
                                                 <i class="fa-solid fa-trash"></i>
                                             </button>
                                         <?php endif; ?>

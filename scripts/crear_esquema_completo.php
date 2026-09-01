@@ -555,3 +555,11 @@ echo "\n== Chatbot ==\n";
 require __DIR__ . '/crear_tabla_chatbot.php';
 
 echo "\n== Base de datos lista ==\n";
+
+// La base queda completa pero SIN usuarios, y no hay pantalla de registro: los usuarios los
+// da de alta un Administrador, así que en una instalación nueva nadie podría entrar.
+$hayAdmin = (int) $pdo->query("SELECT COUNT(*) FROM usuarios WHERE id_rol = 1 AND estado = 'Activo'")->fetchColumn();
+if ($hayAdmin === 0) {
+    echo "\nFalta el primer usuario. Creá el Administrador con:\n";
+    echo "  php scripts/crear_usuario_admin.php\n";
+}

@@ -6,7 +6,7 @@ if (!isset($usuario)) {
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
 
-$imagenRuta    = !empty($usuario['imagen_url_Usuario']) ? $usuario['imagen_url_Usuario'] : 'https://i.blogs.es/2d5264/facebook-image/1366_2000.webp';
+$imagenRuta    = rutaImagenPerfil($usuario['imagen_url_Usuario'] ?? '');
 $nombreUsuario = $usuario['nombreCompleto'] ?? $usuario['nombre_usuario'] ?? 'Usuario';
 $rolUsuario    = $usuario['nombre_rol'] ?? 'Administrador';
 

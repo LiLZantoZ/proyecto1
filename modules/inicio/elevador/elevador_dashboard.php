@@ -13,18 +13,7 @@ $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Control De Almacenamiento';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
 
-$imagenDefault = 'https://i.blogs.es/2d5264/facebook-image/1366_2000.webp';
-if (!empty($imagenBD)) {
-    // Si es una URL externa (http) o ruta absoluta que empieza por '/', se deja intacta
-    if (strpos($imagenBD, 'http') === 0 || strpos($imagenBD, '/') === 0) {
-        $imagenRuta = $imagenBD;
-    } else {
-        // Si es ruta relativa, la construimos usando BASE_URL
-        $imagenRuta = BASE_URL . '/' . ltrim($imagenBD, '/');
-    }
-} else {
-    $imagenRuta = $imagenDefault;
-}
+$imagenRuta = rutaImagenPerfil($imagenBD);
 ?>
 <!DOCTYPE html>
 <html lang="es">

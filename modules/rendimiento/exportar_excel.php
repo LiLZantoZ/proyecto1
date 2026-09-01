@@ -7,6 +7,15 @@
 // (Elevador, id_rol=3) y el Notificador (id_rol=5) generan en cambio el reporte diario de jornada,
 // con un gráfico de barras (estibas) y uno de línea (horario de login).
 
+// Este archivo NO es una pantalla: espera que el controlador ya haya validado la sesión y el
+// permiso, y que le deje $pdo, $idUsuario, $resumen y $tipoReporte resueltos. Pero vive bajo el
+// directorio web, así que se puede pedir por URL igual — y ahí esas variables no existen y el
+// usuario recibe un error fatal de PHP en la cara, que además delata rutas del servidor.
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
+    http_response_code(403);
+    die('Este archivo no se abre directamente. Usá el botón Exportar Excel de Rendimiento.');
+}
+
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
