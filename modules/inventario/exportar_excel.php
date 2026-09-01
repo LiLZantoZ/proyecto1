@@ -3,6 +3,15 @@
 // Incluido desde controller_conteo_inventario.php (accion=exportar_excel).
 // Genera un .xlsx con 3 hojas: Conteo, Avance (reconciliación) y Asignaciones.
 
+// Este archivo NO es una pantalla: espera que el controlador ya haya validado la sesión y el
+// permiso, y que le deje $model listo. Pero vive bajo el directorio web, así que se puede pedir
+// por URL igual — y ahí $model no existe y el usuario recibe un error fatal de PHP en la cara,
+// que además delata rutas del servidor. Se corta antes.
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
+    http_response_code(403);
+    die('Este archivo no se abre directamente. Usá el botón Exportar Excel de Confirmación de Inventario.');
+}
+
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;

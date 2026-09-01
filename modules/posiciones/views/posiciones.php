@@ -34,16 +34,7 @@ $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
 
-$imagenDefault = 'https://i.blogs.es/2d5264/facebook-image/1366_2000.webp';
-if (!empty($imagenBD)) {
-    if (strpos($imagenBD, 'http') === 0 || strpos($imagenBD, '/') === 0) {
-        $imagenRuta = $imagenBD;
-    } else {
-        $imagenRuta = BASE_URL . '/' . ltrim($imagenBD, '/');
-    }
-} else {
-    $imagenRuta = $imagenDefault;
-}
+$imagenRuta = rutaImagenPerfil($imagenBD);
 
 ?>
 <!DOCTYPE html>

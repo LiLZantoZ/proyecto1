@@ -320,6 +320,27 @@ document.addEventListener('DOMContentLoaded', function () {
         return div.innerHTML;
     }
 
+    // Para TEXTO dentro de un atributo HTML entre comillas dobles.
+    //
+    // escaparHtmlProducto() no sirve acá: pasa por textContent -> innerHTML, que escapa
+    // & < > pero NO las comillas, porque en el cuerpo de la página no hacen falta. Dentro
+    // de un atributo sí: unas comillas dobles en el valor lo cierran antes de tiempo.
+    //
+    // Un nombre como «Bary D'Oro» era el caso que rompía de verdad: iba incrustado en un
+    // onclick="...('...')", el apóstrofo cerraba la cadena de JavaScript y el botón quedaba
+    // muerto (y era una vía de inyección para quien pudiera nombrar productos). Ahora los
+    // datos viajan en atributos data- y los lee un listener delegado, así que no hay ningún
+    // código armado con texto de la base — pero el escapado del atributo tiene que ser el
+    // correcto igual.
+    function escaparAtributo(texto) {
+        return String(texto ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     function formatearFechaProducto(fecha) {
         if (!fecha) return 'N/A';
         const partes = String(fecha).split(/[- T]/);
@@ -373,7 +394,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // El botón Eliminar va aparte de Editar: el Notificador puede editar pero NO eliminar
             const botonEliminarHtml = PRODUCTOS_PUEDE_ELIMINAR ? `
                     <span class="divider-acciones">|</span>
-                    <button type="button" class="btn-accion-icon btn-eliminar" title="Eliminar Producto" onclick="confirmarEliminar(${prod.id}, '${escaparHtmlProducto(prod.Sku)}')">
+                    <button type="button" class="btn-accion-icon btn-eliminar" title="Eliminar Producto" data-id="${parseInt(prod.id, 10)}" data-sku="${escaparAtributo(prod.Sku)}">
                         <i class="fa-solid fa-trash"></i>
                     </button>` : '';
 
@@ -386,7 +407,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const kardexHtml = PRODUCTOS_PUEDE_VER_KARDEX ? `
                 <td class="text-center">
-                    <button type="button" class="btn-accion-icon" title="Ver Kardex" onclick="abrirModalKardex('${escaparHtmlProducto(prod.Sku)}', '${escaparHtmlProducto(prod.nombre_producto)}')">
+                    <button type="button" class="btn-accion-icon btn-kardex" title="Ver Kardex" data-sku="${escaparAtributo(prod.Sku)}" data-nombre="${escaparAtributo(prod.nombre_producto)}">
                         <i class="fa-solid fa-clock-rotate-left"></i>
                     </button>
                 </td>` : '';
@@ -424,13 +445,28 @@ document.addEventListener('DOMContentLoaded', function () {
     if (tbodyProductos) {
         setInterval(actualizarPosicionesAsignadas, 15000);
 
-        // Delegado: sirve tanto para las filas que renderizó PHP como para las del refresco AJAX
+        // Delegado: sirve tanto para las filas que renderizó PHP como para las del refresco AJAX.
+        // Los tres botones leen sus datos de atributos data-, nunca de un onclick con el texto
+        // incrustado — ver el comentario de escaparAtributo().
         tbodyProductos.addEventListener('click', function (e) {
             const btnEditar = e.target.closest('.btn-editar');
-            if (!btnEditar) return;
-            const id = parseInt(btnEditar.dataset.id, 10);
-            const producto = PRODUCTOS_FILAS_ACTUALES.find(p => parseInt(p.id, 10) === id);
-            if (producto) abrirModalEditar(producto);
+            if (btnEditar) {
+                const id = parseInt(btnEditar.dataset.id, 10);
+                const producto = PRODUCTOS_FILAS_ACTUALES.find(p => parseInt(p.id, 10) === id);
+                if (producto) abrirModalEditar(producto);
+                return;
+            }
+
+            const btnKardex = e.target.closest('.btn-kardex');
+            if (btnKardex) {
+                abrirModalKardex(btnKardex.dataset.sku, btnKardex.dataset.nombre);
+                return;
+            }
+
+            const btnEliminar = e.target.closest('.btn-eliminar');
+            if (btnEliminar) {
+                confirmarEliminar(parseInt(btnEliminar.dataset.id, 10), btnEliminar.dataset.sku);
+            }
         });
     }
 
