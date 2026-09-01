@@ -57,6 +57,14 @@ logs/*
 .env.*
 !.env.example
 
+# Clave de API del chatbot. El archivo real lleva la clave en texto plano, así que
+# NO va al repositorio: en su lugar viaja chatbot_config.example.php, que se copia
+# a chatbot_config.php en cada máquina y en el servidor.
+# (En producción, mejor aún: definir CHATBOT_API_KEY como variable de entorno y
+# dejar el archivo sin clave escrita.)
+config/chatbot_config.php
+!config/chatbot_config.example.php
+
 .vscode/
 .idea/
 *.sublime-workspace
