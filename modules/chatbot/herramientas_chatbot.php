@@ -29,7 +29,7 @@ const CHATBOT_PERMISOS_HERRAMIENTAS = [
     'productos_por_vencer'         => 'modulo_productos',
     'buscar_catalogo_sku'          => 'modulo_productos',
     'consultar_posicion'           => 'modulo_posiciones',
-    'posiciones_disponibles'       => 'modulo_posiciones',
+    'listar_posiciones'            => 'modulo_posiciones',
     'consultar_movimientos'        => 'productos_ver_kardex',
     'consultar_actividad_reciente' => 'modulo_trazabilidad',
     'consultar_conciliador'        => 'modulo_formato_conciliador',
@@ -111,11 +111,12 @@ function _chatbotTodasLasHerramientas(): array {
         [
             'type' => 'function',
             'function' => [
-                'name' => 'posiciones_disponibles',
-                'description' => 'Lista las posiciones libres de la bodega.',
+                'name' => 'listar_posiciones',
+                'description' => 'Lista las posiciones de la bodega, libres u ocupadas, con lo que hay en cada una.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
+                        'estado'  => ['type' => 'string', 'description' => "'libres' (por defecto) u 'ocupadas'"],
                         'pasillo' => ['type' => 'string', 'description' => 'Filtrar por pasillo (opcional)'],
                     ],
                     'required' => [],
@@ -265,13 +266,16 @@ function _chatbotTodasLasHerramientas(): array {
             'type' => 'function',
             'function' => [
                 'name' => 'consultar_movimientos',
-                'description' => 'Kardex de un producto: ingresos, salidas y reubicaciones.',
+                'description' => 'Kardex de un SKU: ingresos, salidas, reubicaciones y saldo.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'id_producto' => ['type' => 'integer', 'description' => 'ID del producto'],
+                        // Por SKU y no por id de producto: la tabla `movimientos` guarda el SKU
+                        // en su columna id_producto (ver model_kardex.php), y el Kardex de la
+                        // aplicación se consulta igual.
+                        'sku' => ['type' => 'string', 'description' => 'SKU del producto (ej: 18031)'],
                     ],
-                    'required' => ['id_producto'],
+                    'required' => ['sku'],
                 ],
             ],
         ],
@@ -432,7 +436,7 @@ function herramientaEjecutar(PDO $pdo, string $nombre, array $params): string {
         case 'buscar_productos':        return _hBuscarProductos($pdo, $params);
         case 'detalle_producto':        return _hDetalleProducto($pdo, $params);
         case 'consultar_posicion':      return _hConsultarPosicion($pdo, $params);
-        case 'posiciones_disponibles':  return _hPosicionesDisponibles($pdo, $params);
+        case 'listar_posiciones':       return _hListarPosiciones($pdo, $params);
         case 'productos_por_vencer':    return _hProductosPorVencer($pdo, $params);
         case 'consultar_vehiculos':     return _hConsultarVehiculos($pdo);
         case 'consultar_pedidos_corte': return _hConsultarPedidosCorte($pdo, $params);
@@ -479,9 +483,9 @@ function _hBuscarProductos(PDO $pdo, array $p): string {
 
 function _hDetalleProducto(PDO $pdo, array $p): string {
     $stmt = $pdo->prepare("SELECT * FROM productos WHERE id = :id");
-    $stmt->execute([':id' => $p['id_producto']]);
+    $stmt->execute([':id' => (int) ($p['id_producto'] ?? 0)]);
     $prod = $stmt->fetch();
-    if (!$prod) return "No existe un producto con ID {$p['id_producto']}.";
+    if (!$prod) return 'No existe un producto con ID ' . (int) ($p['id_producto'] ?? 0) . '.';
 
     $info = "Producto ID:{$prod['id']}\n"
         . "SKU: {$prod['Sku']}\n"
@@ -546,21 +550,55 @@ function _hConsultarPosicion(PDO $pdo, array $p): string {
     return implode("\n", $lineas);
 }
 
-function _hPosicionesDisponibles(PDO $pdo, array $p): string {
-    $sql = "SELECT ubicacion, pasillo, seccion_fisica FROM posiciones WHERE estado = 'Disponible'";
+// Antes esta herramienta solo sabía listar las posiciones LIBRES, y no había ninguna para las
+// ocupadas — que es la pregunta más natural de todas ("¿qué posiciones están ocupadas?"). Sin una
+// herramienta que respondiera eso, el modelo intentaba deducirlo llamando a consultar_posicion
+// una y otra vez hasta agotar el límite de iteraciones, y el usuario recibía
+// "Se alcanzó el límite de iteraciones. Intenta reformular tu pregunta."
+//
+// La ocupación se lee de detalle_posiciones (las estibas registradas) y no de posiciones.estado,
+// porque ese campo también puede decir 'Bloqueado' o 'Activo' por otros motivos.
+function _hListarPosiciones(PDO $pdo, array $p): string {
+    $ocupadas = strtolower(trim((string) ($p['estado'] ?? 'libres'))) === 'ocupadas';
     $params = [];
+
+    if ($ocupadas) {
+        $sql = "SELECT pos.ubicacion, pos.pasillo,
+                       GROUP_CONCAT(DISTINCT dp.sku_producto ORDER BY dp.sku_producto SEPARATOR ', ') AS skus,
+                       COUNT(dp.id) AS estibas
+                FROM posiciones pos
+                INNER JOIN detalle_posiciones dp ON dp.id_posicion = pos.id_posicion";
+    } else {
+        $sql = "SELECT pos.ubicacion, pos.pasillo, NULL AS skus, 0 AS estibas
+                FROM posiciones pos
+                LEFT JOIN detalle_posiciones dp ON dp.id_posicion = pos.id_posicion
+                WHERE dp.id IS NULL AND pos.estado <> 'Bloqueado'";
+    }
+
     if (!empty($p['pasillo'])) {
-        $sql .= " AND pasillo = :pasillo";
+        $sql .= ($ocupadas ? " WHERE" : " AND") . " pos.pasillo = :pasillo";
         $params[':pasillo'] = $p['pasillo'];
     }
-    $sql .= " ORDER BY ubicacion LIMIT 50";
+    $sql .= $ocupadas ? " GROUP BY pos.id_posicion" : "";
+    $sql .= " ORDER BY pos.ubicacion LIMIT 50";
+
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
-    if (!$rows) return "No hay posiciones disponibles" . (!empty($p['pasillo']) ? " en el pasillo {$p['pasillo']}" : "") . ".";
-    $lineas = [count($rows) . " posición(es) disponible(s):"];
+
+    $enPasillo = !empty($p['pasillo']) ? " en el pasillo {$p['pasillo']}" : '';
+    if (!$rows) {
+        return $ocupadas
+            ? "No hay posiciones ocupadas{$enPasillo}."
+            : "No hay posiciones disponibles{$enPasillo}.";
+    }
+
+    $lineas = [count($rows) . ($ocupadas ? " posición(es) ocupada(s):" : " posición(es) disponible(s):")];
     foreach ($rows as $r) {
-        $lineas[] = "- {$r['ubicacion']} (pasillo: " . ($r['pasillo'] ?: 'N/A') . ")";
+        $pasillo = $r['pasillo'] !== null && $r['pasillo'] !== '' ? $r['pasillo'] : 'N/A';
+        $lineas[] = $ocupadas
+            ? "- {$r['ubicacion']} (pasillo: {$pasillo}) | SKU: {$r['skus']} | estibas: {$r['estibas']}"
+            : "- {$r['ubicacion']} (pasillo: {$pasillo})";
     }
     return implode("\n", $lineas);
 }
@@ -705,18 +743,22 @@ function _hCrearProducto(PDO $pdo, array $p): string {
 
     if (!$sku || !$nombre || !$lote) return "Faltan datos obligatorios (sku, nombre, lote).";
 
-    $stmt = $pdo->prepare("
-        INSERT INTO productos (Sku, nombre_producto, lote, fecha_vencimiento, estado, cont_neto)
-        VALUES (:sku, :nombre, :lote, :fecha, :estado, :cont)
-    ");
-    $stmt->execute([
-        ':sku'    => $sku,
-        ':nombre' => $nombre,
-        ':lote'   => $lote,
-        ':fecha'  => $fecha ?: null,
-        ':estado' => $estado,
-        ':cont'   => $cont ?: null,
-    ]);
+    // Se delega en crearProducto() del módulo en vez de armar el INSERT acá.
+    //
+    // El INSERT propio que había antes omitía la columna `origen`, que es justamente lo que marca
+    // que un producto se dio de alta a mano y lo que hace que aparezca en la bandeja "Productos
+    // Nuevos" del Notificador (ver model_notificaciones.php: filtra por
+    // origen = 'administrar_productos'). O sea que un producto creado por el bot quedaba fuera de
+    // esa bandeja, sin que nada avisara. Misma lección que ya había dejado
+    // agregar_producto_posicion: las herramientas de escritura pasan por el modelo del módulo.
+    require_once __DIR__ . '/../productos/model_productos.php';
+    $exito = crearProducto($pdo, $sku, $nombre, $lote, $fecha ?: null, $estado, $cont ?: null);
+
+    if (!$exito) {
+        return "ERROR: no se pudo crear el producto. NO le digas al usuario que quedó creado; "
+             . "avisale que la operación falló y que revise los datos.";
+    }
+
     $id = $pdo->lastInsertId();
     return "Producto creado exitosamente. ID: $id | SKU: $sku | Nombre: $nombre | Lote: $lote | Estado: $estado";
 }
@@ -1039,49 +1081,55 @@ function _hBuscarCatalogoSku(PDO $pdo, array $p): string {
     return implode("\n", $lineas);
 }
 
+// Esta herramienta NUNCA devolvió un movimiento, y lo hacía en silencio.
+//
+// Buscaba el producto con `productos WHERE id = :id` y después los movimientos con
+// `movimientos WHERE id_producto = :id`, usando el MISMO número para las dos cosas. Pero
+// `movimientos.id_producto` no guarda el id de la fila de productos: guarda el SKU (así lo
+// hace todo el módulo — ver model_kardex.php y las notas de model_posiciones.php). O sea que
+// las dos consultas se contradecían: con un id encontraba el producto y cero movimientos; con
+// un SKU respondía "No existe el producto". Nunca las dos bien.
+//
+// Ahora se apoya en obtenerKardexPorSku(), que es exactamente lo que consulta la pantalla del
+// Kardex. Además de quedar bien, así el bot y la pantalla no se pueden separar: cualquier
+// cambio en cómo se lee el Kardex los alcanza a los dos.
 function _hConsultarMovimientos(PDO $pdo, array $p): string {
-    $id = (int) ($p['id_producto'] ?? 0);
-    if (!$id) return "Se requiere el ID del producto.";
+    $sku = trim((string) ($p['sku'] ?? ''));
+    if ($sku === '') return "Se requiere el SKU del producto.";
 
-    $prod = $pdo->prepare("SELECT id, Sku, nombre_producto FROM productos WHERE id = :id");
-    $prod->execute([':id' => $id]);
-    $producto = $prod->fetch();
-    if (!$producto) return "No existe el producto ID:$id.";
-
+    require_once __DIR__ . '/../productos/model_kardex.php';
     try {
-        $stmt = $pdo->prepare("
-            SELECT m.tipo_movimiento, m.cantidad, m.fecha_movimiento, m.observaciones,
-                   p.ubicacion, u.nombreCompleto
-            FROM movimientos m
-            LEFT JOIN posiciones p ON p.id_posicion = m.id_posicion
-            LEFT JOIN usuarios u ON u.id_usuario = m.id_usuario
-            WHERE m.id_producto = :id
-            ORDER BY m.fecha_movimiento DESC
-            LIMIT 30
-        ");
-        $stmt->execute([':id' => $id]);
-        $rows = $stmt->fetchAll();
+        $kardex = obtenerKardexPorSku($pdo, $sku);
     } catch (PDOException $e) {
         return "La tabla de movimientos no está disponible.";
     }
-    if (!$rows) return "No hay movimientos registrados para {$producto['nombre_producto']} (SKU:{$producto['Sku']}).";
-    $lineas = ["Movimientos de {$producto['nombre_producto']} (SKU:{$producto['Sku']}) — " . count($rows) . " registro(s):"];
-    foreach ($rows as $r) {
-        $lineas[] = "- {$r['fecha_movimiento']} | {$r['tipo_movimiento']} | Cant:{$r['cantidad']} | Pos:{$r['ubicacion']} | Por:{$r['nombreCompleto']} | Obs:{$r['observaciones']}";
+
+    $nombre = $kardex['nombre_producto'] ?: 'SKU sin nombre en el catálogo';
+    if (!$kardex['movimientos']) {
+        return "No hay movimientos registrados para {$nombre} (SKU:{$sku}).";
+    }
+
+    $movimientos = array_slice($kardex['movimientos'], 0, 30);
+    $lineas = ["Movimientos de {$nombre} (SKU:{$sku}) — " . count($kardex['movimientos'])
+             . " registro(s), saldo actual {$kardex['saldo_actual']}:"];
+    foreach ($movimientos as $r) {
+        $lineas[] = "- {$r['fecha_movimiento']} | {$r['tipo_movimiento']} | Cant:{$r['cantidad']}"
+                  . " | Saldo:{$r['saldo_acumulado']} | Pos:{$r['ubicacion']}"
+                  . " | Por:{$r['nombreCompleto']} | Obs:{$r['observaciones']}";
     }
     return implode("\n", $lineas);
 }
 
 function _hConsultarConciliador(PDO $pdo, array $p): string {
     try {
-        $sql = "SELECT id_formato, fecha, sku, descripcion, lote, fecha_vencimiento, cajas, saldos, cantidad, responsable, turno, novedades, estado FROM formato_conciliador";
+        $sql = "SELECT id, fecha, sku, descripcion, lote, fecha_vencimiento, cajas, saldos, cantidad, responsable, turno, novedades, estado FROM formato_conciliador";
         $params = [];
         if (!empty($p['filtro'])) {
             $f = '%' . $p['filtro'] . '%';
             $sql .= " WHERE sku LIKE :f OR descripcion LIKE :f2 OR lote LIKE :f3 OR responsable LIKE :f4";
             $params = [':f' => $f, ':f2' => $f, ':f3' => $f, ':f4' => $f];
         }
-        $sql .= " ORDER BY id_formato DESC LIMIT 20";
+        $sql .= " ORDER BY id DESC LIMIT 20";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
@@ -1091,7 +1139,7 @@ function _hConsultarConciliador(PDO $pdo, array $p): string {
     if (!$rows) return "No se encontraron registros en el conciliador" . (!empty($p['filtro']) ? " con '{$p['filtro']}'" : "") . ".";
     $lineas = [count($rows) . " registro(s) del conciliador:"];
     foreach ($rows as $r) {
-        $lineas[] = "- ID:{$r['id_formato']} | {$r['fecha']} | SKU:{$r['sku']} | {$r['descripcion']} | Lote:{$r['lote']} | Vence:{$r['fecha_vencimiento']} | Cajas:{$r['cajas']} | Saldos:{$r['saldos']} | Cantidad:{$r['cantidad']} | Resp:{$r['responsable']} | Turno:{$r['turno']} | Estado:{$r['estado']}";
+        $lineas[] = "- ID:{$r['id']} | {$r['fecha']} | SKU:{$r['sku']} | {$r['descripcion']} | Lote:{$r['lote']} | Vence:{$r['fecha_vencimiento']} | Cajas:{$r['cajas']} | Saldos:{$r['saldos']} | Cantidad:{$r['cantidad']} | Resp:{$r['responsable']} | Turno:{$r['turno']} | Estado:{$r['estado']}";
     }
     return implode("\n", $lineas);
 }
@@ -1102,7 +1150,7 @@ function _hConsultarNotificaciones(PDO $pdo): string {
 
     try {
         $stmt = $pdo->prepare("
-            SELECT n.id_notificacion, n.mensaje, n.fecha, n.tipo_notificacion,
+            SELECT n.id, n.mensaje, n.fecha, n.tipo_notificacion,
                    ue.nombreCompleto AS emisor,
                    p.nombre_producto
             FROM notificaciones n
