@@ -5,12 +5,16 @@
 // Los datos que crean las pruebas van siempre prefijados "test_auto_" para poder
 // identificarlos y barrerlos sin riesgo de tocar datos reales.
 
-define('TEST_BASE_URL', 'http://localhost/proyecto_bogeda');
-
 // config.php expone $pdo, usado por las pruebas para crear/borrar datos de prueba
 // directamente (sin pasar por HTTP). Los header() que dispara al cargar son inofensivos
 // en CLI (no hay respuesta HTTP real que enviar).
 require_once __DIR__ . '/../config/config.php';
+
+// La dirección contra la que las pruebas hacen las peticiones HTTP se arma con la MISMA BASE_URL
+// que usa la aplicación, en vez de repetir '/proyecto_bogeda' a mano. Antes estaba escrita
+// aparte: al hacer BASE_URL configurable por entorno, eso habría dejado las pruebas apuntando a
+// una ruta distinta de la que sirve el servidor, y todas habrían fallado sin decir por qué.
+define('TEST_BASE_URL', 'http://localhost' . BASE_URL);
 
 // PHPUnit incluye este bootstrap dentro de un método interno suyo, no en el scope global
 // real — así que un simple "$pdo" a nivel de archivo no queda disponible después vía
