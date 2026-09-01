@@ -57,7 +57,11 @@ require_once __DIR__ . '/csrf.php';
 // DB_HOST/DB_USER/DB_PASS para no dejar credenciales reales en el repositorio; si no
 // están definidas, cae de vuelta a los valores de desarrollo local (XAMPP).
 define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
-define('DB_NAME', 'proyecto_bodega');
+// DB_NAME también sale del entorno: en un hosting compartido (Hostinger) el nombre de la base
+// no lo elige uno, viene con el prefijo de la cuenta (u123456_bodega). Sin esto habría que
+// editar este archivo en el servidor después de cada despliegue, que es justo lo que la
+// configuración por entorno viene a evitar. En local sigue siendo 'proyecto_bodega'.
+define('DB_NAME', getenv('DB_NAME') ?: 'proyecto_bodega');
 define('DB_USER', getenv('DB_USER') ?: 'root');
 define('DB_PASS', getenv('DB_PASS') ?: '');
 
