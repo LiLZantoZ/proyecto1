@@ -88,6 +88,59 @@ final class ChatbotHerramientasTest extends TestCase {
             "Estas herramientas del chatbot no pudieron consultar la base:\n  " . implode("\n  ", $fallando));
     }
 
+    // El proveedor de Claude está implementado pero apagado a propósito. Esta prueba es el
+    // seguro: si algún día alguien lo enciende sin querer (o lo deja encendido tras una
+    // prueba), la suite avisa — cambiar de proveedor no es un detalle, se empieza a pagar por
+    // consulta desde la primera.
+    public function test_el_proveedor_de_claude_sigue_desactivado(): void {
+        $this->assertFalse(defined('CHATBOT_PROVEEDOR') && CHATBOT_PROVEEDOR === 'anthropic',
+            'El proveedor Anthropic está ACTIVO. Se paga por uso desde la primera consulta: '
+            . 'si es a propósito, actualizá esta prueba; si no, quitá CHATBOT_PROVEEDOR de '
+            . 'config/chatbot_config.php.');
+    }
+
+    // Las herramientas se declaran una sola vez, en formato OpenAI, y se traducen al de
+    // Anthropic. Si se agrega una con una forma que la traducción no contempla, el error
+    // aparecería recién al encender Claude — meses después y sin relación aparente.
+    public function test_las_herramientas_se_traducen_bien_al_formato_de_claude(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/model_chatbot.php';
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/proveedor_anthropic.php';
+
+        $enFormatoOpenAI = chatbotObtenerHerramientas();
+        $enFormatoClaude = _chatbotHerramientasParaAnthropic();
+
+        $this->assertCount(count($enFormatoOpenAI), $enFormatoClaude,
+            'La traducción perdió o duplicó herramientas');
+
+        foreach ($enFormatoClaude as $herramienta) {
+            $nombre = $herramienta['name'] ?? '(sin nombre)';
+            foreach (['name', 'description', 'inputSchema'] as $campo) {
+                $this->assertArrayHasKey($campo, $herramienta, "«{$nombre}» quedó sin {$campo}");
+            }
+            $this->assertArrayHasKey('type', $herramienta['inputSchema'],
+                "«{$nombre}»: el inputSchema no declara type");
+            // La envoltura del formato de OpenAI no debe sobrevivir a la traducción
+            $this->assertArrayNotHasKey('function', $herramienta, "«{$nombre}» conservó la clave 'function'");
+            $this->assertArrayNotHasKey('parameters', $herramienta, "«{$nombre}» conservó la clave 'parameters'");
+        }
+    }
+
+    // El prompt del sistema es uno solo para los dos proveedores. Buena parte de su texto son
+    // reglas ganadas a fuerza de errores del bot (no declarar éxito sobre acciones fallidas,
+    // no rodear los permisos), así que tener dos copias que se desincronicen sería caro.
+    public function test_el_prompt_del_sistema_es_compartido_y_lleva_las_reglas_criticas(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/model_chatbot.php';
+
+        $prompt = chatbotPromptSistema('Ana Pérez', 'Despacho');
+
+        $this->assertStringContainsString('Ana Pérez', $prompt);
+        $this->assertStringContainsString('Despacho', $prompt);
+        $this->assertStringContainsString('NUNCA declares que una acción se completó', $prompt,
+            'Se perdió la regla que impide que el bot informe como hecho algo que falló');
+        $this->assertStringContainsString('PERMISOS', $prompt,
+            'Se perdió la instrucción de no rodear las restricciones de permisos');
+    }
+
     public function test_todas_las_herramientas_declaradas_tienen_permiso_y_ejecutor(): void {
         // Las tres listas tienen que coincidir: la definición que se le manda al modelo, el mapa
         // de permisos y el switch que despacha. Si una herramienta nueva se agrega solo a la

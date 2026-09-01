@@ -67,6 +67,37 @@ define('CHATBOT_API_KEY', getenv('CHATBOT_API_KEY') ?: 'PEGA-AQUI-TU-CLAVE-DE-GE
 define('CHATBOT_API_URL', getenv('CHATBOT_API_URL') ?: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
 define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-3.5-flash-lite');
 
+// ── OPCIÓN C · Claude (Anthropic) — IMPLEMENTADA PERO DESACTIVADA ───────────
+//
+// Claude NO habla el formato de las tres constantes de arriba, así que tiene su propio camino
+// en modules/chatbot/proveedor_anthropic.php. Las 23 herramientas y el prompt del sistema son
+// los mismos; solo cambia la forma de la petición.
+//
+// Para encenderlo, descomentar estas dos líneas:
+//
+// define('CHATBOT_PROVEEDOR', 'anthropic');
+// define('CHATBOT_ANTHROPIC_MODELO', 'claude-opus-5');
+//
+// Y poner la clave, en cualquiera de las dos formas (la variable de entorno es preferible: así
+// la clave no vive dentro de un archivo del proyecto):
+//
+//   · variable de entorno   ANTHROPIC_API_KEY=sk-ant-...
+//   · o acá                 define('CHATBOT_ANTHROPIC_API_KEY', 'sk-ant-...');
+//
+// La clave se saca de https://console.anthropic.com — es un producto DISTINTO de la suscripción
+// Claude Pro/Max, que no da acceso a la API y no descuenta nada de esto.
+//
+// OJO: acá NO hay plan gratuito. Se paga por uso desde la primera consulta. Precios por millón
+// de tokens (referencia de junio de 2026, confirmar en la consola):
+//
+//     Modelo             Entrada   Salida    Costo aprox. con 20 preguntas/día
+//     claude-opus-5      $5        $25       ~$37 / mes
+//     claude-sonnet-5    $2        $10       ~$15 / mes
+//     claude-haiku-4-5   $1        $5        ~$7  / mes
+//
+// (Cada pregunta encadena 2-3 llamadas y cada una reenvía las definiciones de las herramientas,
+// unos 9.000 tokens de entrada y 700 de salida en total.)
+
 // ── OPCIÓN B · Groq (en uso) ────────────────────────────────────────────────
 // Gratis y rápido, pero con dos topes que ahogan el function calling:
 //   - 8.000 tokens por MINUTO

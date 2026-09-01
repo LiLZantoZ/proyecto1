@@ -1,0 +1,174 @@
+<?php
+// modules/chatbot/proveedor_anthropic.php
+// NutriBot hablando con Claude (Anthropic), como alternativa al proveedor compatible con OpenAI.
+//
+// ESTÁ DESACTIVADO. Para encenderlo hay que hacer dos cosas en config/chatbot_config.php:
+//   1. define('CHATBOT_PROVEEDOR', 'anthropic');
+//   2. poner la clave en ANTHROPIC_API_KEY (variable de entorno) o en CHATBOT_ANTHROPIC_API_KEY.
+// Mientras CHATBOT_PROVEEDOR no diga 'anthropic', este archivo ni siquiera se carga.
+//
+// POR QUÉ ES UN ARCHIVO APARTE Y NO TRES CONSTANTES
+// El resto del chatbot habla el formato de OpenAI, que sirve para Groq, Gemini y cualquier otro
+// compatible: cambiar de uno a otro es cambiar la URL y el modelo. Claude no es compatible con ese
+// formato — su respuesta viene en BLOQUES de contenido (texto, tool_use) en vez de un `message` con
+// `tool_calls`, las herramientas se declaran distinto, y el prompt del sistema va en un parámetro
+// propio y no como un mensaje más. Por eso lleva su propio bucle.
+//
+// Lo que NO se duplica: las 23 herramientas y sus ejecutores (herramientas_chatbot.php) y el prompt
+// del sistema (chatbotPromptSistema, en model_chatbot.php) son los mismos para los dos proveedores.
+// Acá solo se traduce la forma de la petición.
+
+require_once __DIR__ . '/../../vendor/autoload.php';
+require_once __DIR__ . '/herramientas_chatbot.php';
+
+use Anthropic\Client;
+use Anthropic\Messages\ToolUseBlock;
+
+// Modelos y precios por millón de tokens (referencia de junio de 2026 — confirmar en la consola):
+//     claude-opus-5     $5 entrada / $25 salida   el más capaz
+//     claude-sonnet-5   $2 / $10                  equilibrio
+//     claude-haiku-4-5  $1 / $5                   el más barato, 200K de contexto
+// A diferencia de Gemini, acá NO hay plan gratuito: se paga por uso desde la primera consulta.
+const CHATBOT_ANTHROPIC_MODELO_POR_DEFECTO = 'claude-opus-5';
+
+function _chatbotAnthropicClave(): string {
+    if (defined('CHATBOT_ANTHROPIC_API_KEY') && CHATBOT_ANTHROPIC_API_KEY !== '') {
+        return CHATBOT_ANTHROPIC_API_KEY;
+    }
+    return (string) (getenv('ANTHROPIC_API_KEY') ?: '');
+}
+
+function _chatbotAnthropicModelo(): string {
+    return defined('CHATBOT_ANTHROPIC_MODELO') && CHATBOT_ANTHROPIC_MODELO !== ''
+        ? CHATBOT_ANTHROPIC_MODELO
+        : CHATBOT_ANTHROPIC_MODELO_POR_DEFECTO;
+}
+
+// Las herramientas se declaran igual en los dos proveedores salvo por la envoltura: el formato de
+// OpenAI las mete dentro de un objeto `function` y llama `parameters` al esquema; Anthropic las
+// pone planas y lo llama `inputSchema` (el SDK de PHP usa camelCase y lo convierte al escribir en
+// la red). Se traduce en vez de mantener dos listas, para que agregar una herramienta siga siendo
+// tocar un solo lugar.
+function _chatbotHerramientasParaAnthropic(): array {
+    $traducidas = [];
+    foreach (chatbotObtenerHerramientas() as $herramienta) {
+        $fn = $herramienta['function'];
+        $traducidas[] = [
+            'name'        => $fn['name'],
+            'description' => $fn['description'],
+            'inputSchema' => $fn['parameters'],
+        ];
+    }
+    return $traducidas;
+}
+
+function chatbotEnviarMensajeAnthropic(PDO $pdo, string $mensajeUsuario, array $historial, string $nombreUsuario, string $rolUsuario): ?string {
+    $clave = _chatbotAnthropicClave();
+    if ($clave === '') {
+        return "El chatbot está configurado para usar Claude pero falta la clave. Definí la variable "
+             . "de entorno ANTHROPIC_API_KEY, o CHATBOT_ANTHROPIC_API_KEY en config/chatbot_config.php.";
+    }
+
+    $cliente = new Client(apiKey: $clave);
+    $modelo  = _chatbotAnthropicModelo();
+    $tools   = _chatbotHerramientasParaAnthropic();
+
+    // El prompt del sistema NO va como un mensaje: Anthropic tiene un parámetro aparte para él.
+    $sistema = chatbotPromptSistema($nombreUsuario, $rolUsuario);
+
+    $messages = [];
+    foreach ($historial as $msg) {
+        // El historial guardado solo tiene texto de usuario y de asistente; los bloques de
+        // herramienta de conversaciones anteriores no se persisten y no hacen falta acá.
+        $messages[] = ['role' => $msg['rol'], 'content' => $msg['mensaje']];
+    }
+    $messages[] = ['role' => 'user', 'content' => $mensajeUsuario];
+
+    $maxIteraciones = 5;
+
+    try {
+        $respuesta = $cliente->messages->create(
+            model:     $modelo,
+            maxTokens: 4096,
+            system:    $sistema,
+            tools:     $tools,
+            messages:  $messages,
+        );
+
+        for ($i = 0; $i < $maxIteraciones && $respuesta->stopReason === 'tool_use'; $i++) {
+            $resultados = [];
+            foreach ($respuesta->content as $bloque) {
+                if (!($bloque instanceof ToolUseBlock)) {
+                    continue;
+                }
+                // Mismos ejecutores que el otro proveedor, con la misma doble verificación de
+                // permisos: herramientaEjecutar() vuelve a comprobar el permiso por si el modelo
+                // se inventa un nombre de herramienta.
+                $salida = herramientaEjecutar($pdo, $bloque->name, (array) $bloque->input);
+
+                // El resultado se queda en la conversación durante todo el bucle, así que un
+                // listado largo se cobra en cada iteración (igual que en el otro proveedor).
+                if (mb_strlen($salida) > 3000) {
+                    $salida = mb_substr($salida, 0, 3000)
+                            . "\n[...resultado recortado. Pide al usuario que acote la búsqueda si necesita ver más.]";
+                }
+
+                $resultados[] = [
+                    'type'     => 'tool_result',
+                    'toolUseID' => $bloque->id,
+                    'content'  => $salida,
+                ];
+            }
+
+            // Los resultados de TODAS las herramientas de esta ronda van en UN solo mensaje de
+            // usuario. Partirlos en varios le enseña al modelo a dejar de pedirlas en paralelo.
+            $messages[] = ['role' => 'assistant', 'content' => $respuesta->content];
+            $messages[] = ['role' => 'user',      'content' => $resultados];
+
+            $respuesta = $cliente->messages->create(
+                model:     $modelo,
+                maxTokens: 4096,
+                system:    $sistema,
+                tools:     $tools,
+                messages:  $messages,
+            );
+        }
+
+        if ($respuesta->stopReason === 'tool_use') {
+            return 'Se alcanzó el límite de iteraciones. Intenta reformular tu pregunta.';
+        }
+
+        // Un clasificador de seguridad puede rechazar la petición: llega con HTTP 200 y
+        // stopReason 'refusal', no como excepción. Hay que mirarlo ANTES de leer el contenido,
+        // porque en ese caso viene vacío.
+        if ($respuesta->stopReason === 'refusal') {
+            error_log('Chatbot Anthropic: respuesta rechazada por el clasificador de seguridad');
+            return 'El asistente no pudo responder a esa consulta. Probá reformulándola.';
+        }
+
+        $texto = '';
+        foreach ($respuesta->content as $bloque) {
+            if ($bloque->type === 'text') {
+                $texto .= $bloque->text;
+            }
+        }
+        return $texto !== '' ? $texto : 'No se recibió respuesta del modelo.';
+
+    } catch (\Anthropic\Core\Exceptions\APIStatusException $e) {
+        error_log('Chatbot Anthropic HTTP ' . $e->getCode() . ': ' . $e->getMessage());
+        $tipo = $e->type?->value ?? '';
+        if ($tipo === 'rate_limit_error') {
+            return 'El asistente está recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentar.';
+        }
+        if ($tipo === 'authentication_error') {
+            return 'La clave de API de Claude no es válida. Un administrador debe revisarla en config/chatbot_config.php.';
+        }
+        if ($tipo === 'overloaded_error') {
+            return 'El servicio de IA está saturado en este momento. Espera un minuto y vuelve a preguntar.';
+        }
+        return 'El servicio de IA respondió con un error. Un administrador puede ver el detalle en el log.';
+    } catch (\Throwable $e) {
+        error_log('Chatbot Anthropic: ' . $e->getMessage());
+        return 'Error de conexión con el servicio de IA. Intenta de nuevo.';
+    }
+}
