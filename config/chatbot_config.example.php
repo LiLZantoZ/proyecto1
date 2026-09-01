@@ -21,22 +21,30 @@
 // PROVEEDOR ACTIVO: descomentar UNO de los bloques.
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// ⚠ EL LÍMITE QUE MUERDE ES EL DE PETICIONES POR DÍA, y es POR MODELO.
+// ⚠ EL LÍMITE QUE MUERDE ES EL DE PETICIONES POR DÍA (RPD), y es POR MODELO.
 //
-// Medido contra la cuenta real (2026-09-01): el plan gratuito de Gemini da
-// **20 peticiones por día** para gemini-3.6-flash. Una pregunta de NutriBot NO es
-// una petición: con function calling encadena 2 o 3. O sea, unas 7 preguntas al día.
+// Una pregunta de NutriBot NO es una petición: con function calling encadena 2 o 3
+// (la primera para decidir qué herramienta usar, y una más por cada ronda de consulta).
 //
-// Los modelos "-lite" tienen un cupo bastante mayor, por eso el configurado es
-// gemini-3.5-flash-lite. Google no publica el número en ninguna respuesta de la API:
-// solo aparece dentro del error 429 cuando ya se agotó (campo quotaValue). Si el chatbot
-// empieza a decir que se agotó el cupo diario, ahí se ve el número exacto:
-//   php scripts/probar_proveedor_chatbot.php
-// y también queda en el log de errores de PHP.
+// Límites reales del plan gratuito, leídos del panel de la cuenta el 2026-09-01
+// (https://aistudio.google.com/rate-limit — es el ÚNICO lugar donde Google los publica;
+// la documentación ya no trae la tabla y la API no los informa en las cabeceras):
 //
-// Si 20-40 preguntas al día no alcanzan, no hay arreglo por código: hay que habilitar
-// facturación en https://aistudio.google.com/apikey (se paga por uso, y los límites suben
-// varios órdenes de magnitud) o cambiar de proveedor.
+//     Modelo                  RPM     TPM      RPD      Preguntas/día aprox.
+//     gemini-3.5-flash-lite    15     250K     500      165 - 250      <- el configurado
+//     gemini-3.6-flash          5     250K      20        7 - 10
+//     gemini-3.7-flash          5     250K      20        7 - 10
+//
+// Por eso el modelo configurado es el "-lite": 25 veces más cupo diario que los flash, y
+// además responde mucho más rápido (2 s contra 40 s en la misma pregunta).
+//
+// El tope de RPM (15) es el que se siente en ráfaga: son unas 5 preguntas por minuto.
+// El de TPM no llega a molestar (cada pregunta ronda los 3.500 tokens).
+//
+// Si esos números dejan de alcanzar no hay arreglo por código: hay que habilitar facturación
+// en https://aistudio.google.com/apikey (se paga por uso y los límites suben varios órdenes
+// de magnitud) o cambiar de proveedor. Y conviene volver a mirar el panel de vez en cuando:
+// Google ya recortó el RPD de los flash de 250 a 20 sin avisar.
 //
 // OJO: un 429 por cupo diario NO se reintenta (ver model_chatbot.php). Reintentar gastaría
 // más peticiones del mismo cupo agotado, que es exactamente lo contrario de lo que hace falta.
