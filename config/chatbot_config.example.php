@@ -21,6 +21,26 @@
 // PROVEEDOR ACTIVO: descomentar UNO de los bloques.
 // ─────────────────────────────────────────────────────────────────────────────
 //
+// ⚠ EL LÍMITE QUE MUERDE ES EL DE PETICIONES POR DÍA, y es POR MODELO.
+//
+// Medido contra la cuenta real (2026-09-01): el plan gratuito de Gemini da
+// **20 peticiones por día** para gemini-3.6-flash. Una pregunta de NutriBot NO es
+// una petición: con function calling encadena 2 o 3. O sea, unas 7 preguntas al día.
+//
+// Los modelos "-lite" tienen un cupo bastante mayor, por eso el configurado es
+// gemini-3.5-flash-lite. Google no publica el número en ninguna respuesta de la API:
+// solo aparece dentro del error 429 cuando ya se agotó (campo quotaValue). Si el chatbot
+// empieza a decir que se agotó el cupo diario, ahí se ve el número exacto:
+//   php scripts/probar_proveedor_chatbot.php
+// y también queda en el log de errores de PHP.
+//
+// Si 20-40 preguntas al día no alcanzan, no hay arreglo por código: hay que habilitar
+// facturación en https://aistudio.google.com/apikey (se paga por uso, y los límites suben
+// varios órdenes de magnitud) o cambiar de proveedor.
+//
+// OJO: un 429 por cupo diario NO se reintenta (ver model_chatbot.php). Reintentar gastaría
+// más peticiones del mismo cupo agotado, que es exactamente lo contrario de lo que hace falta.
+//
 // ── OPCIÓN A · Google Gemini (recomendado) ──────────────────────────────────
 // Free tier con MUCHO más margen que Groq: ~1.000.000 tokens/minuto contra 8.000.
 // Ese es el límite que ahogaba al chatbot, porque cada pregunta con function calling
@@ -37,7 +57,7 @@
 //
 define('CHATBOT_API_KEY', getenv('CHATBOT_API_KEY') ?: 'PEGA-AQUI-TU-CLAVE-DE-GEMINI');
 define('CHATBOT_API_URL', getenv('CHATBOT_API_URL') ?: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
-define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-3.6-flash');
+define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-3.5-flash-lite');
 
 // ── OPCIÓN B · Groq (en uso) ────────────────────────────────────────────────
 // Gratis y rápido, pero con dos topes que ahogan el function calling:
