@@ -34,6 +34,27 @@ $skusSinUbicar = count(array_diff(array_unique($skusDelDia), array_keys($ubicaci
 $documentosEnCorte = documentosYaEnCorte($pdo, array_column($pedidos, 'documento_comercial'));
 $pendientesDeAnexar = count($pedidos) - count($documentosEnCorte);
 
+// Las dos bandas de la pantalla. La regla vive en el modelo porque la exportación a Excel usa
+// exactamente la misma (ver clasificarPedidosPorProgramacion).
+$clasificados = clasificarPedidosPorProgramacion($pdo, $pedidos);
+$pedidosPendientesProgramar = $clasificados['pendientes'];
+$pedidosYaProgramados       = $clasificados['programados'];
+$conFormatoAVigente         = $clasificados['formato_a_vigente'];
+// Lo que se programó del viaje (día proyectado y cita), para mostrarlo también en la tarjeta.
+$programacionPorPedido      = $clasificados['programacion'];
+
+// Los totales de cada banda salen de las mismas tarjetas que van a aparecer debajo — no de
+// Programación, que ya no alcanza a describir todo lo que puede caer en "ya programados" (un
+// pedido despachado no tiene fila en despacho_programacion).
+$resumenBandaPedidos = [
+    'pendientes'  => ['pedidos' => count($pedidosPendientesProgramar),
+                       'peso'   => array_sum(array_column($pedidosPendientesProgramar, 'peso')),
+                       'cajas'  => array_sum(array_column($pedidosPendientesProgramar, 'cajas'))],
+    'programados' => ['pedidos' => count($pedidosYaProgramados),
+                       'peso'   => array_sum(array_column($pedidosYaProgramados, 'peso')),
+                       'cajas'  => array_sum(array_column($pedidosYaProgramados, 'cajas'))],
+];
+
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
@@ -72,6 +93,15 @@ if (!empty($imagenBD)) {
                         SKU sin ubicar: <?php echo $skusSinUbicar; ?>
                     </span>
                 <?php endif; ?>
+                <?php if (!empty($pedidos)): ?>
+                    <!-- Descarga directa: es un <a> normal, no pasa por JS. Baja el informe de dos
+                         secciones (despachados / pendientes) con las mismas dos bandas de abajo. -->
+                    <a class="btn-crear-producto"
+                       href="<?php echo BASE_URL; ?>/modules/despacho/controller_despacho.php?accion=exportar_pedidos"
+                       style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-file-excel"></i> Exportar Excel
+                    </a>
+                <?php endif; ?>
                 <button type="button" class="btn-crear-producto" onclick="document.getElementById('modal-importar-pedidos').classList.add('active')">
                     <i class="fa-solid fa-file-excel"></i> Importar Excel
                 </button>
@@ -109,130 +139,49 @@ if (!empty($imagenBD)) {
                 </div>
             <?php endif; ?>
 
-        <!-- TARJETAS COLAPSABLES (una por pedido) — mismas clases que Administrar Tienda -->
+        <!-- TARJETAS COLAPSABLES (una por pedido) — mismas clases que Administrar Tienda, ahora
+             partidas en dos bandas: pendiente de vehículo (se haya anexado al corte o no) y ya
+             programado (vehículo asignado, o ya con Formato A aunque haya salido del corte al
+             despacharse). Mismos colores que usa Programación para el mismo par de estados. -->
         <div id="contenedor-pedidos">
             <?php if (!empty($pedidos)): ?>
-                <?php foreach ($pedidos as $ped): ?>
-                    <?php
-                        // El barrio y el municipio entran en el texto de búsqueda: agrupar los
-                        // pedidos de una misma zona es justo lo que se hace al armar la ruta.
-                        $textoBusqueda = strtolower($ped['documento_comercial'] . ' ' . $ped['cliente'] . ' ' .
-                            ($ped['barrio'] ?? '') . ' ' . ($ped['municipio'] ?? '') . ' ' .
-                            implode(' ', array_column($ped['lineas'], 'material')) . ' ' .
-                            implode(' ', array_column($ped['lineas'], 'denominacion')));
-                        $enCorte = in_array((string) $ped['documento_comercial'], $documentosEnCorte, true);
-                    ?>
-                    <section class="seccion-tienda colapsada" data-id-seccion="<?php echo htmlspecialchars($ped['documento_comercial']); ?>"
-                             data-busqueda="<?php echo htmlspecialchars($textoBusqueda); ?>">
-                        <header class="seccion-tienda-header" onclick="toggleSeccionPedido(this)">
-                            <span>
-                                <?php if (!$enCorte): ?>
-                                    <!-- stopPropagation: sin esto, tildar el pedido también colapsaría la tarjeta -->
-                                    <input type="checkbox" class="chk-anexar" name="documentos[]"
-                                           value="<?php echo htmlspecialchars($ped['documento_comercial']); ?>"
-                                           data-peso="<?php echo (float) $ped['peso']; ?>"
-                                           data-peso-incompleto="<?php echo $ped['peso_incompleto'] ? '1' : '0'; ?>"
-                                           onclick="event.stopPropagation();"
-                                           style="margin-right: 10px; vertical-align: middle;"
-                                           title="Elegir este pedido para anexarlo al corte">
-                                <?php endif; ?>
-                                Pedido <?php echo htmlspecialchars($ped['documento_comercial']); ?>
-                                <span style="font-weight: 500; color: #6b7280;">— <?php echo htmlspecialchars($ped['cliente'] ?: $ped['solicitante']); ?></span>
-                                <?php if (!empty($ped['barrio'])): ?>
-                                    <!-- El barrio (BD Clientes lo llama "distrito") es lo que ubica la
-                                         entrega dentro del municipio, así que va junto al cliente. -->
-                                    <span class="badge-barrio" title="Barrio del cliente<?php echo !empty($ped['municipio']) ? ' · ' . htmlspecialchars($ped['municipio']) : ''; ?>">
-                                        <i class="fa-solid fa-location-dot"></i>
-                                        <?php echo htmlspecialchars($ped['barrio']); ?>
-                                    </span>
-                                <?php endif; ?>
-                                <?php if (!empty($ped['estado'])): ?>
-                                    <span class="badge-estado <?php echo strtolower($ped['estado']) === 'liberado' ? 'registrado' : 'sin-conciliar'; ?>" style="margin-left: 8px;">
-                                        <?php echo htmlspecialchars($ped['estado']); ?>
-                                    </span>
-                                <?php endif; ?>
-                                <?php if ($enCorte): ?>
-                                    <span class="badge-estado registrado" style="margin-left: 8px;" title="Este pedido ya está en el corte, así que ya viaja por Programación">
-                                        <i class="fa-solid fa-check"></i> En corte
-                                    </span>
-                                <?php endif; ?>
-                            </span>
-                            <span style="display: flex; align-items: center; gap: 16px;">
-                                <span style="font-weight: 500; font-size: 14px; color: #374151;"
-                                      <?php if ($ped['peso_incompleto']): ?>title="Hay SKU sin maestra de materiales: el peso real es mayor a este"<?php endif; ?>>
-                                    <?php echo $ped['cantidad_lineas']; ?> producto(s) · <?php echo number_format($ped['total_pedido'], 0); ?>
-                                    · <?php echo number_format($ped['peso'], 1); ?> kg<?php echo $ped['peso_incompleto'] ? '+' : ''; ?>
-                                </span>
-                                <i class="fa-solid fa-chevron-down seccion-tienda-chevron"></i>
-                            </span>
-                        </header>
-                        <div class="seccion-tienda-body">
+                <div class="banda-grupo-pedidos banda-grupo-pendientes">
+                    <span class="grupo-despacho-titulo">
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        Pendientes de Programar
+                    </span>
+                    <span class="grupo-despacho-resumen">
+                        <?php echo $resumenBandaPedidos['pendientes']['pedidos']; ?> pedido(s)
+                        · <?php echo number_format($resumenBandaPedidos['pendientes']['peso'], 1); ?> kg
+                        · <?php echo number_format($resumenBandaPedidos['pendientes']['cajas'], 0); ?> cajas
+                    </span>
+                </div>
+                <?php if (empty($pedidosPendientesProgramar)): ?>
+                    <p class="banda-grupo-pedidos-vacia">No queda ningún pedido sin vehículo: está todo programado.</p>
+                <?php else: ?>
+                    <?php foreach ($pedidosPendientesProgramar as $ped): ?>
+                        <?php include __DIR__ . '/../layouts/tarjeta_pedido.php'; ?>
+                    <?php endforeach; ?>
+                <?php endif; ?>
 
-                            <p style="margin: 0 0 14px; font-size: 14px; color: #6b7280;">
-                                Solicitante: <strong><?php echo htmlspecialchars($ped['solicitante']); ?></strong>
-                                &nbsp;·&nbsp; Fecha: <strong><?php echo !empty($ped['fecha_documento']) ? date('d/m/Y', strtotime($ped['fecha_documento'])) : '—'; ?></strong>
-                                &nbsp;·&nbsp; Asesor: <strong><?php echo htmlspecialchars($ped['asesor_comercial'] ?? '—'); ?></strong>
-                                <?php if (!empty($ped['condicion_pago'])): ?>
-                                    &nbsp;·&nbsp; Cond. Pago: <strong><?php echo htmlspecialchars($ped['condicion_pago']); ?></strong>
-                                <?php endif; ?>
-                            </p>
-
-                            <div class="table-container-productos" style="border: none;">
-                                <table class="tabla-productos">
-                                    <thead>
-                                        <tr>
-                                            <th>SKU</th>
-                                            <th>Descripción</th>
-                                            <th>Ubicación</th>
-                                            <th class="text-center">Cantidad</th>
-                                            <th class="text-center">Precio Neto</th>
-                                            <th class="text-center">Total</th>
-                                            <th class="text-center">Unidades Disponibles</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <?php foreach ($ped['lineas'] as $linea): ?>
-                                            <tr>
-                                                <td><?php echo htmlspecialchars($linea['material']); ?></td>
-                                                <td style="min-width: 220px;"><?php echo htmlspecialchars($linea['denominacion'] ?? ''); ?></td>
-                                                <td style="min-width: 130px;">
-                                                    <?php echo celdaUbicacionSku($ubicaciones[$linea['material']] ?? []); ?>
-                                                </td>
-                                                <td class="text-center"><?php echo number_format((float) $linea['cantidad'], 0); ?></td>
-                                                <td class="text-center"><?php echo $linea['precio_neto'] !== null ? number_format((float) $linea['precio_neto'], 2) : '—'; ?></td>
-                                                <td class="text-center dato-destacado"><?php echo number_format((float) $linea['total'], 0); ?></td>
-                                                <!-- Reemplaza a la vieja columna "Agotado" (que solo repetía la marca
-                                                     de SAP): ahora dice cuántas unidades hay realmente en bodega.
-                                                     La marca de SAP no se perdió, sigue apareciendo como novedad. -->
-                                                <td class="text-center" style="min-width: 120px;">
-                                                    <?php echo celdaUnidadesDisponibles(
-                                                        $ubicaciones[$linea['material']] ?? [],
-                                                        $linea['agotado'] ?? null
-                                                    ); ?>
-                                                </td>
-                                            </tr>
-                                        <?php endforeach; ?>
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 14px;">
-                                <?php if ($enCorte): ?>
-                                    <span style="font-size: 14px; color: #6b7280;">
-                                        <i class="fa-solid fa-circle-check" style="color: #16a34a;"></i>
-                                        Ya anexado al corte — seguí en <a href="<?php echo BASE_URL; ?>/modules/despacho/views/programacion.php">Programación</a>.
-                                    </span>
-                                <?php else: ?>
-                                    <button type="submit" name="documento_individual"
-                                            value="<?php echo htmlspecialchars($ped['documento_comercial']); ?>"
-                                            class="btn-crear-producto">
-                                        <i class="fa-solid fa-scissors"></i> Anexar a Corte
-                                    </button>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </section>
-                <?php endforeach; ?>
+                <div class="banda-grupo-pedidos banda-grupo-programados">
+                    <span class="grupo-despacho-titulo">
+                        <i class="fa-solid fa-circle-check"></i>
+                        Ya Programados
+                    </span>
+                    <span class="grupo-despacho-resumen">
+                        <?php echo $resumenBandaPedidos['programados']['pedidos']; ?> pedido(s)
+                        · <?php echo number_format($resumenBandaPedidos['programados']['peso'], 1); ?> kg
+                        · <?php echo number_format($resumenBandaPedidos['programados']['cajas'], 0); ?> cajas
+                    </span>
+                </div>
+                <?php if (empty($pedidosYaProgramados)): ?>
+                    <p class="banda-grupo-pedidos-vacia">Todavía no se programó ningún pedido.</p>
+                <?php else: ?>
+                    <?php foreach ($pedidosYaProgramados as $ped): ?>
+                        <?php include __DIR__ . '/../layouts/tarjeta_pedido.php'; ?>
+                    <?php endforeach; ?>
+                <?php endif; ?>
             <?php else: ?>
                 <p class="sin-registros" style="text-align: center; padding: 30px;">
                     Todavía no hay pedidos cargados. Usá "Importar Excel" para subir el archivo del día.

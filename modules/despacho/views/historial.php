@@ -86,7 +86,7 @@ if (!empty($imagenBD)) {
             <i class="fa-solid fa-magnifying-glass search-icon-productos"></i>
             <input type="text" id="buscador-historial" class="search-input-productos"
                    value="<?php echo htmlspecialchars($busqueda); ?>"
-                   placeholder="Buscar por placa, conductor o transportadora...">
+                   placeholder="Buscar por pedido, cliente, destino o placa...">
         </section>
 
         <section class="table-container-productos">
@@ -94,9 +94,13 @@ if (!empty($imagenBD)) {
                 <thead>
                     <tr>
                         <th>Placa</th>
-                        <th>Fecha de Cargue</th>
-                        <th>Conductor</th>
-                        <th>Transportadora</th>
+                        <!-- Los tres datos que identifican QUÉ salió en ese despacho, en vez de
+                             conductor/transportadora, que casi siempre están vacíos porque se
+                             llenan a mano sobre la hoja impresa. Mismo trío que la tabla de
+                             clientes del Formato A. -->
+                        <th>N° de Factura</th>
+                        <th>Nombre del Cliente</th>
+                        <th>Destino</th>
                         <th class="text-center">Pedidos</th>
                         <th class="text-center">Peso</th>
                         <th class="text-center">Cajas</th>
@@ -117,9 +121,32 @@ if (!empty($imagenBD)) {
                                         </span>
                                     <?php endif; ?>
                                 </td>
-                                <td style="white-space: nowrap;"><?php echo !empty($f['fecha_cargue']) ? date('d/m/Y', strtotime($f['fecha_cargue'])) : '—'; ?></td>
-                                <td><?php echo htmlspecialchars($f['conductor'] ?? '—'); ?></td>
-                                <td><?php echo htmlspecialchars($f['empresa_transportadora'] ?? '—'); ?></td>
+                                <?php
+                                // Un despacho lleva varios pedidos: cada celda apila una línea por
+                                // pedido para que las tres columnas se lean en paralelo, igual que
+                                // en la pantalla de Formato A.
+                                $pedidosDelDespacho = $f['pedidos'] ?? [];
+                                ?>
+                                <td style="white-space: nowrap;">
+                                    <?php foreach ($pedidosDelDespacho as $ped): ?>
+                                        <div class="linea-pedido-fa"><strong><?php
+                                            echo htmlspecialchars($ped['referencia'] . ($ped['parte'] !== '' ? '-' . $ped['parte'] : ''));
+                                        ?></strong></div>
+                                    <?php endforeach; ?>
+                                    <?php if (empty($pedidosDelDespacho)): ?>—<?php endif; ?>
+                                </td>
+                                <td style="min-width: 200px;">
+                                    <?php foreach ($pedidosDelDespacho as $ped): ?>
+                                        <div class="linea-pedido-fa"><?php echo htmlspecialchars($ped['cliente'] ?? ''); ?></div>
+                                    <?php endforeach; ?>
+                                    <?php if (empty($pedidosDelDespacho)): ?>—<?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php foreach ($pedidosDelDespacho as $ped): ?>
+                                        <div class="linea-pedido-fa"><?php echo htmlspecialchars($ped['destino'] ?? ''); ?></div>
+                                    <?php endforeach; ?>
+                                    <?php if (empty($pedidosDelDespacho)): ?>—<?php endif; ?>
+                                </td>
                                 <td class="text-center"><?php echo (int) $f['cantidad_pedidos']; ?></td>
                                 <td class="text-center"><?php echo number_format((float) $f['peso_total'], 1); ?></td>
                                 <td class="text-center"><?php echo number_format((float) $f['cajas_total'], 0); ?></td>

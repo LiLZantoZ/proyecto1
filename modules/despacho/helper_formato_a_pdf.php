@@ -34,12 +34,18 @@ function datosHojaFormatoA(array $f) {
         'fa_v_codigo_vehiculo'      => '',   // se llena a mano, como en la hoja
         'fa_v_fecha_cargue'         => $fecha($f['fecha_cargue'] ?? null),
         'fa_v_hora_inicio_cargue'   => $horaCorta($f['hora_inicio_cargue'] ?? null),
-        'fa_v_placa'                => $f['placa'] ?? '',
+        // En blanco a propósito, igual que en la pantalla (pedido del usuario, 2026-08-28): la
+        // placa y el tipo se escriben a mano al cargar. El dato sigue en el registro; solo no se
+        // imprime. Ojo: claseVehiculoFormatoA() de abajo SÍ los usa, y ese recuadro no cambia.
+        'fa_v_placa'                => '',
         'fa_v_hora_fin_cargue'      => $horaCorta($f['hora_fin_cargue'] ?? null),
-        'fa_v_placa_grande'         => $f['placa'] ?? '',
+        // El recuadro grande J14:K17, bajo "CLASE DE VEHICULO". Para Nacionales es
+        // TIPO + NÚMERO + ZONA; para Locales sigue siendo la placa (ver claseVehiculoFormatoA).
+        'fa_v_placa_grande'         => claseVehiculoFormatoA($f),
+        'tipo_despacho'             => $f['tipo_despacho'] ?? '',
         'fa_v_conductor'            => $f['conductor'] ?? '',
         'fa_v_hora_despacho'        => $horaCorta($f['hora_despacho'] ?? null),
-        'fa_v_tipo_vehiculo'        => $f['tipo_vehiculo'] ?? '',
+        'fa_v_tipo_vehiculo'        => '',   // en blanco, se escribe a mano (ver nota en fa_v_placa)
         'fa_v_tipo_carga'           => $f['tipo_carga'] ?? '',
         'fa_v_precintos_instalados' => $f['precintos_instalados'] ?? '',
         'fa_v_empresa_transportadora' => $f['empresa_transportadora'] ?? '',
@@ -63,8 +69,10 @@ function datosHojaFormatoA(array $f) {
     $lineas = is_array($f['lineas'] ?? null) ? $f['lineas'] : [];
     $filas = '';
     $totalPeso = 0.0;
+    $totalCajas = 0.0;
     foreach ($lineas as $l) {
-        $totalPeso += (float) $l['peso'];
+        $totalPeso  += (float) $l['peso'];
+        $totalCajas += (float) $l['cajas'];
         $etiqueta = $l['referencia'] . ($l['parte'] !== '' ? '-' . $l['parte'] : '');
         $filas .= '<tr class="fa-linea">'
             . '<td colspan="3">' . htmlspecialchars((string) ($l['consecutivo'] ?? '')) . '</td>'
@@ -77,6 +85,7 @@ function datosHojaFormatoA(array $f) {
     }
     $datos['fa_v_lineas_html'] = $filas ?: '<tr class="fa-linea"><td colspan="10">Sin pedidos.</td></tr>';
     $datos['fa_v_total_peso']  = number_format($totalPeso, 1);
+    $datos['fa_v_total_cajas'] = number_format($totalCajas, 0);
 
     // Desglose de productos, agrupado por cliente con su fila "Total N"
     $productos = is_array($f['productos'] ?? null) ? $f['productos'] : [];

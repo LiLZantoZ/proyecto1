@@ -29,6 +29,15 @@ if ($placaSeleccionada === '' && !empty($placas)) {
 $grupos  = $placaSeleccionada !== '' ? obtenerPickingPorPlaca($pdo, $placaSeleccionada) : [];
 $totales = totalesPicking($grupos);
 
+// Nacionales usa el juego de columnas de su propia dinámica de Excel (pedido del usuario,
+// 2026-08-28): ORDEN DE VEHÍCULO trae el número que se le asignó en Programación, PLACA pasa a
+// traer la descripción completa del viaje (tipo + número + zona), SECUENCIA toma el lugar que
+// tenía M. Pago —que ahí no se usa— y se suman POSICIÓN y LOTE, que el alistador necesita para
+// ir directo al hueco. Locales se queda con sus columnas de siempre: su vehículo se identifica
+// por la placa real y no tiene ni zona de destino ni número de orden que mostrar.
+$pickingNacionales = tipoDespachoActual() === 'Nacionales';
+$columnasPicking   = $pickingNacionales ? 12 : 10;
+
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
@@ -101,9 +110,17 @@ if (!empty($imagenBD)) {
             <table class="tabla-productos tabla-ancha">
                 <thead>
                     <tr>
-                        <th>Placa</th>
-                        <th class="text-center">Secuencia</th>
-                        <th class="text-center">M. Pago</th>
+                        <?php if ($pickingNacionales): ?>
+                            <th class="text-center">Orden De Vehículo</th>
+                            <th>Placa</th>
+                            <th class="text-center">Secuencia</th>
+                            <th class="text-center">Posición</th>
+                            <th class="text-center">Lote</th>
+                        <?php else: ?>
+                            <th>Placa</th>
+                            <th class="text-center">Secuencia</th>
+                            <th class="text-center">M. Pago</th>
+                        <?php endif; ?>
                         <th>Material</th>
                         <th>Denominación</th>
                         <th>Ubicación</th>
@@ -118,9 +135,17 @@ if (!empty($imagenBD)) {
                         <?php foreach ($grupos as $grupo): ?>
                             <?php foreach ($grupo['lineas'] as $l): ?>
                                 <tr>
-                                    <td><?php echo htmlspecialchars($l['placa'] ?? ''); ?></td>
-                                    <td class="text-center"><strong><?php echo htmlspecialchars((string) $grupo['consecutivo']); ?></strong></td>
-                                    <td class="text-center"><?php echo htmlspecialchars((string) ($l['medio_pago'] ?? '')); ?></td>
+                                    <?php if ($pickingNacionales): ?>
+                                        <td class="text-center"><?php echo htmlspecialchars((string) ($l['orden_vehiculo'] ?? '')); ?></td>
+                                        <td style="min-width: 160px;"><?php echo htmlspecialchars($l['placa'] ?? ''); ?></td>
+                                        <td class="text-center"><strong><?php echo htmlspecialchars((string) $grupo['consecutivo']); ?></strong></td>
+                                        <td class="text-center"><?php echo htmlspecialchars((string) ($l['posicion'] ?? '')); ?></td>
+                                        <td class="text-center"><?php echo htmlspecialchars((string) ($l['lote'] ?? '')); ?></td>
+                                    <?php else: ?>
+                                        <td><?php echo htmlspecialchars($l['placa'] ?? ''); ?></td>
+                                        <td class="text-center"><strong><?php echo htmlspecialchars((string) $grupo['consecutivo']); ?></strong></td>
+                                        <td class="text-center"><?php echo htmlspecialchars((string) ($l['medio_pago'] ?? '')); ?></td>
+                                    <?php endif; ?>
                                     <td><?php echo htmlspecialchars($l['material']); ?></td>
                                     <td style="min-width: 220px;"><?php echo htmlspecialchars($l['texto_breve'] ?? ''); ?></td>
                                     <td>
@@ -136,25 +161,36 @@ if (!empty($imagenBD)) {
                                     <td class="text-center dato-destacado"><?php echo number_format($l['unidades'], 0); ?></td>
                                 </tr>
                             <?php endforeach; ?>
-                            <!-- Subtotal del cliente, como la fila "Total N" de la dinámica -->
+                            <!-- Subtotal del cliente, como la fila "Total N" de la dinámica.
+                                 En Nacionales la placa se repite en su columna y el "Total N" cae
+                                 bajo Secuencia, igual que en la dinámica de Excel. -->
                             <tr class="fila-total-picking">
-                                <td></td>
-                                <td class="text-center"><strong>Total <?php echo htmlspecialchars((string) $grupo['consecutivo']); ?></strong></td>
-                                <td colspan="5"><?php echo htmlspecialchars($grupo['cliente'] ?? ''); ?></td>
+                                <?php if ($pickingNacionales): ?>
+                                    <td></td>
+                                    <td><?php echo htmlspecialchars($grupo['placa'] ?? ''); ?></td>
+                                    <td class="text-center"><strong>Total <?php echo htmlspecialchars((string) $grupo['consecutivo']); ?></strong></td>
+                                    <td colspan="6"><?php echo htmlspecialchars($grupo['cliente'] ?? ''); ?></td>
+                                <?php else: ?>
+                                    <td></td>
+                                    <td class="text-center"><strong>Total <?php echo htmlspecialchars((string) $grupo['consecutivo']); ?></strong></td>
+                                    <td colspan="5"><?php echo htmlspecialchars($grupo['cliente'] ?? ''); ?></td>
+                                <?php endif; ?>
                                 <td class="text-center"><strong><?php echo number_format($grupo['totales']['cajas_estibas'], 0); ?></strong></td>
                                 <td class="text-center"><strong><?php echo number_format($grupo['totales']['cajas_saldos'], 0); ?></strong></td>
                                 <td class="text-center"><strong><?php echo number_format($grupo['totales']['unidades'], 0); ?></strong></td>
                             </tr>
                         <?php endforeach; ?>
                         <tr class="fila-total-picking">
-                            <td colspan="7"><strong>TOTAL VEHÍCULO <?php echo htmlspecialchars($placaSeleccionada); ?></strong></td>
+                            <!-- El identificador es el mismo que muestran las filas de arriba
+                                 (tipo + número + zona en Nacionales), no el número crudo del filtro -->
+                            <td colspan="<?php echo $columnasPicking - 3; ?>"><strong>TOTAL VEHÍCULO <?php echo htmlspecialchars($grupos[0]['placa'] ?? $placaSeleccionada); ?></strong></td>
                             <td class="text-center"><strong><?php echo number_format($totales['cajas_estibas'], 0); ?></strong></td>
                             <td class="text-center"><strong><?php echo number_format($totales['cajas_saldos'], 0); ?></strong></td>
                             <td class="text-center"><strong><?php echo number_format($totales['unidades'], 0); ?></strong></td>
                         </tr>
                     <?php else: ?>
                         <tr>
-                            <td colspan="10" class="sin-registros">
+                            <td colspan="<?php echo $columnasPicking; ?>" class="sin-registros">
                                 <?php echo empty($placas)
                                     ? 'Todavía no hay vehículos programados. Asigná una placa en Programación para poder armar el picking.'
                                     : 'Ese vehículo no tiene líneas de picking: sus pedidos no tienen productos en el corte.'; ?>

@@ -30,43 +30,43 @@ function sqlPesoCajasDespacho() {
 // perder su número original; vacío significa que no se dividió.
 //
 // $filtros admite: referencia, cliente, zona, placa, medio_pago, sin_placa (bool), pendientes (bool)
-// ============================================================================================
-// SEPARACIÓN DE DATOS ENTRE NACIONALES Y LOCALES
-// ============================================================================================
-// Los dos tipos de despacho tienen las mismas pantallas pero manejan información distinta y
-// delicada, así que no se ven entre sí (pedido del usuario, 2026-08-25). Cada tabla origen del
-// módulo lleva `tipo_despacho` y toda consulta se recorta por el del usuario que está mirando.
+// La separación de datos entre Nacionales y Locales (tipoDespachoActual, sqlTipoDespacho,
+// paramsTipoDespacho, tipoDespachoParaGuardar) vive ahora en su propio archivo, para que el
+// chatbot pueda cargarla sin arrastrar este modelo entero. La explicación completa de por qué
+// existe la separación está allá.
+require_once __DIR__ . '/helper_tipo_despacho.php';
+
+// La ZONA con la que se agrupa la ruta, para SELECT y para el filtro de búsqueda.
 //
-// Quien NO tiene tipo (el Administrador, y cualquier rol que no sea Despacho) ve TODO: es el que
-// supervisa y necesita las dos operaciones a la vista.
+// En Locales, `denominacion` siempre es un código real de zona de transporte ("1 zona
+// Norte-Occiden") y basta con leerla tal cual.
 //
-// El valor sale de la sesión y no de un parámetro: si hubiera que pasarlo por argumento en cada
-// llamada, alcanzaría con olvidarlo en un solo lugar para filtrar de más o —peor— de menos.
-function tipoDespachoActual() {
-    $tipo = $_SESSION['tipo_despacho'] ?? null;
-    return in_array($tipo, ['Nacionales', 'Locales'], true) ? $tipo : null;
-}
+// En Nacionales NO: para el 40% de sus clientes `denominacion` es solo una etiqueta de segmento
+// de cuenta (NUTRIMENTI, COMODIN) o viene vacía — no describe ningún lugar. Verificado contra el
+// archivo real de BD Clientes (2026-08-26): para esos casos la zona pasa a ser la Población (el
+// municipio del cliente) — SOLO la población, sin el Distrito pegado al lado (pedido del usuario,
+// 2026-08-27: la zona de reparto se agrupa por municipio, el distrito/barrio ya tiene su propio
+// badge aparte y mezclar los dos en una sola etiqueta confundía más de lo que aclaraba). El
+// distrito queda como último recurso, solo si ni siquiera hay población. Cuando denominacion sí es
+// un código real, se conserva — no se pisa lo que ya funcionaba para el otro 60%.
+//
+// Una sola función para las cuatro consultas que arman "zona" (Pedidos, Programación, Facturación
+// y este mismo filtro de búsqueda): si mañana cambia el criterio, cambia en un solo lugar.
+function sqlZonaCliente($alias) {
+    $p = $alias !== '' ? $alias . '.' : '';
 
-// Fragmento SQL para recortar una consulta. Devuelve '' para quien ve todo, así la consulta queda
-// igual que antes y no hay que armar dos variantes.
-//   $alias   → alias de la tabla en la consulta ('c', 'f', ...) o '' si no tiene
-//   $nombre  → nombre del parámetro, sin los dos puntos (tiene que ser único en la consulta)
-function sqlTipoDespacho($alias, $nombre) {
-    if (tipoDespachoActual() === null) { return ''; }
-    $prefijo = $alias !== '' ? $alias . '.' : '';
-    return " AND {$prefijo}tipo_despacho = :{$nombre}";
-}
+    if (tipoDespachoActual() !== 'Nacionales') {
+        return "{$p}denominacion";
+    }
 
-// Los binds que acompañan a sqlTipoDespacho(). Vacío para quien ve todo.
-function paramsTipoDespacho($nombre) {
-    $tipo = tipoDespachoActual();
-    return $tipo === null ? [] : [':' . $nombre => $tipo];
-}
-
-// El valor a guardar al crear una fila. NULL para quien no tiene tipo: no es de ninguno de los dos
-// y solo lo verá quien ve todo, que es exactamente lo que corresponde.
-function tipoDespachoParaGuardar() {
-    return tipoDespachoActual();
+    return "CASE
+                WHEN NULLIF(TRIM({$p}denominacion), '') IS NOT NULL
+                     AND {$p}denominacion NOT IN ('NUTRIMENTI', 'COMODIN')
+                    THEN {$p}denominacion
+                WHEN NULLIF(TRIM({$p}poblacion), '') IS NOT NULL THEN {$p}poblacion
+                WHEN NULLIF(TRIM({$p}distrito), '') IS NOT NULL THEN {$p}distrito
+                ELSE NULL
+            END";
 }
 
 function obtenerPedidosDespacho($pdo, array $filtros = []) {
@@ -86,7 +86,7 @@ function obtenerPedidosDespacho($pdo, array $filtros = []) {
         $params[':cliente3'] = '%' . $filtros['cliente'] . '%';
     }
     if (!empty($filtros['zona'])) {
-        $condiciones[] = "cl.denominacion LIKE :zona";
+        $condiciones[] = sqlZonaCliente('cl') . " LIKE :zona";
         $params[':zona'] = '%' . $filtros['zona'] . '%';
     }
     if (!empty($filtros['medio_pago'])) {
@@ -124,7 +124,7 @@ function obtenerPedidosDespacho($pdo, array $filtros = []) {
     $sql = "SELECT
                 c.referencia,
                 c.parte,
-                MAX(cl.denominacion)              AS zona,
+                MAX(" . sqlZonaCliente('cl') . ")  AS zona,
                 MAX(c.asesor_comercial)           AS vendedor,
                 MAX(c.medio_pago)                 AS medio_pago,
                 MAX(c.fecha_documento)            AS fecha_liberacion,
@@ -138,6 +138,9 @@ function obtenerPedidosDespacho($pdo, array $filtros = []) {
                 COUNT(*)                          AS lineas,
                 SUM(CASE WHEN cs.sku IS NULL THEN 1 ELSE 0 END) AS lineas_sin_maestra,
                 MAX(p.placa)                      AS placa,
+                MAX(p.zona_destino)               AS zona_destino,
+                MAX(p.dia_proyectado)             AS dia_proyectado,
+                MAX(p.cita)                       AS cita,
                 MAX(p.consecutivo)                AS consecutivo,
                 MAX(p.observacion)                AS observacion,
                 MAX(p.id_vehiculo)                AS id_vehiculo,
@@ -155,8 +158,10 @@ function obtenerPedidosDespacho($pdo, array $filtros = []) {
             {$where}
             GROUP BY c.referencia, c.parte
             {$havingSql}
-            -- La zona sigue mandando el orden (agrupa la ruta) aunque Programación ya no la
-            -- muestre; el barrio ordena adentro para que la columna visible quede agrupada.
+            -- La zona del CLIENTE sigue mandando el orden (agrupa la ruta) aunque Programación ya
+            -- no la muestre; el barrio ordena adentro para que la columna visible quede agrupada.
+            -- Ojo: no confundirla con p.zona_destino, que es la que escribe Nacionales a mano y
+            -- describe hacia dónde va el vehículo, no de dónde es el cliente.
             ORDER BY zona ASC, barrio ASC, c.referencia ASC, c.parte ASC";
 
     try {
@@ -209,12 +214,15 @@ function obtenerLineasCorte($pdo, $referencia, $parte = null) {
 // Guarda lo editable de un pedido en la programación (crea la fila si todavía no existe)
 function guardarProgramacion($pdo, $referencia, $parte, array $datos, $idUsuario = null) {
     $sql = "INSERT INTO despacho_programacion
-                (referencia, parte, placa, consecutivo, observacion, id_vehiculo, cantidad_vehiculos,
-                 id_usuario_registro, tipo_despacho)
-            VALUES (:referencia, :parte, :placa, :consecutivo, :observacion, :id_vehiculo, :cantidad_vehiculos,
-                    :id_usuario, :tipo_despacho)
+                (referencia, parte, placa, zona_destino, dia_proyectado, cita, consecutivo, observacion,
+                 id_vehiculo, cantidad_vehiculos, id_usuario_registro, tipo_despacho)
+            VALUES (:referencia, :parte, :placa, :zona_destino, :dia_proyectado, :cita, :consecutivo, :observacion,
+                    :id_vehiculo, :cantidad_vehiculos, :id_usuario, :tipo_despacho)
             ON DUPLICATE KEY UPDATE
                 placa = VALUES(placa),
+                zona_destino = VALUES(zona_destino),
+                dia_proyectado = VALUES(dia_proyectado),
+                cita = VALUES(cita),
                 consecutivo = VALUES(consecutivo),
                 observacion = VALUES(observacion),
                 id_vehiculo = VALUES(id_vehiculo),
@@ -225,6 +233,9 @@ function guardarProgramacion($pdo, $referencia, $parte, array $datos, $idUsuario
             ':referencia'         => $referencia,
             ':parte'              => $parte,
             ':placa'              => $datos['placa'] ?? null,
+            ':zona_destino'       => $datos['zona_destino'] ?? null,
+            ':dia_proyectado'     => $datos['dia_proyectado'] ?? null,
+            ':cita'               => $datos['cita'] ?? null,
             ':consecutivo'        => isset($datos['consecutivo']) && $datos['consecutivo'] !== '' ? (int) $datos['consecutivo'] : null,
             ':observacion'        => $datos['observacion'] ?? null,
             ':id_vehiculo'        => !empty($datos['id_vehiculo']) ? (int) $datos['id_vehiculo'] : null,
@@ -235,6 +246,197 @@ function guardarProgramacion($pdo, $referencia, $parte, array $datos, $idUsuario
     } catch (PDOException $e) {
         error_log('Error en guardarProgramacion: ' . $e->getMessage());
         return false;
+    }
+}
+
+// Arma UNA ruta de un tirón: le pone el mismo vehículo a todos los pedidos elegidos y les numera
+// el consecutivo 1, 2, 3... según el ORDEN en que se tildaron. Es lo que hace el botón "Aplicar"
+// de la barra verde de Programación en Locales (pedido del usuario, 2026-08-28).
+//
+// Une los dos pasos que antes iban por separado —elegir camión y numerar la entrega—, que es como
+// se arma una ruta en la práctica: se recorre la lista en orden de reparto y todo eso va al mismo
+// camión.
+//
+// NO reutiliza guardarProgramacion(): esa función reescribe la fila COMPLETA y dejaría en NULL la
+// zona de destino, el día proyectado, la cita y la observación. Acá se tocan SOLO tres columnas:
+// placa, id_vehiculo y consecutivo.
+//
+// El vehículo se lee de la base (no se cree la placa que mande el navegador) y tiene que ser de la
+// flota del tipo de despacho de quien está usando la pantalla.
+//
+// Todo en una transacción: media ruta asignada sería peor que ninguna.
+//
+// DE DÓNDE SALE LA PLACA, que no es igual en los dos despachos:
+//   · LOCALES    -> el vehículo de la flota YA la trae (placas reales: UBP588, TEO231...).
+//   · NACIONALES -> la flota son tipos SIN placa (Turbo, Sencillo...) porque el camión lo pone el
+//                   transportador; el número se escribe a mano. Por eso $numeroVehiculo.
+//
+// $opcionales acepta zona_destino, dia_proyectado y cita — los tres campos que el modal de
+// transporte pide por pedido y que acá se ponen de una vez para toda la ruta. Solo los usa
+// Nacionales. Los que lleguen VACÍOS no se tocan: así armar una ruta no borra lo que un pedido
+// ya tuviera cargado.
+//
+// $pedidos: lista ORDENADA de ['referencia' => ..., 'parte' => ...].
+// Devuelve ['ok' => N, 'placa' => ...] o ['error' => mensaje].
+function asignarRutaEnLote($pdo, $idVehiculo, array $pedidos, $numeroVehiculo = null, array $opcionales = []) {
+    $idVehiculo = (int) $idVehiculo;
+    if ($idVehiculo <= 0) { return ['error' => 'Hay que elegir el vehículo.']; }
+    if (empty($pedidos)) { return ['error' => 'No se eligió ningún pedido.']; }
+
+    $stmt = $pdo->prepare(
+        "SELECT placa FROM despacho_vehiculos WHERE id_vehiculo = :id" . sqlTipoDespacho('', 'td')
+    );
+    $stmt->execute(array_merge([':id' => $idVehiculo], paramsTipoDespacho('td')));
+    $vehiculo = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$vehiculo) { return ['error' => 'Ese vehículo no existe en tu flota.']; }
+
+    $placaFlota = normalizarPlacaVehiculo((string) ($vehiculo['placa'] ?? ''));
+    if ($placaFlota !== '') {
+        $placa = $placaFlota;                                    // Locales
+    } else {
+        $placa = normalizarPlacaVehiculo((string) $numeroVehiculo);   // Nacionales
+        if ($placa === '') { return ['error' => 'Escribí el número del vehículo.']; }
+    }
+
+    // Solo entran a la sentencia los opcionales que se escribieron. Se arma la consulta con los
+    // que hay en vez de mandarlos siempre con COALESCE: se lee mejor qué está pasando, y sobre
+    // todo garantiza que una columna vacía NO se toque.
+    $extras = [];
+    foreach (['zona_destino', 'dia_proyectado', 'cita'] as $campo) {
+        $valor = trim((string) ($opcionales[$campo] ?? ''));
+        if ($valor !== '') { $extras[$campo] = $valor; }
+    }
+
+    $columnas  = 'referencia, parte, placa, id_vehiculo, consecutivo, tipo_despacho';
+    $valores   = ':referencia, :parte, :placa, :id_vehiculo, :consecutivo, :tipo_despacho';
+    $actualiza = 'placa = VALUES(placa), id_vehiculo = VALUES(id_vehiculo), consecutivo = VALUES(consecutivo)';
+    foreach (array_keys($extras) as $campo) {
+        $columnas  .= ", {$campo}";
+        $valores   .= ", :{$campo}";
+        $actualiza .= ", {$campo} = VALUES({$campo})";
+    }
+
+    // El pedido puede no tener fila de programación todavía (es el caso normal de un pendiente),
+    // así que es un upsert; el UPDATE de la colisión toca únicamente esas columnas.
+    $sql = "INSERT INTO despacho_programacion ({$columnas}) VALUES ({$valores})
+            ON DUPLICATE KEY UPDATE {$actualiza}";
+    try {
+        $pdo->beginTransaction();
+        $guardar = $pdo->prepare($sql);
+
+        $consecutivo = 0;
+        foreach ($pedidos as $p) {
+            $referencia = trim((string) ($p['referencia'] ?? ''));
+            if ($referencia === '') { throw new RuntimeException('Llegó un pedido sin referencia.'); }
+
+            $params = [
+                ':referencia'    => $referencia,
+                ':parte'         => trim((string) ($p['parte'] ?? '')),
+                ':placa'         => $placa,
+                ':id_vehiculo'   => $idVehiculo,
+                ':consecutivo'   => ++$consecutivo,
+                ':tipo_despacho' => tipoDespachoParaGuardar(),
+            ];
+            foreach ($extras as $campo => $valor) { $params[":{$campo}"] = $valor; }
+            $guardar->execute($params);
+        }
+
+        $pdo->commit();
+        return ['ok' => $consecutivo, 'placa' => $placa];
+    } catch (RuntimeException $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        return ['error' => $e->getMessage()];
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        error_log('Error en asignarRutaEnLote: ' . $e->getMessage());
+        return ['error' => 'No se pudo guardar la ruta.'];
+    }
+}
+
+// Cuántos pedidos YA tiene numerados un vehículo. Sirve para avisar antes de armar una ruta
+// nueva: como la numeración arranca siempre en 1, los números chocarían con los que ya estaban.
+function pedidosNumeradosDelVehiculo($pdo, $idVehiculo) {
+    $idVehiculo = (int) $idVehiculo;
+    if ($idVehiculo <= 0) { return 0; }
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM despacho_programacion
+             WHERE id_vehiculo = :id AND consecutivo IS NOT NULL" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(array_merge([':id' => $idVehiculo], paramsTipoDespacho('td')));
+        return (int) $stmt->fetchColumn();
+    } catch (PDOException $e) {
+        error_log('Error en pedidosNumeradosDelVehiculo: ' . $e->getMessage());
+        return 0;
+    }
+}
+
+
+// Una fecha -> "Lunes 24 De Agosto", que es como se escribe el día proyectado en el informe.
+// A mano y no con IntlDateFormatter porque la extensión intl no siempre está instalada (en este
+// XAMPP no lo está) y este formato es fijo: si faltara, saldría en inglés sin avisar.
+function fechaEnEspanol($fecha) {
+    $t = is_int($fecha) ? $fecha : strtotime((string) $fecha);
+    if ($t === false) { return ''; }
+    $dias  = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    $meses = ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+              'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    return $dias[(int) date('w', $t)] . ' ' . (int) date('j', $t) . ' De ' . $meses[(int) date('n', $t)];
+}
+
+// El día proyectado se escribe a mano, así que se muestra TAL CUAL se guardó. La única traducción
+// es de cortesía: si quedó una fecha cruda de la versión anterior del campo (cuando era un DATE) o
+// alguien escribe "2026-08-24", se muestra en español en vez de dejar el número suelto.
+function mostrarDiaProyectado($valor) {
+    $valor = trim((string) $valor);
+    if ($valor === '') { return ''; }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $valor)) { return fechaEnEspanol($valor); }
+    return $valor;
+}
+
+// Los próximos días ya escritos en el formato del informe, para ofrecerlos en el modal. No limita
+// nada: es un datalist, se puede escribir cualquier otra cosa encima.
+function diasProyectadosSugeridos($cuantos = 10) {
+    $sugeridos = [];
+    for ($i = 0; $i < $cuantos; $i++) {
+        $sugeridos[] = fechaEnEspanol(strtotime("+{$i} day", strtotime('today')));
+    }
+    return $sugeridos;
+}
+
+// Las citas ya usadas, para no reescribir "Miércoles 07:00 am" cada vez. Mismo criterio que las
+// zonas de destino: la lista se arma sola con lo que se haya cargado antes.
+function citasUsadas($pdo) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT DISTINCT cita FROM despacho_programacion
+             WHERE NULLIF(TRIM(cita), '') IS NOT NULL" . sqlTipoDespacho('', 'td') . "
+             ORDER BY cita ASC"
+        );
+        $stmt->execute(paramsTipoDespacho('td'));
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {
+        error_log('Error en citasUsadas: ' . $e->getMessage());
+        return [];
+    }
+}
+
+// Las zonas de destino que ya se usaron, para sugerirlas al escribir una nueva. No hay una tabla
+// de zonas ni hace falta: el destino de un viaje es texto libre y la lista se arma sola con lo que
+// se haya despachado antes. Sirve para que "VALLEDUPAR" no termine escrito de tres formas
+// distintas y parta en tres camiones lo que era uno solo.
+function zonasDestinoUsadas($pdo) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT DISTINCT zona_destino FROM despacho_programacion
+             WHERE NULLIF(TRIM(zona_destino), '') IS NOT NULL" . sqlTipoDespacho('', 'td') . "
+             ORDER BY zona_destino ASC"
+        );
+        $stmt->execute(paramsTipoDespacho('td'));
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {
+        error_log('Error en zonasDestinoUsadas: ' . $e->getMessage());
+        return [];
     }
 }
 
@@ -679,16 +881,29 @@ function resumenPedidosPendientes($pdo) {
     return ['total' => count($pendientes), 'atrasados' => $atrasados, 'peso' => $peso];
 }
 
-// Margen de seguridad que se le exige a TODO vehículo: la carga nunca puede usar su capacidad
-// completa. Lo fijó el usuario (2026-08-19): "se requiere que sobren tres toneladas de peso".
-// Está acá y no repetido en cada consulta para poder cambiarlo en un solo lugar.
-function margenSeguridadDespachoKg() {
-    return 3000;
+// Margen de seguridad: la carga nunca puede usar la capacidad completa del vehículo.
+// Lo fijó el usuario (2026-08-19): "se requiere que sobren tres toneladas de peso".
+//
+// DEPENDE DEL TIPO desde el 2026-08-28: los vehículos chicos bajan a 600 kg. Con 3.000 kg
+// parejos, un Turbo de 5.500 kg quedaba en 2.500 útiles y un Sencillo de 9.300 en 6.300 — más
+// de la mitad de su capacidad se iba en margen, que no es lo que el margen pretende. En los
+// grandes (Botellero y Tractomula, de 32.000) los 3.000 kg siguen siendo menos del 10%.
+//
+// La comparación es SIN distinguir mayúsculas y por el nombre del tipo, que es como los carga
+// el usuario en el modal de vehículos ("Turbo", "Sencillo"). Si algún día se escribe distinto,
+// cae en el margen grande, que es el lado seguro para equivocarse.
+const MARGENES_SEGURIDAD_POR_TIPO = ['turbo' => 600, 'sencillo' => 600];
+const MARGEN_SEGURIDAD_POR_DEFECTO = 3000;
+
+function margenSeguridadDespachoKg($tipoVehiculo = null) {
+    $clave = mb_strtolower(trim((string) $tipoVehiculo), 'UTF-8');
+    return MARGENES_SEGURIDAD_POR_TIPO[$clave] ?? MARGEN_SEGURIDAD_POR_DEFECTO;
 }
 
-// Cuánto puede cargar de verdad un vehículo de esa capacidad.
-function capacidadUtilDespacho($capacidadKg) {
-    return max(0, (float) $capacidadKg - margenSeguridadDespachoKg());
+// Cuánto puede cargar de verdad un vehículo de esa capacidad. El tipo es opcional para no
+// romper a quien no lo tenga a mano; sin él se aplica el margen grande.
+function capacidadUtilDespacho($capacidadKg, $tipoVehiculo = null) {
+    return max(0, (float) $capacidadKg - margenSeguridadDespachoKg($tipoVehiculo));
 }
 
 // Reparte las líneas de un pedido en tantos envíos ("partes") como haga falta para que ninguno
@@ -704,8 +919,8 @@ function capacidadUtilDespacho($capacidadKg) {
 // Turbo— pero un pedido más grande sí puede provocarlo.
 //
 // Devuelve ['partes' => N, 'lineas_divididas' => M] o ['error' => mensaje].
-function dividirPedidoPorCapacidad($pdo, $referencia, $capacidadKg, $idUsuario = null) {
-    $util = capacidadUtilDespacho($capacidadKg);
+function dividirPedidoPorCapacidad($pdo, $referencia, $capacidadKg, $idUsuario = null, $tipoVehiculo = null) {
+    $util = capacidadUtilDespacho($capacidadKg, $tipoVehiculo);
     if ($util <= 0) {
         return ['error' => 'Ese vehículo no supera el margen de seguridad, así que no puede cargar nada.'];
     }
@@ -892,8 +1107,11 @@ function obtenerPedidosAgrupados($pdo) {
     // El JOIN a catalogo_sku es para el peso: misma fórmula verificada contra el Excel que usa
     // todo el módulo (cajas = cantidad / unidades_por_caja; peso = cajas * peso_bruto_kg), acá
     // calculada ANTES del corte para poder recomendar vehículo al elegir pedidos en esta pantalla.
+    // La ZONA de reparto es la misma que usan Programación y Facturación para ordenar la ruta
+    // (ver sqlZonaCliente), así que conviene verla ya acá, al elegir qué pedidos entran al corte.
     $sql = "SELECT p.*, cl.nombre1 AS cliente_nombre1, cl.nombre2 AS cliente_nombre2,
                    cl.distrito AS barrio, cl.poblacion AS municipio,
+                   " . sqlZonaCliente('cl') . " AS zona,
                    cs.unidades_por_caja, cs.peso_bruto_kg
             FROM despacho_pedidos p
             LEFT JOIN despacho_clientes cl ON cl.deudor = p.solicitante" . sqlTipoDespacho('cl', 'td_cl') . "
@@ -929,6 +1147,7 @@ function obtenerPedidosAgrupados($pdo) {
                 'cliente'             => $cliente,
                 'barrio'              => $f['barrio'],
                 'municipio'           => $f['municipio'],
+                'zona'                => $f['zona'],
                 'fecha_documento'     => $f['fecha_documento'],
                 'creado_el'           => $f['creado_el'],
                 'hora_creacion'       => $f['hora_creacion'],
@@ -940,6 +1159,7 @@ function obtenerPedidosAgrupados($pdo) {
                 'cantidad_lineas'     => 0,
                 'cantidad_unidades'   => 0.0,
                 'peso'                => 0.0,
+                'cajas'               => 0.0,
                 // true si ALGUNA línea no tiene el SKU en catalogo_sku: el peso del pedido queda
                 // subestimado (esa línea aporta 0), hay que avisarlo al recomendar vehículo.
                 'peso_incompleto'     => false,
@@ -950,7 +1170,8 @@ function obtenerPedidosAgrupados($pdo) {
         $unidadesPorCaja = (int) ($f['unidades_por_caja'] ?? 0);
         if ($unidadesPorCaja > 0) {
             $cajasLinea = (float) $f['cantidad'] / $unidadesPorCaja;
-            $pedidos[$codigo]['peso'] += $cajasLinea * (float) ($f['peso_bruto_kg'] ?? 0);
+            $pedidos[$codigo]['peso']  += $cajasLinea * (float) ($f['peso_bruto_kg'] ?? 0);
+            $pedidos[$codigo]['cajas'] += $cajasLinea;
         } else {
             $pedidos[$codigo]['peso_incompleto'] = true;
         }
@@ -1453,13 +1674,22 @@ function obtenerFacturacion($pdo, array $filtros = [], $pagina = 1, $porPagina =
                     c.cantidad                        AS unidades,
                     c.valor_neto                      AS venta,
                     c.asesor_comercial                AS vendedor,
-                    c.medio_pago,
+                    -- La columna se llamó `medio_pago` por error al montar el importador: en la
+                    -- hoja CORTE del Excel la columna K se llama LOTE y eso es lo que trae
+                    -- (números de lote como '69', no formas de pago). Se renombra en la salida y
+                    -- no en la tabla para no romper el resto del módulo.
+                    c.medio_pago                      AS lote,
                     cs.peso_bruto_kg                  AS peso_producto,
                     cs.unidades_por_caja              AS embalaje,
                     cs.cajas_por_estiba,
                     {$sqlCajas}                       AS cajas,
+                    -- En el Excel, C/U P (col O), Total/Caja (col P) y CANTIDAD CAJAS (col AC)
+                    -- son la MISMA cuenta escrita tres veces: cantidad / unidades por caja. Se
+                    -- replican las tres para que la tabla se lea igual que el documento.
+                    {$sqlCajas}                       AS cu_p,
+                    {$sqlCajas}                       AS total_caja,
                     ({$sqlCajas}) * COALESCE(cs.peso_bruto_kg, 0) AS peso,
-                    cl.denominacion                   AS zona,
+                    " . sqlZonaCliente('cl') . "       AS zona,
                     cl.poblacion                      AS municipio,
                     cl.distrito                       AS barrio,
                     COALESCE(cl.nombre2, c.razon_social) AS razon_social,
@@ -1469,7 +1699,13 @@ function obtenerFacturacion($pdo, array $filtros = [], $pagina = 1, $porPagina =
                     p.observacion                     AS observaciones,
                     {$sqlEstibas}                     AS estibas,
                     ({$sqlEstibas}) * COALESCE(cs.cajas_por_estiba, 0) AS estibas_completas,
-                    ({$sqlCajas}) - (({$sqlEstibas}) * COALESCE(cs.cajas_por_estiba, 0)) AS saldos
+                    ({$sqlCajas}) - (({$sqlEstibas}) * COALESCE(cs.cajas_por_estiba, 0)) AS saldos,
+                    -- ESTIBAS X CAJA (col AE): la fracción exacta de estiba, sin redondear. No es
+                    -- lo mismo que ESTIBAS (col AI), que es la parte entera. Cuando el SKU no
+                    -- tiene cajas por estiba en la maestra, el Excel deja las cajas tal cual.
+                    CASE WHEN cs.cajas_por_estiba > 0
+                         THEN ({$sqlCajas}) / cs.cajas_por_estiba
+                         ELSE ({$sqlCajas}) END       AS estibas_x_caja
                 {$desde}
                 ORDER BY c.referencia ASC, c.material ASC
                 LIMIT {$porPagina} OFFSET {$offset}";
@@ -1484,6 +1720,14 @@ function obtenerFacturacion($pdo, array $filtros = [], $pagina = 1, $porPagina =
 
     // La ubicación se resuelve aparte, igual que en productosDelPedidoParaFormatoA: sale de dónde
     // está la estiba realmente, no de una lista fija por SKU como en el Excel.
+    //
+    // De la misma estiba salen las cuatro columnas de ubicación del documento:
+    //   PASILLO (col Y)              -> posiciones.pasillo
+    //   UBICACIÓN (col AK)           -> el texto "PASILLO n", que es lo que la hoja UB guarda
+    //   POSICION (col AL)            -> posiciones.ubicacion, el código exacto (ej. AAM1N1A1)
+    //   FECHA DE VENCIMIENTO (col Z) -> detalle_posiciones.fecha_vencimiento
+    // En el Excel, PASILLO y POSICION salen vacías porque su hoja UB no tiene esas dos columnas
+    // cargadas; acá sí hay dato, así que se llenan.
     if ($filas) {
         $ubicaciones = ubicacionesPorSku($pdo, array_column($filas, 'material'));
         foreach ($filas as $i => $f) {
@@ -1493,7 +1737,10 @@ function obtenerFacturacion($pdo, array $filtros = [], $pagina = 1, $porPagina =
                 if (ubicacionDespachable($pos)) { $elegida = $pos; break; }
             }
             if ($elegida === null && $posiciones) { $elegida = $posiciones[0]; }
-            $filas[$i]['ubicacion'] = !empty($elegida['pasillo']) ? 'PASILLO ' . $elegida['pasillo'] : null;
+            $filas[$i]['ubicacion']         = !empty($elegida['pasillo']) ? 'PASILLO ' . $elegida['pasillo'] : null;
+            $filas[$i]['pasillo']           = $elegida['pasillo'] ?? null;
+            $filas[$i]['posicion']          = $elegida['ubicacion'] ?? null;
+            $filas[$i]['fecha_vencimiento'] = $elegida['fecha_vencimiento'] ?? null;
         }
     }
 
@@ -1659,6 +1906,10 @@ function productosDelPedidoParaFormatoA($pdo, $referencia, $parte = '') {
             'fecha_vencimiento' => $elegida['fecha_vencimiento'] ?? null,
             // "PASILLO 10", igual que la columna UBICACIÓN de la hoja
             'ubicacion'         => !empty($elegida['pasillo']) ? 'PASILLO ' . $elegida['pasillo'] : null,
+            // El código de la posición exacta ("A-01-02"), que NO es lo mismo que la columna
+            // UBICACIÓN de arriba: esa dice el pasillo, esta dice el hueco dentro del pasillo.
+            // La tabla de Picking de Nacionales las muestra como dos columnas separadas.
+            'posicion'          => $elegida['ubicacion'] ?? null,
             'unidades'          => (float) $l['cantidad'],
             'cajas'             => $cajas,
             'cajas_estibas'     => $cajasEstibas,
@@ -1744,6 +1995,54 @@ function agruparPedidosPorProgramacion(array $pedidos) {
 
     return $grupos;
 }
+// Reparte los pedidos de la pantalla Pedidos en las DOS bandas que muestra esa vista, y que son
+// también las dos secciones del informe en Excel:
+//
+//   · programados: ya tiene vehículo asignado en Programación, O ya tiene un Formato A vigente.
+//     Lo segundo es lo que hace falta para no perder de vista lo YA DESPACHADO: al despachar,
+//     eliminarPedidosDelFlujo() borra el pedido del corte y de la programación, así que el único
+//     rastro que queda es su Formato A en Historial de Pedidos.
+//   · pendientes: todo lo demás — se haya anexado al corte o no.
+//
+// Devuelve también el mapa de Formato A vigente porque la tarjeta lo necesita para distinguir
+// "despachado" de "en corte", y así se consulta una sola vez.
+//
+// Vive en el modelo y no en la vista porque la usan dos caminos (la pantalla y la exportación a
+// Excel): si la regla estuviera duplicada, el archivo descargado y lo que se ve podrían discrepar.
+function clasificarPedidosPorProgramacion($pdo, array $pedidos) {
+    $enElCorte = obtenerPedidosDespacho($pdo);
+
+    $conVehiculo = [];
+    foreach (agruparPedidosPorProgramacion($enElCorte)['programados']['pedidos'] as $p) {
+        $conVehiculo[$p['referencia']] = true;
+    }
+    $conFormatoAVigente = pedidosConFormatoARegistrado($pdo);
+
+    // Lo que se programó del viaje, para poder mostrarlo también en la tarjeta de Pedidos sin
+    // repetir la consulta. Un pedido partido en varias partes tiene una fila por parte: se queda
+    // con la primera que traiga dato, que es lo que se ve en la tarjeta (el pedido, no la parte).
+    $programacion = [];
+    foreach ($enElCorte as $p) {
+        $ref = $p['referencia'];
+        if (!isset($programacion[$ref])) { $programacion[$ref] = []; }
+        foreach (['zona_destino', 'dia_proyectado', 'cita'] as $campo) {
+            if (empty($programacion[$ref][$campo]) && !empty($p[$campo])) {
+                $programacion[$ref][$campo] = $p[$campo];
+            }
+        }
+    }
+
+    $grupos = ['pendientes' => [], 'programados' => []];
+    foreach ($pedidos as $ped) {
+        $doc = $ped['documento_comercial'];
+        $yaProgramado = isset($conVehiculo[$doc])
+            || isset($conFormatoAVigente[claveFormatoAPedido($doc, '')]);
+        $grupos[$yaProgramado ? 'programados' : 'pendientes'][] = $ped;
+    }
+
+    return $grupos + ['formato_a_vigente' => $conFormatoAVigente, 'programacion' => $programacion];
+}
+
 // PRIORIDADES PARA CARGUE: un renglón por vehículo con lo que hay que saber en el muelle.
 //
 // "Orden de cargue" y "Auxiliares" NO se calculan: en el Excel se escriben a mano (el orden del
@@ -1951,14 +2250,26 @@ function obtenerPickingPorPlaca($pdo, $placa) {
         $lineas = productosDelPedidoParaFormatoA($pdo, $p['referencia'], $p['parte']);
         if (!$lineas) { continue; }
 
+        // La columna "PLACA" de la hoja muestra el mismo identificador de vehículo que el
+        // recuadro "CLASE DE VEHICULO" del Formato A (tipo + número + zona en Nacionales, la
+        // placa sola en Locales) — pedido del usuario, 2026-08-27: antes mostraba solo el número
+        // o la placa cruda ("5"), sin decir de qué vehículo se trataba.
+        $claseVehiculo = claseVehiculoFormatoA($p + ['tipo_despacho' => tipoDespachoActual()]);
+
+        // El número suelto que Programación le asigna al vehículo (el mismo "5" con el que se
+        // filtra esta pantalla). En Nacionales la tabla lo muestra aparte, en la columna ORDEN DE
+        // VEHÍCULO, porque PLACA pasó a llevar la descripción completa de arriba.
+        $ordenVehiculo = trim((string) ($p['placa'] ?? ''));
+
         $totales = ['cajas_estibas' => 0.0, 'cajas_saldos' => 0.0, 'unidades' => 0.0];
         foreach ($lineas as $i => $l) {
             // Datos que viven a nivel de pedido y la hoja repite en cada línea
-            $lineas[$i]['placa']        = $p['placa'];
-            $lineas[$i]['consecutivo']  = $p['consecutivo'];
-            $lineas[$i]['razon_social'] = $p['cliente'];
-            $lineas[$i]['medio_pago']   = $p['medio_pago'];
-            $lineas[$i]['referencia']   = $p['referencia'];
+            $lineas[$i]['placa']          = $claseVehiculo;
+            $lineas[$i]['orden_vehiculo'] = $ordenVehiculo;
+            $lineas[$i]['consecutivo']    = $p['consecutivo'];
+            $lineas[$i]['razon_social']   = $p['cliente'];
+            $lineas[$i]['medio_pago']     = $p['medio_pago'];
+            $lineas[$i]['referencia']     = $p['referencia'];
 
             $totales['cajas_estibas'] += $l['cajas_estibas'];
             $totales['cajas_saldos']  += $l['cajas_saldos'];
@@ -1966,16 +2277,17 @@ function obtenerPickingPorPlaca($pdo, $placa) {
         }
 
         $grupos[] = [
-            'consecutivo'  => $p['consecutivo'],
-            'referencia'   => $p['referencia'],
-            'parte'        => $p['parte'],
-            'placa'        => $p['placa'],
-            'cliente'      => $p['cliente'],
-            'municipio'    => $p['municipio'],
-            'barrio'       => $p['barrio'],
-            'medio_pago'   => $p['medio_pago'],
-            'lineas'       => $lineas,
-            'totales'      => $totales,
+            'consecutivo'    => $p['consecutivo'],
+            'referencia'     => $p['referencia'],
+            'parte'          => $p['parte'],
+            'placa'          => $claseVehiculo,
+            'orden_vehiculo' => $ordenVehiculo,
+            'cliente'        => $p['cliente'],
+            'municipio'      => $p['municipio'],
+            'barrio'         => $p['barrio'],
+            'medio_pago'     => $p['medio_pago'],
+            'lineas'         => $lineas,
+            'totales'        => $totales,
         ];
     }
 
@@ -2000,6 +2312,27 @@ function totalesPicking(array $grupos) {
     return $t;
 }
 
+// El recuadro "CLASE DE VEHICULO" de la hoja. En el Excel de Nacionales esa celda es
+// =VLOOKUP(pedido, Programacion!E:L, 8) — o sea, la columna donde Programación junta las tres
+// cosas que identifican al viaje: TIPO, NÚMERO y ZONA ("SENCILLO 3 PAMPLONA CUCUTA SARAVENA").
+// Acá se arma con los tres campos por separado, en ese orden.
+//
+// Para Locales el recuadro sigue mostrando la placa, que es como identifican su vehículo.
+// Va en el modelo y no en la vista porque la usan tres caminos (PDF, modal por AJAX y pruebas):
+// si la regla estuviera duplicada, tarde o temprano una de las tres imprimiría otra cosa.
+function claseVehiculoFormatoA(array $f) {
+    if (($f['tipo_despacho'] ?? '') !== 'Nacionales') {
+        return trim((string) ($f['placa'] ?? ''));
+    }
+    $partes = [];
+    foreach (['tipo_vehiculo', 'placa', 'zona_destino'] as $campo) {
+        $v = trim((string) ($f[$campo] ?? ''));
+        if ($v !== '') { $partes[] = $v; }
+    }
+    // La hoja impresa va toda en mayúsculas; el tipo se guarda como "Tractomula"
+    return mb_strtoupper(implode(' ', $partes), 'UTF-8');
+}
+
 // Crea el registro de Formato A: la cabecera con lo que se llenó a mano, más una línea de detalle
 // por cada pedido que Programación tenía asignado a esa placa EN ESTE MOMENTO (se congela acá).
 function crearFormatoA($pdo, array $cabecera, $idUsuario = null) {
@@ -2018,12 +2351,12 @@ function crearFormatoA($pdo, array $cabecera, $idUsuario = null) {
 
         $stmtHeader = $pdo->prepare(
             "INSERT INTO despacho_formato_a
-                (placa, tipo_vehiculo, conductor, empresa_transportadora, proceso, auditor,
+                (placa, tipo_vehiculo, zona_destino, conductor, empresa_transportadora, proceso, auditor,
                  fecha_programacion, fecha_cargue, hora_inicio_cargue, hora_fin_cargue, hora_despacho,
                  tipo_carga, tipo_carroceria, precintos_instalados, temperatura_entrada,
                  temperatura_salida, muelle_cargue, observaciones, id_usuario_registro, tipo_despacho)
              VALUES
-                (:placa, :tipo_vehiculo, :conductor, :empresa_transportadora, :proceso, :auditor,
+                (:placa, :tipo_vehiculo, :zona_destino, :conductor, :empresa_transportadora, :proceso, :auditor,
                  :fecha_programacion, :fecha_cargue, :hora_inicio_cargue, :hora_fin_cargue, :hora_despacho,
                  :tipo_carga, :tipo_carroceria, :precintos_instalados, :temperatura_entrada,
                  :temperatura_salida, :muelle_cargue, :observaciones, :id_usuario, :tipo_despacho)"
@@ -2032,14 +2365,38 @@ function crearFormatoA($pdo, array $cabecera, $idUsuario = null) {
             $valor = trim((string) ($cabecera[$clave] ?? ''));
             return $valor === '' ? null : $valor;
         };
+
+        // Tres campos que la hoja del Excel resuelve sola y el formulario nunca preguntó, así que
+        // salían en blanco al imprimir:
+        //   · PROCESO: en el Excel es la constante "AUDITOR" (la otra opción de esa lista es
+        //     PICKING, que es el otro formato). Nunca se escribe a mano. Aplica a los DOS tipos de
+        //     despacho: el Formato A es el proceso de auditoría en Locales igual que en Nacionales
+        //     (pedido del usuario, 2026-08-27 — antes solo se llenaba para Nacionales).
+        //   · FECHA DE PROGRAMACION: en el Excel es =TODAY(). Acá se usa la fecha de hoy, que es
+        //     el día en que se registra el formato — y queda fija, no cambia al reimprimir. Mismo
+        //     criterio para los dos tipos.
+        //   · ZONA DE DESTINO: sigue siendo SOLO de Nacionales — Locales no tiene ese campo en su
+        //     programación (ver modal_transporte.php), así que no hay nada que copiar.
+        $esNacionales = tipoDespachoActual() === 'Nacionales';
+        $zonaDestino  = null;
+        $proceso      = $campoOpcional('proceso') ?? 'AUDITOR';
+        $fechaProg    = $campoOpcional('fecha_programacion') ?? date('Y-m-d');
+        if ($esNacionales) {
+            foreach ($pedidos as $p) {
+                $z = trim((string) ($p['zona_destino'] ?? ''));
+                if ($z !== '') { $zonaDestino = $z; break; }
+            }
+        }
+
         $stmtHeader->execute([
             ':placa'                  => $placa,
             ':tipo_vehiculo'          => $campoOpcional('tipo_vehiculo'),
+            ':zona_destino'           => $zonaDestino,
             ':conductor'              => $campoOpcional('conductor'),
             ':empresa_transportadora' => $campoOpcional('empresa_transportadora'),
-            ':proceso'                => $campoOpcional('proceso'),
+            ':proceso'                => $proceso,
             ':auditor'                => $campoOpcional('auditor'),
-            ':fecha_programacion'     => $campoOpcional('fecha_programacion'),
+            ':fecha_programacion'     => $fechaProg,
             ':fecha_cargue'           => $campoOpcional('fecha_cargue'),
             ':hora_inicio_cargue'     => $campoOpcional('hora_inicio_cargue'),
             ':hora_fin_cargue'        => $campoOpcional('hora_fin_cargue'),
@@ -2191,9 +2548,17 @@ function obtenerFormatoAPaginado($pdo, $busqueda = '', $pagina = 1, $porPagina =
         $condiciones[] = "f.anulado = 0";
     }
     if (trim($busqueda) !== '') {
-        $condiciones[] = "(f.placa LIKE :b1 OR f.conductor LIKE :b2 OR f.empresa_transportadora LIKE :b3)";
+        // Además de la cabecera se busca dentro del DETALLE (pedido, cliente y destino): son las
+        // columnas que muestran Formato A e Historial, y buscar por lo que se ve en pantalla es lo
+        // primero que alguien intenta. Va como EXISTS y no como JOIN para no duplicar despachos
+        // cuando varios de sus pedidos coinciden con el texto.
+        $condiciones[] = "(f.placa LIKE :b1 OR f.conductor LIKE :b2 OR f.empresa_transportadora LIKE :b3
+                           OR EXISTS (SELECT 1 FROM despacho_formato_a_detalle d
+                                      WHERE d.id_formato_a = f.id_formato_a
+                                        AND (d.referencia LIKE :b4 OR d.cliente LIKE :b5 OR d.destino LIKE :b6)))";
         $comodin = '%' . trim($busqueda) . '%';
-        $params = [':b1' => $comodin, ':b2' => $comodin, ':b3' => $comodin];
+        $params = [':b1' => $comodin, ':b2' => $comodin, ':b3' => $comodin,
+                   ':b4' => $comodin, ':b5' => $comodin, ':b6' => $comodin];
     }
     if (tipoDespachoActual() !== null) {
         $condiciones[] = "f.tipo_despacho = :td";
@@ -2227,10 +2592,13 @@ function obtenerFormatoAPaginado($pdo, $busqueda = '', $pagina = 1, $porPagina =
             $ids = array_column($filas, 'id_formato_a');
             $marcadores = implode(',', array_fill(0, count($ids), '?'));
             $stmtDetalle = $pdo->prepare(
+                // Mismo orden descendente que usa la hoja del control (ver obtenerFormatoAPorId):
+                // si acá fuera al revés, el mismo control se leería 1,2 en el listado y 2,1 al
+                // abrirlo.
                 "SELECT id_formato_a, consecutivo, referencia, parte, cliente, destino
                  FROM despacho_formato_a_detalle
                  WHERE id_formato_a IN ({$marcadores})
-                 ORDER BY consecutivo ASC, id_detalle ASC"
+                 ORDER BY consecutivo DESC, id_detalle DESC"
             );
             $stmtDetalle->execute($ids);
 
@@ -2265,8 +2633,11 @@ function obtenerFormatoAPorId($pdo, $id) {
         $cabecera = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$cabecera) { return null; }
 
+        // Los clientes van del consecutivo MAYOR al menor (pedido del usuario, 2026-08-26): es el
+        // mismo orden descendente en el que ya venía el desglose de productos de más abajo, así
+        // que las dos tablas de la hoja se leen en paralelo en vez de al revés una de la otra.
         $stmtDetalle = $pdo->prepare(
-            "SELECT * FROM despacho_formato_a_detalle WHERE id_formato_a = :id ORDER BY consecutivo ASC, id_detalle ASC"
+            "SELECT * FROM despacho_formato_a_detalle WHERE id_formato_a = :id ORDER BY consecutivo DESC, id_detalle DESC"
         );
         $stmtDetalle->execute([':id' => $id]);
         $cabecera['lineas'] = $stmtDetalle->fetchAll(PDO::FETCH_ASSOC);

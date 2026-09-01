@@ -112,7 +112,14 @@ function construirFormatoP($placa, array $grupos, array $imagenes = []) {
     $h->getRowDimension(1)->setRowHeight(8.3);
     for ($f = 2; $f <= 8; $f++) { $h->getRowDimension($f)->setRowHeight($altoBloque); }
 
-    // Posiciones y tamaños en píxeles, convertidos de los EMU del archivo original (1 px = 9525 EMU)
+    // Posiciones y tamaños en píxeles, convertidos de los EMU del archivo original (1 px = 9525 EMU).
+    //
+    // La cajita Código/Versión va DENTRO del hueco izquierdo de la píldora y el logo dentro del
+    // derecho: la imagen del banner trae los dos recortes ya hechos (son transparentes, no
+    // blancos). Medidos sobre el PNG de 2217x188: el hueco izquierdo va del 0.86% al 13.35% del
+    // ancho y el derecho del 69.73% al 99.01%, los dos entre el 15.96% y el 82.98% del alto.
+    // Hubo un intento de sacar la cajita afuera, a la izquierda de la píldora (2026-08-27);
+    // el usuario lo rechazó al verlo — va adentro, como en el archivo original.
     $anclas = [
         'banner'  => ['ruta' => $imagenes['banner']  ?? null, 'celda' => 'C3', 'x' => 32,  'y' => 64, 'w' => 4715, 'h' => 256],
         'logo'    => ['ruta' => $imagenes['logo']    ?? null, 'celda' => 'I4', 'x' => 408, 'y' => 59, 'w' => null, 'h' => 122],
@@ -202,7 +209,14 @@ function construirFormatoP($placa, array $grupos, array $imagenes = []) {
 
     // ---------------- Tabla ----------------
     // Las 12 columnas C..N con los mismos nombres y en el mismo orden que el archivo de referencia.
-    $encabezados = ['CODIGO VEHICULO', 'PLACA', 'CLIENTE', 'SKU', 'EAN ', 'TEXTO', 'LOTE',
+    // En NACIONALES la quinta no es el EAN sino el nombre del cliente: así viene la hoja de esa
+    // operación (pedido del usuario, 2026-08-28), donde un mismo vehículo lleva varios clientes y
+    // el alistador necesita leer a quién va cada línea. Locales conserva el EAN, que es lo que
+    // trae el Excel "CONSOLIDADOS PLANILLA LOCALES" del que salió esta hoja.
+    $esNacionales = tipoDespachoActual() === 'Nacionales';
+    $encabezados = ['CODIGO VEHICULO', 'PLACA', 'CLIENTE', 'SKU',
+                    $esNacionales ? 'CLIENTE ' : 'EAN ',
+                    'TEXTO', 'LOTE',
                     'FECHA DE VENCIMIENTO', 'UBICACIÓN', 'CAJAS X ESTIBAS', 'CAJAS SALDOS', 'UND X FACTURAR'];
     $filaTabla = 17;
     $h->getRowDimension($filaTabla)->setRowHeight($altoTitulo);
@@ -238,7 +252,7 @@ function construirFormatoP($placa, array $grupos, array $imagenes = []) {
                 $l['placa'],
                 $grupo['consecutivo'],
                 $l['material'],
-                $l['ean13'],
+                $esNacionales ? ($grupo['cliente'] ?? '') : $l['ean13'],
                 $l['texto_breve'],
                 $l['lote'],
                 $l['fecha_vencimiento'] ? date('d/m/Y', strtotime($l['fecha_vencimiento'])) : '',
@@ -266,9 +280,11 @@ function construirFormatoP($placa, array $grupos, array $imagenes = []) {
         $totalUnidades += $grupo['totales']['unidades'];
     }
 
-    // Total del vehículo: "Total {placa}" en la columna D, igual que el original
+    // Total del vehículo: "Total {placa}" en la columna D, igual que el original. El identificador
+    // es el mismo que ya lleva cada línea (tipo + número + zona en Nacionales), no el parámetro
+    // crudo con el que se pidió la hoja — así el pie coincide con lo que se vio arriba.
     $h->getRowDimension($fila)->setRowHeight($altoDato);
-    $h->setCellValue('D' . $fila, 'Total ' . $placa);
+    $h->setCellValue('D' . $fila, 'Total ' . ($grupos[0]['placa'] ?? $placa));
     $h->setCellValue('L' . $fila, $totalEstibas);
     $h->setCellValue('M' . $fila, $totalSaldos);
     $h->setCellValue('N' . $fila, $totalUnidades);

@@ -415,4 +415,127 @@ foreach ($permisosEscrituraARevocar as $nombre) {
     echo ($stmt->rowCount() > 0 ? "revocado  " : "ya no lo tenía ") . "{$nombre} <- Despacho\n";
 }
 
+// --- Zona de destino del vehículo (Nacionales) -------------------------------------------------
+// Locales deduce la zona del maestro de clientes (despacho_clientes.denominacion). Nacionales no
+// puede: sus clientes no están en ese maestro y el destino lo define el despachador al armar el
+// viaje, no el cliente. Por eso se escribe a mano y se guarda junto a la programación del pedido.
+//
+// OJO CON EL ORDEN: este bloque va ANTES del de dia_proyectado/cita, que se agregan
+// "AFTER zona_destino". Estaba al final del archivo y nunca se notó, porque en la base de
+// desarrollo la columna ya existía de una corrida anterior y el ALTER de dia_proyectado
+// encontraba su referencia igual. Contra una base vacía —o sea, en el primer despliegue real—
+// el script moría con "Unknown column 'zona_destino'".
+$existeZona = $pdo->query("SHOW COLUMNS FROM despacho_programacion LIKE 'zona_destino'")->fetch();
+if ($existeZona) {
+    echo "ya existía columna despacho_programacion.zona_destino\n";
+} else {
+    $pdo->exec("ALTER TABLE despacho_programacion
+                ADD COLUMN zona_destino VARCHAR(120) DEFAULT NULL
+                COMMENT 'Zona hacia donde va el vehículo; la escribe Nacionales a mano'
+                AFTER placa");
+    echo "creada    columna despacho_programacion.zona_destino\n";
+}
+
+// --- Día proyectado de despacho y cita ---------------------------------------------------------
+// Son las dos últimas columnas del informe de Pedidos en Excel, que hasta ahora se escribían a
+// mano sobre el papel. Van en la programación porque describen el VIAJE, no el pedido.
+//
+// Las dos son TEXTO LIBRE, tal como se escriben en el Excel:
+//   · dia_proyectado: se escribe a mano (pedido del usuario). Empezó siendo DATE, pero el usuario
+//     pidió poder rellenarlo manualmente; el modal ofrece los próximos días ya formateados como
+//     sugerencia para que no haya que teclearlos, sin impedir escribir otra cosa.
+//   · cita: NO es parseable ni aunque se quisiera: hay 15 variantes con cosas como
+//     "Miercoles 09:00 am enturnar" y hasta "CONTADO". Un campo de hora perdería justamente lo
+//     que hace falta anotar.
+//
+// Si ya existía dia_proyectado como DATE (de la primera versión), se convierte conservando lo
+// cargado: MySQL la pasa a 'AAAA-MM-DD' y el usuario la reescribe cuando la edite.
+$columnasProgramacion = [
+    'dia_proyectado' => "ALTER TABLE despacho_programacion
+                         ADD COLUMN dia_proyectado VARCHAR(60) DEFAULT NULL
+                         COMMENT 'Día en que se proyecta despachar el viaje, texto libre (ej. Lunes 24 De Agosto)'
+                         AFTER zona_destino",
+    'cita'           => "ALTER TABLE despacho_programacion
+                         ADD COLUMN cita VARCHAR(60) DEFAULT NULL
+                         COMMENT 'Cita con el cliente, texto libre (ej. Miercoles 07:00 am enturnar)'
+                         AFTER dia_proyectado",
+];
+foreach ($columnasProgramacion as $columna => $sqlColumna) {
+    $existe = $pdo->query("SHOW COLUMNS FROM despacho_programacion LIKE " . $pdo->quote($columna))->fetch();
+    if ($existe) {
+        // La primera versión de dia_proyectado era DATE. Si quedó así de una instalación previa se
+        // convierte a texto: MySQL pasa las fechas a 'AAAA-MM-DD' sin perder nada.
+        if ($columna === 'dia_proyectado' && stripos($existe['Type'], 'date') === 0) {
+            $pdo->exec("ALTER TABLE despacho_programacion
+                        MODIFY COLUMN dia_proyectado VARCHAR(60) DEFAULT NULL
+                        COMMENT 'Día en que se proyecta despachar el viaje, texto libre (ej. Lunes 24 De Agosto)'");
+            echo "convertida columna despacho_programacion.dia_proyectado: DATE -> VARCHAR(60)\n";
+            continue;
+        }
+        echo "ya existía columna despacho_programacion.{$columna}\n";
+        continue;
+    }
+    $pdo->exec($sqlColumna);
+    echo "creada    columna despacho_programacion.{$columna}\n";
+}
+
+// --- Zona de destino congelada en el Formato A -------------------------------------------------
+// El Formato A congela lo que había al momento de registrarlo, porque el corte se reemplaza a
+// diario y la hoja tiene que seguir describiendo lo que se cargó ese día. La zona de destino vive
+// en despacho_programacion, que también se borra al rehacer el flujo: si la hoja la leyera de ahí,
+// reimprimir un formato viejo saldría sin zona. Por eso se copia acá al crearlo.
+$existeZonaFa = $pdo->query("SHOW COLUMNS FROM despacho_formato_a LIKE 'zona_destino'")->fetch();
+if ($existeZonaFa) {
+    echo "ya existía columna despacho_formato_a.zona_destino\n";
+} else {
+    $pdo->exec("ALTER TABLE despacho_formato_a
+                ADD COLUMN zona_destino VARCHAR(120) DEFAULT NULL
+                COMMENT 'Zona de destino copiada de la programación al registrar el formato'
+                AFTER tipo_vehiculo");
+    echo "creada    columna despacho_formato_a.zona_destino\n";
+}
+
+// --- El maestro de clientes deja de ser uno solo -----------------------------------------------
+// La llave primaria era `deudor` a secas, lo que asumía UN maestro para toda la empresa. No lo es:
+// Nacionales y Locales manejan cada uno su propio archivo de SAP y 3.081 códigos de cliente están
+// en los dos, con datos distintos (otra zona, otro vendedor). Con la llave vieja, importar el
+// archivo de Nacionales habría hecho UPDATE sobre las filas de Locales: les habría pisado los
+// datos y, como el UPSERT no toca tipo_despacho, las filas seguirían marcadas 'Locales' y
+// Nacionales igual no vería nada. La llave pasa a ser (deudor, tipo_despacho).
+$pkClientes = $pdo->query("SHOW KEYS FROM despacho_clientes WHERE Key_name = 'PRIMARY'")->fetchAll(PDO::FETCH_ASSOC);
+if (count($pkClientes) >= 2) {
+    echo "ya existía llave (deudor, tipo_despacho) en despacho_clientes\n";
+} else {
+    // tipo_despacho entra en la llave primaria, así que no puede admitir NULL. Lo que esté sin
+    // marcar es del histórico de Locales, igual que en la migración de más arriba.
+    $sinTipo = $pdo->exec("UPDATE despacho_clientes SET tipo_despacho = 'Locales' WHERE tipo_despacho IS NULL OR tipo_despacho = ''");
+    $pdo->exec("ALTER TABLE despacho_clientes
+                MODIFY COLUMN tipo_despacho VARCHAR(20) NOT NULL DEFAULT 'Locales'");
+    $pdo->exec("ALTER TABLE despacho_clientes DROP PRIMARY KEY, ADD PRIMARY KEY (deudor, tipo_despacho)");
+    echo "cambiada  llave primaria de despacho_clientes -> (deudor, tipo_despacho)";
+    echo $sinTipo > 0 ? " ({$sinTipo} fila(s) sin tipo marcadas como Locales)\n" : "\n";
+}
+
+// (La columna despacho_programacion.zona_destino se crea más arriba, junto antes de
+// dia_proyectado/cita, que la necesitan para su cláusula AFTER.)
+
+// --- Permiso propio para "Llevar a Picking" ----------------------------------------------------
+// El botón vive en el detalle de una posición y hace dos cosas: saca la estiba Y borra el registro
+// de Administrar Productos. Antes se apoyaba en `productos_eliminar`, pero ese permiso es el MISMO
+// que habilita el botón de borrar del catálogo de productos: dárselo a Control De Almacenamiento
+// para que pudiera mandar estibas a picking le habría abierto también el borrado de productos, que
+// es mucho más de lo que la tarea necesita. Por eso la acción tiene su propio permiso.
+//
+// Va acá y no en un script aparte porque este es el único seeder del proyecto y ya se corre en el
+// servidor; un segundo script sería una cosa más que olvidar en el despliegue.
+$pdo->prepare("INSERT IGNORE INTO permisos (nombre_permiso, descripcion) VALUES (?, ?)")
+    ->execute(['posiciones_llevar_a_picking',
+               'Usar "Llevar a Picking" en el detalle de una posición (saca la estiba y borra su registro de productos)']);
+$pdo->prepare(
+    "INSERT IGNORE INTO rolespermisos (id_rol, id_permiso)
+     SELECT r.id_rol, p.id_permiso FROM roles r, permisos p
+     WHERE p.nombre_permiso = 'posiciones_llevar_a_picking' AND r.id_rol IN (1, 3)"
+)->execute();
+echo "permiso   posiciones_llevar_a_picking -> Administrador y Control De Almacenamiento\n";
+
 echo "\nListo.\n";

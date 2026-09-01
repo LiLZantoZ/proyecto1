@@ -175,7 +175,16 @@ $actividadesFormatoA = [
             echo $faModoPdf ? ($faDatos['fa_v_lineas_html'] ?? '') : '';
         ?></tbody>
         <tbody>
-            <!-- Fila 330: TOTAL PESO -->
+            <!-- Totales de la tabla de clientes. En el Excel son K405/K406:
+                 TOTAL CAJAS = SUM(L23:L42) y TOTAL PESO = SUM(K23:K42), o sea la suma de las dos
+                 últimas columnas de esa tabla — no del desglose de productos de más abajo.
+                 Va para los dos tipos de despacho (pedido del usuario, 2026-08-27 — antes solo
+                 aparecía en la hoja de Nacionales). -->
+            <tr>
+                <td class="fa-hueco" colspan="8"></td>
+                <th class="fa-rotulo">TOTAL CAJAS</th>
+                <td class="fa-dato fa-dato-fuerte"<?php echo $faId('fa_v_total_cajas'); ?>><?php echo $faVal('fa_v_total_cajas'); ?></td>
+            </tr>
             <tr>
                 <td class="fa-hueco" colspan="8"></td>
                 <th class="fa-rotulo">TOTAL PESO</th>

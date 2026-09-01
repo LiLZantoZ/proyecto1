@@ -67,12 +67,15 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
         <header class="productos-header">
             <h2>Facturación</h2>
             <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                <span class="stat-pill stat-total">Líneas: <?php echo number_format((int) ($totales['lineas'] ?? 0)); ?></span>
-                <span class="stat-pill stat-ocupado">Pedidos: <?php echo number_format((int) ($totales['pedidos'] ?? 0)); ?></span>
-                <span class="stat-pill stat-libre">SKU: <?php echo number_format((int) ($totales['materiales'] ?? 0)); ?></span>
-                <span class="stat-pill stat-total">Cajas: <?php echo number_format((float) ($totales['cajas'] ?? 0), 0); ?></span>
-                <span class="stat-pill stat-libre">Peso: <?php echo number_format((float) ($totales['peso'] ?? 0), 1); ?> kg</span>
-                <span class="stat-pill stat-ocupado">Venta: <?php echo number_format((float) ($totales['venta'] ?? 0), 0); ?></span>
+                <!-- Los id los usa el JS para refrescarlos solos cada pocos segundos: si alguien
+                     toca el corte o la programación desde otra pantalla, estos números no pueden
+                     quedarse mostrando lo de hace media hora (pedido del usuario, 2026-08-28). -->
+                <span class="stat-pill stat-total" id="fact-lineas">Líneas: <?php echo number_format((int) ($totales['lineas'] ?? 0)); ?></span>
+                <span class="stat-pill stat-ocupado" id="fact-pedidos">Pedidos: <?php echo number_format((int) ($totales['pedidos'] ?? 0)); ?></span>
+                <span class="stat-pill stat-libre" id="fact-sku">SKU: <?php echo number_format((int) ($totales['materiales'] ?? 0)); ?></span>
+                <span class="stat-pill stat-total" id="fact-cajas">Cajas: <?php echo number_format((float) ($totales['cajas'] ?? 0), 0); ?></span>
+                <span class="stat-pill stat-libre" id="fact-peso">Peso: <?php echo number_format((float) ($totales['peso'] ?? 0), 1); ?> kg</span>
+                <span class="stat-pill stat-ocupado" id="fact-venta">Venta: <?php echo number_format((float) ($totales['venta'] ?? 0), 0); ?></span>
                 <?php if ((int) ($totales['sin_maestra'] ?? 0) > 0): ?>
                     <!-- Sin el SKU en la maestra no hay unidades por caja: esas líneas aportan 0 al
                          peso y a las cajas, así que el total queda POR DEBAJO del real. Se avisa
@@ -93,6 +96,20 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <?php endif; ?>
             </div>
         </header>
+
+        <!-- Aviso de que la TABLA quedó vieja. Los totales de arriba se refrescan solos, pero las
+             filas no se rehacen sin permiso: hacerlo mientras alguien está leyendo o a mitad de
+             una búsqueda le movería la pantalla de abajo. Nace oculto. -->
+        <section class="aviso-datos-viejos" id="aviso-datos-viejos" hidden>
+            <span>
+                <i class="fa-solid fa-rotate"></i>
+                Los datos cambiaron desde que abriste la pantalla.
+                <strong id="aviso-datos-detalle"></strong>
+            </span>
+            <button type="button" class="btn-crear-producto" id="btn-refrescar-facturacion">
+                <i class="fa-solid fa-arrows-rotate"></i> Actualizar tabla
+            </button>
+        </section>
 
         <section class="search-container-posiciones search-container-posiciones-grupo no-imprimir">
             <form method="GET" class="search-container-posiciones-grupo" style="display: contents;">
@@ -133,9 +150,9 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                          Se marcan como en el original, que los separa con un rótulo. -->
                     <tr class="fila-bloques-facturacion">
                         <th colspan="11">Del corte</th>
-                        <th colspan="9">Calculado</th>
+                        <th colspan="8">Calculado</th>
                         <th colspan="3">Vehículo</th>
-                        <th colspan="5">Estibas y ubicación</th>
+                        <th colspan="12">Estibas y ubicación</th>
                     </tr>
                     <tr>
                         <th>Fecha Documento</th>
@@ -148,27 +165,33 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                         <th class="text-center">Cantidad</th>
                         <th class="text-center">Venta</th>
                         <th>Vendedor</th>
-                        <th class="text-center">M. Pago</th>
+                        <th class="text-center">Lote</th>
 
                         <th class="text-center">Peso Producto</th>
-                        <th class="text-center">Embalaje</th>
-                        <th class="text-center">Cajas</th>
+                        <th class="text-center" title="En el Excel es la columna C/U P: cantidad ÷ unidades por caja">C/U P</th>
+                        <th class="text-center" title="Misma cuenta que C/U P y que Cantidad Cajas; el Excel la repite">Total/Caja</th>
                         <th class="text-center">Total/Peso</th>
                         <th>Zona</th>
                         <th>Municipio</th>
                         <th>Barrio</th>
                         <th>Razón Social</th>
-                        <th>Vencimiento</th>
 
                         <th>Placa</th>
                         <th class="text-center">Secuencia</th>
                         <th>Observaciones</th>
 
+                        <th class="text-center">Pasillo</th>
+                        <th class="text-center">Fecha de Vencimiento</th>
+                        <th>Vencimiento</th>
+                        <th class="text-center">Unidades por Caja</th>
+                        <th class="text-center">Cantidad Cajas</th>
                         <th class="text-center">Cajas × Estiba</th>
+                        <th class="text-center" title="Fracción exacta de estiba (columna ESTIBAS X CAJA del Excel)">Estibas × Caja</th>
                         <th class="text-center">Estibas Completas</th>
                         <th class="text-center">Saldos</th>
                         <th class="text-center">Estibas</th>
                         <th>Ubicación</th>
+                        <th>Posición</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -194,32 +217,38 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                 <td class="text-center dato-destacado"><?php echo number_format((float) $f['unidades'], 0); ?></td>
                                 <td class="text-center"><?php echo number_format((float) $f['venta'], 0); ?></td>
                                 <td><?php echo htmlspecialchars($f['vendedor'] ?? ''); ?></td>
-                                <td class="text-center"><?php echo htmlspecialchars($f['medio_pago'] ?? ''); ?></td>
+                                <td class="text-center"><?php echo htmlspecialchars($f['lote'] ?? ''); ?></td>
 
                                 <td class="text-center"><?php echo $f['peso_producto'] !== null ? number_format((float) $f['peso_producto'], 3) : '—'; ?></td>
-                                <td class="text-center"><?php echo $f['embalaje'] !== null ? number_format((float) $f['embalaje'], 0) : '—'; ?></td>
-                                <td class="text-center"><?php echo number_format((float) $f['cajas'], 2); ?></td>
+                                <td class="text-center"><?php echo number_format((float) $f['cu_p'], 2); ?></td>
+                                <td class="text-center"><?php echo number_format((float) $f['total_caja'], 2); ?></td>
                                 <td class="text-center dato-destacado"><?php echo number_format((float) $f['peso'], 2); ?></td>
                                 <td><?php echo htmlspecialchars($f['zona'] ?? ''); ?></td>
                                 <td><?php echo htmlspecialchars($f['municipio'] ?? ''); ?></td>
                                 <td><?php echo htmlspecialchars($f['barrio'] ?? ''); ?></td>
                                 <td style="min-width: 200px;"><?php echo htmlspecialchars($f['razon_social'] ?? ''); ?></td>
-                                <td><?php echo htmlspecialchars($f['vencimiento_cliente'] ?? ''); ?></td>
 
                                 <td><?php echo htmlspecialchars($f['placa'] ?: '—'); ?></td>
                                 <td class="text-center"><?php echo $f['secuencia'] !== null ? (int) $f['secuencia'] : ''; ?></td>
                                 <td style="min-width: 140px;"><?php echo htmlspecialchars($f['observaciones'] ?? ''); ?></td>
 
+                                <td class="text-center"><?php echo htmlspecialchars($f['pasillo'] ?: '—'); ?></td>
+                                <td class="text-center" style="white-space: nowrap;"><?php echo !empty($f['fecha_vencimiento']) ? date('d/m/Y', strtotime($f['fecha_vencimiento'])) : '—'; ?></td>
+                                <td><?php echo htmlspecialchars($f['vencimiento_cliente'] ?? ''); ?></td>
+                                <td class="text-center"><?php echo $f['embalaje'] !== null ? number_format((float) $f['embalaje'], 0) : '—'; ?></td>
+                                <td class="text-center"><?php echo number_format((float) $f['cajas'], 2); ?></td>
                                 <td class="text-center"><?php echo $f['cajas_por_estiba'] !== null ? number_format((float) $f['cajas_por_estiba'], 0) : '—'; ?></td>
+                                <td class="text-center"><?php echo number_format((float) $f['estibas_x_caja'], 4); ?></td>
                                 <td class="text-center"><?php echo number_format((float) $f['estibas_completas'], 0); ?></td>
                                 <td class="text-center"><?php echo number_format((float) $f['saldos'], 2); ?></td>
                                 <td class="text-center"><?php echo number_format((float) $f['estibas'], 0); ?></td>
                                 <td><?php echo htmlspecialchars($f['ubicacion'] ?: '—'); ?></td>
+                                <td><?php echo htmlspecialchars($f['posicion'] ?: '—'); ?></td>
                             </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="28" class="sin-registros">
+                            <td colspan="34" class="sin-registros">
                                 <?php echo ($busqueda !== '' || $placa !== '')
                                     ? 'Ninguna línea coincide con el filtro.'
                                     : 'No hay líneas en el corte. Anexá pedidos desde la pantalla de Pedidos.'; ?>
@@ -246,6 +275,101 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
         <?php endif; ?>
 
     </div>
+
+<script>
+// -----------------------------------------------------------------------------------------
+// FACTURACIÓN AL DÍA (pedido del usuario, 2026-08-28)
+//
+// PRIMERO, LO QUE YA ESTABA BIEN: el botón "Exportar a Excel" NO exporta lo que se ve en
+// pantalla. Es un enlace al controlador, que vuelve a consultar la base en ese momento con los
+// filtros puestos (ver exportar_facturacion). O sea que el archivo SIEMPRE sale al día, aunque
+// la pantalla lleve horas abierta.
+//
+// LO QUE FALTABA: que la PANTALLA no mintiera. Si alguien anexa al corte, arma una ruta o
+// corrige una cantidad desde otra pestaña, acá seguían los números viejos, y uno exportaba
+// creyendo que iba a salir lo que estaba viendo.
+//
+// Cómo se resuelve: cada 10 segundos se le piden al servidor los totales con los MISMOS filtros
+// (una sola consulta agregada, ~5 ms). Las píldoras de arriba se actualizan solas —ahí sí hace
+// falta el dato al día—, y si además cambió la cantidad de líneas se ofrece rehacer la tabla con
+// un botón, en vez de recargar de prepo y moverle la pantalla a alguien que está leyendo.
+// -----------------------------------------------------------------------------------------
+(function () {
+    const BASE_URL = '<?php echo BASE_URL; ?>';
+    const FILTROS  = <?php echo json_encode(['busqueda' => $busqueda, 'placa' => $placa], JSON_UNESCAPED_UNICODE); ?>;
+    const CADA_MS  = 10000;
+
+    // Con lo que se pintó la tabla; si las líneas cambian, la tabla quedó vieja
+    let lineasEnPantalla = <?php echo (int) ($totales['lineas'] ?? 0); ?>;
+
+    const aviso   = document.getElementById('aviso-datos-viejos');
+    const detalle = document.getElementById('aviso-datos-detalle');
+    const btn     = document.getElementById('btn-refrescar-facturacion');
+
+    // OJO con la configuración regional: va 'en-US' y NO 'es-CO', aunque suene al revés.
+    // Estas píldoras las pinta PHP con number_format(), que usa COMA de miles y PUNTO decimal
+    // (51,083,735 · 15,715.1 kg). 'es-CO' los da al revés (51.083.735), así que el número se
+    // reformateaba solo con que pasara el primer refresco y quedaba distinto al resto del
+    // sistema. 'en-US' produce exactamente lo mismo que number_format().
+    const numero = function (valor, decimales) {
+        return Number(valor || 0).toLocaleString('en-US', {
+            minimumFractionDigits: decimales, maximumFractionDigits: decimales
+        });
+    };
+
+    // Solo se toca el texto si de verdad cambió: así el parpadeo de la píldora significa algo
+    const pintar = function (id, texto) {
+        const el = document.getElementById(id);
+        if (!el || el.textContent === texto) { return; }
+        el.textContent = texto;
+        el.classList.remove('pill-actualizada');
+        void el.offsetWidth;              // reinicia la animación aunque cambie dos veces seguidas
+        el.classList.add('pill-actualizada');
+    };
+
+    const consultar = function () {
+        // Sin conexión no tiene sentido preguntar; se reintenta en el siguiente turno
+        if (navigator.onLine === false) { return; }
+
+        const qs = new URLSearchParams(Object.assign({ accion: 'totales_facturacion' }, FILTROS));
+        fetch(BASE_URL + '/modules/despacho/controller_despacho.php?' + qs.toString(),
+              { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (t) {
+                if (!t) { return; }
+
+                pintar('fact-lineas',  'Líneas: '  + numero(t.lineas, 0));
+                pintar('fact-pedidos', 'Pedidos: ' + numero(t.pedidos, 0));
+                pintar('fact-sku',     'SKU: '     + numero(t.materiales, 0));
+                pintar('fact-cajas',   'Cajas: '   + numero(t.cajas, 0));
+                pintar('fact-peso',    'Peso: '    + numero(t.peso, 1) + ' kg');
+                pintar('fact-venta',   'Venta: '   + numero(t.venta, 0));
+
+                const lineas = Number(t.lineas || 0);
+                if (lineas !== lineasEnPantalla) {
+                    const diferencia = lineas - lineasEnPantalla;
+                    detalle.textContent = diferencia > 0
+                        ? 'Hay ' + diferencia + ' línea(s) más.'
+                        : 'Hay ' + Math.abs(diferencia) + ' línea(s) menos.';
+                    aviso.hidden = false;
+                }
+            })
+            .catch(function () { /* un fallo suelto de red no debe romper la pantalla */ });
+    };
+
+    btn.addEventListener('click', function () { window.location.reload(); });
+
+    // No se consulta con la pestaña en segundo plano: no sirve de nada y suma consultas al rato
+    setInterval(function () {
+        if (!document.hidden) { consultar(); }
+    }, CADA_MS);
+
+    // Al volver a la pestaña se pregunta enseguida, que es justo cuando uno quiere ver si cambió
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) { consultar(); }
+    });
+})();
+</script>
 
 </body>
 </html>

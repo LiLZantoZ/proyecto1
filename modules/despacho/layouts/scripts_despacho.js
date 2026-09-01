@@ -8,9 +8,24 @@ function toggleSeccionPedido(headerEl) {
 
 document.addEventListener('DOMContentLoaded', function () {
 
-    // Margen de seguridad que se le exige a todo vehículo: la carga nunca puede usar la capacidad
-    // completa. Definido por el usuario (2026-08-19): "se requiere que sobren tres toneladas".
-    const MARGEN_SEGURIDAD_KG = 3000;
+    // Margen de seguridad: la carga nunca puede usar la capacidad completa del vehículo.
+    // Definido por el usuario (2026-08-19): "se requiere que sobren tres toneladas".
+    //
+    // DEPENDE DEL TIPO desde el 2026-08-28: los chicos bajan a 600 kg, porque con 3.000 parejos
+    // un Turbo de 5.500 quedaba en 2.500 útiles (más de la mitad en margen).
+    //
+    // OJO: esto es una COPIA de margenSeguridadDespachoKg() del modelo PHP, que es quien manda.
+    // Está duplicado porque estos avisos se calculan en vivo mientras se llena el formulario,
+    // sin ir al servidor. Si cambian los valores, hay que tocar LOS DOS lados.
+    const MARGENES_SEGURIDAD_KG   = { turbo: 600, sencillo: 600 };
+    const MARGEN_SEGURIDAD_KG     = 3000;   // el que se aplica a todo tipo no listado arriba
+
+    function margenSeguridadDe(tipo) {
+        const clave = String(tipo || '').trim().toLowerCase();
+        return Object.prototype.hasOwnProperty.call(MARGENES_SEGURIDAD_KG, clave)
+            ? MARGENES_SEGURIDAD_KG[clave]
+            : MARGEN_SEGURIDAD_KG;
+    }
 
     // ---------------------------------------------------------------------------------
     // BUSCADOR EN PARTES (filtra las filas ya renderizadas; cada caja mira su propio data-)
@@ -144,6 +159,8 @@ document.addEventListener('DOMContentLoaded', function () {
             opcion.textContent = v.tipo + (v.placa ? ' — ' + v.placa : '') +
                 ' (' + Number(v.capacidad_kg).toLocaleString('es-CO') + ' kg)';
             opcion.dataset.capacidad = v.capacidad_kg;
+            // El tipo viaja en la opción porque el margen de seguridad depende de él
+            opcion.dataset.tipo = v.tipo || '';
             opcion.dataset.placa = v.placa || '';
             selVehiculo.appendChild(opcion);
         });
@@ -205,12 +222,14 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        const utilPorVehiculo = Math.max(0, capacidad - MARGEN_SEGURIDAD_KG);
+        // El margen sale del TIPO del vehículo elegido, no es uno solo para todos
+        const margen = margenSeguridadDe(opcion && opcion.dataset.tipo);
+        const utilPorVehiculo = Math.max(0, capacidad - margen);
         const utilTotal = utilPorVehiculo * cantidad;
 
         if (utilPorVehiculo <= 0) {
             avisoCap.textContent = 'Ese vehículo no supera el margen de seguridad de ' +
-                MARGEN_SEGURIDAD_KG.toLocaleString('es-CO') + ' kg.';
+                margen.toLocaleString('es-CO') + ' kg.';
             avisoCap.style.color = '#c62828';
             return;
         }
@@ -219,7 +238,7 @@ document.addEventListener('DOMContentLoaded', function () {
             avisoCap.textContent = 'Entra: ' + pesoPedidoKg.toLocaleString('es-CO') + ' kg de ' +
                 utilTotal.toLocaleString('es-CO') + ' kg utilizables (' +
                 capacidad.toLocaleString('es-CO') + ' kg menos ' +
-                MARGEN_SEGURIDAD_KG.toLocaleString('es-CO') + ' kg de margen).';
+                margen.toLocaleString('es-CO') + ' kg de margen).';
             avisoCap.style.color = '#2e7d32';
             mostrarBotonDividir(false);
             return;
@@ -273,6 +292,14 @@ document.addEventListener('DOMContentLoaded', function () {
         fijarPlacaSeleccionada(boton.dataset.placa || '');
         document.getElementById('mt_consecutivo').value = boton.dataset.consecutivo || '';
         document.getElementById('mt_observacion').value = boton.dataset.observacion || '';
+        // Los tres son solo de Nacionales (ver modal_transporte.php): se preguntan en vez de
+        // asumirlos, porque en Locales estos <input> no existen en el DOM.
+        const campoZona = document.getElementById('mt_zona_destino');
+        if (campoZona) { campoZona.value = boton.dataset.zonaDestino || ''; }
+        const campoDia = document.getElementById('mt_dia_proyectado');
+        if (campoDia) { campoDia.value = boton.dataset.diaProyectado || ''; }
+        const campoCita = document.getElementById('mt_cita');
+        if (campoCita) { campoCita.value = boton.dataset.cita || ''; }
         inpCantidad.value  = boton.dataset.cantidad || 1;
         selVehiculo.value  = boton.dataset.vehiculo && boton.dataset.vehiculo !== '0'
             ? boton.dataset.vehiculo : '';
@@ -368,6 +395,8 @@ document.addEventListener('DOMContentLoaded', function () {
             btnCancelar.style.display = 'none';
             document.querySelectorAll('.fila-vehiculo-editando')
                 .forEach(function (tr) { tr.classList.remove('fila-vehiculo-editando'); });
+            // form.reset() vacía el tipo sin disparar 'input': el aviso vuelve al margen general
+            actualizarAvisoMargen();
         }
 
         btnCancelar.addEventListener('click', modoAlta);
@@ -382,6 +411,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 inpTipo.value   = this.dataset.tipo || '';
                 inpCap.value    = this.dataset.capacidad || '';
                 chkActivo.checked = this.dataset.activo === '1';
+                // Llenar el campo por código no dispara 'input': el aviso se refresca a mano
+                actualizarAvisoMargen();
 
                 tituloForm.textContent = 'Editar ' + (this.dataset.placa || this.dataset.tipo);
                 btnGuardar.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Guardar cambios';
@@ -399,11 +430,26 @@ document.addEventListener('DOMContentLoaded', function () {
         // Al escribir un tipo que ya existe, se propone su capacidad — pero solo si el campo está
         // vacío: pisar un número que la persona acaba de escribir sería peor que no ayudar.
         inpTipo.addEventListener('input', function () {
+            actualizarAvisoMargen();
             if (inpCap.value !== '') { return; }
             const conocido = (Array.isArray(DESPACHO_VEHICULOS) ? DESPACHO_VEHICULOS : [])
                 .find(function (v) { return v.tipo.toLowerCase() === inpTipo.value.trim().toLowerCase(); });
             if (conocido) { inpCap.value = Number(conocido.capacidad_kg); }
         });
+
+        // El margen ya no es uno solo para todos, así que el aviso de abajo del campo de
+        // capacidad se reescribe con el del tipo que se esté escribiendo. Los valores salen de
+        // los data- que pone el PHP, para no tener el número escrito en dos idiomas distintos.
+        const avisoMargen = document.getElementById('mv_aviso_margen');
+
+        function actualizarAvisoMargen() {
+            if (!avisoMargen) { return; }
+            const kg = margenSeguridadDe(inpTipo.value);
+            avisoMargen.textContent = 'Se le descuentan ' + kg.toLocaleString('es-CO') +
+                ' kg de margen al calcular si un pedido entra.';
+        }
+
+        actualizarAvisoMargen();
 
         document.querySelectorAll('.btn-eliminar-vehiculo').forEach(function (enlace) {
             enlace.addEventListener('click', function (e) {
@@ -535,9 +581,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     tarjeta.classList.add('colapsada');
                     return;
                 }
-                const coincide = (tarjeta.dataset.busqueda || '').includes(filtro);
-                tarjeta.style.display = coincide ? '' : 'none';
-                tarjeta.classList.toggle('colapsada', !coincide);
+                // Las que coinciden se muestran pero SIEMPRE cerradas (pedido del usuario,
+                // 2026-08-28). Antes se abrían solas al coincidir, y con el desplegable
+                // abierto cada resultado ocupaba media pantalla: había que ir cerrándolos a
+                // mano para poder ver la lista y tildar el que se buscaba. El encabezado ya
+                // trae zona, distrito, fecha, productos, valor y peso, así que se puede
+                // elegir sin abrir nada.
+                tarjeta.style.display = (tarjeta.dataset.busqueda || '').includes(filtro) ? '' : 'none';
+                tarjeta.classList.add('colapsada');
             });
         });
     }
@@ -554,9 +605,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const etiquetaBase = btnAnexarSeleccionados.innerHTML;
 
         // Peso de lo tildado + vehículo recomendado (pedido del usuario 2026-08-21): compara
-        // contra la capacidad ÚTIL de cada tipo de vehículo (mismo margen de 3.000 kg que usa
-        // Programación) y sugiere el más chico que alcance, para no mandar de más un Botellero
-        // cuando entra en un Turbo.
+        // contra la capacidad ÚTIL de cada tipo de vehículo (con el mismo margen por tipo que
+        // usa Programación) y sugiere el más chico que alcance, para no mandar de más un
+        // Botellero cuando entra en un Turbo.
         const resumenSeleccion   = document.getElementById('resumen-seleccion-pedidos');
         const resumenPeso        = document.getElementById('resumen-peso-seleccion');
         const resumenVehiculo    = document.getElementById('resumen-vehiculo-recomendado');
@@ -571,7 +622,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         const vehiculosOrdenados = Object.keys(tiposVehiculo).map(function (tipo) {
             const capacidad = tiposVehiculo[tipo];
-            return { tipo: tipo, capacidad: capacidad, util: Math.max(0, capacidad - MARGEN_SEGURIDAD_KG) };
+            return { tipo: tipo, capacidad: capacidad, util: Math.max(0, capacidad - margenSeguridadDe(tipo)) };
         }).sort(function (a, b) { return a.util - b.util; });
 
         function actualizarResumenSeleccion() {
@@ -617,8 +668,18 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? etiquetaBase
                 : etiquetaBase + ' (' + elegidos + ')';
             if (chkTodos) {
-                chkTodos.checked = elegidos > 0 && elegidos === checks.length;
-                chkTodos.indeterminate = elegidos > 0 && elegidos < checks.length;
+                // "Seleccionar todos" NO refleja lo que se va tildando de a uno (pedido del
+                // usuario, 2026-08-28). Antes, al elegir pedidos sueltos, esta casilla se ponía
+                // en estado intermedio (el cuadrito con el guion) y daba a entender que iba a
+                // mandar al corte TODOS los demás. Al corte solo van los tildados —esta casilla
+                // no tiene name, nunca se envía—, pero lo que se ve tiene que decir lo mismo.
+                //
+                // Además evita un accidente real: estando en intermedio, UN clic en esa fila
+                // (que es un <label> ancho) marcaba los 28 de una.
+                chkTodos.indeterminate = false;
+                // Se destilda si ya no están todos, para que no quede afirmando "todos" cuando
+                // no lo están y siga sirviendo para volver a seleccionar todo de un clic.
+                if (elegidos < checks.length) { chkTodos.checked = false; }
             }
             actualizarResumenSeleccion();
         }
@@ -775,10 +836,18 @@ document.addEventListener('DOMContentLoaded', function () {
                         fijar('fa_v_fecha_registro', f.fecha_registro
                             ? new Date(f.fecha_registro.replace(' ', 'T')).toLocaleString('es-CO') : '');
 
-                        fijar('fa_v_placa', f.placa);
-                        fijar('fa_v_placa_grande', f.placa);          // el recuadro grande J14:K17
+                        // PLACA VEHÍCULO y TIPO DE VEHÍCULO van EN BLANCO a propósito (pedido del
+                        // usuario, 2026-08-28): se llenan a mano al cargar, como el resto de las
+                        // casillas de esta franja. Los datos siguen guardados en el registro; lo
+                        // que cambia es que la hoja no los trae impresos. El recuadro grande de
+                        // CLASE DE VEHICULO sí los sigue mostrando.
+                        fijar('fa_v_placa', '');
+                        fijar('fa_v_tipo_vehiculo', '');
+                        // El recuadro grande J14:K17, bajo "CLASE DE VEHICULO". El servidor ya lo
+                        // resolvió (TIPO + NÚMERO + ZONA en Nacionales, la placa en Locales); acá
+                        // solo se imprime, para que pantalla y PDF no puedan discrepar.
+                        fijar('fa_v_placa_grande', f.clase_vehiculo ?? f.placa);
                         fijar('fa_v_proceso', f.proceso);
-                        fijar('fa_v_tipo_vehiculo', f.tipo_vehiculo);
                         fijar('fa_v_conductor', f.conductor);
                         fijar('fa_v_empresa_transportadora', f.empresa_transportadora);
                         fijar('fa_v_auditor', f.auditor);
@@ -818,8 +887,10 @@ document.addEventListener('DOMContentLoaded', function () {
                         const tbody = document.getElementById('fa_v_lineas_tbody');
                         const lineas = Array.isArray(f.lineas) ? f.lineas : [];
                         let totalPeso = 0;
+                        let totalCajas = 0;
                         tbody.innerHTML = lineas.map(function (l) {
-                            totalPeso += Number(l.peso) || 0;
+                            totalPeso  += Number(l.peso) || 0;
+                            totalCajas += Number(l.cajas) || 0;
                             return '<tr class="fa-linea">' +
                                 '<td colspan="3">' + (l.consecutivo ?? '') + '</td>' +
                                 '<td>' + escaparHtmlFa(l.referencia) + (l.parte ? '-' + escaparHtmlFa(l.parte) : '') + '</td>' +
@@ -831,6 +902,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         }).join('') || '<tr class="fa-linea"><td colspan="10">Sin pedidos.</td></tr>';
 
                         fijar('fa_v_total_peso', totalPeso.toFixed(1));
+                        fijar('fa_v_total_cajas', totalCajas.toFixed(0));
 
                         // ---- Detalle producto por producto (hoja "Formato Auditor") ----
                         // Agrupado por CLIENTE (el consecutivo de la ruta) con su fila "Total N",
@@ -965,5 +1037,249 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
             });
         });
+    })();
+
+    // ---------------------------------------------------------------------------------
+    // ARMAR LA RUTA POR ORDEN DE SELECCIÓN (Programación)
+    //
+    // Se tildan los pedidos en el orden en que se van a entregar y el botón les asigna
+    // 1, 2, 3... Reemplaza abrir el modal, guardar y recargar la pantalla (103 KB) una vez
+    // por pedido — pedido del usuario, 2026-08-28.
+    //
+    // Lo que importa acá es el ORDEN de tildado, no el conjunto: por eso se lleva una lista
+    // propia y no se usa querySelectorAll(':checked'), que devuelve las filas en el orden en
+    // que están en la tabla y perdería justamente el dato que se está capturando.
+    //
+    // El vehículo se identifica UNA vez en la barra. Los campos cambian según el despacho,
+    // porque el vehículo se identifica distinto en cada uno:
+    //  · Locales    -> el desplegable ya trae la placa real (UBP588, TEO231...).
+    //  · Nacionales -> la flota son TIPOS sin placa, así que además va el número escrito a mano
+    //                  y la zona; los tres juntos arman el "TIPO NÚMERO ZONA" del Formato A.
+    // ---------------------------------------------------------------------------------
+    (function () {
+        const barra = document.getElementById('barra-numerar');
+        if (!barra) { return; }
+
+        const casillas    = Array.from(document.querySelectorAll('.chk-numerar'));
+        const selVehiculo = document.getElementById('numerar-vehiculo');
+        const inpNumero   = document.getElementById('numerar-numero');   // solo en Nacionales
+        // Los tres opcionales, solo en Nacionales: se ponen una vez para toda la ruta en vez de
+        // pedido por pedido en el modal. En blanco no se mandan y el servidor no toca esa columna.
+        const inpZona     = document.getElementById('numerar-zona');
+        const inpDia      = document.getElementById('numerar-dia');
+        const inpCita     = document.getElementById('numerar-cita');
+        const detalle     = document.getElementById('numerar-detalle');
+        const resumenPeso = document.getElementById('numerar-peso');
+        const btnAplicar  = document.getElementById('btn-numerar-aplicar');
+        const btnLimpiar  = document.getElementById('btn-numerar-limpiar');
+
+        let orden = [];   // los <input> tildados, en el orden en que se tildaron
+
+        // Los tipos de vehículo con su capacidad ÚTIL (capacidad menos el margen de seguridad,
+        // que depende del tipo — ver margenSeguridadDe). Ordenados de menor a mayor para poder
+        // recomendar el más chico que alcance y no mandar un Botellero donde entra un Turbo.
+        // Un tipo puede repetirse (varias placas del mismo): se queda con la mayor capacidad.
+        const porTipo = {};
+        (Array.isArray(DESPACHO_VEHICULOS) ? DESPACHO_VEHICULOS : []).forEach(function (v) {
+            const cap = Number(v.capacidad_kg) || 0;
+            if (!porTipo[v.tipo] || cap > porTipo[v.tipo]) { porTipo[v.tipo] = cap; }
+        });
+        const tiposOrdenados = Object.keys(porTipo).map(function (tipo) {
+            return { tipo: tipo, capacidad: porTipo[tipo], util: Math.max(0, porTipo[tipo] - margenSeguridadDe(tipo)) };
+        }).sort(function (a, b) { return a.util - b.util; });
+
+        const kg = function (n) {
+            return Number(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        };
+
+        // Peso de lo tildado. Devuelve además si alguno tiene SKU sin maestra: en ese caso el
+        // peso está por debajo del real y recomendar sobre él puede quedarse corto.
+        function pesoElegido() {
+            let total = 0, incompleto = false;
+            orden.forEach(function (chk) {
+                const fila = chk.closest('tr');
+                total += parseFloat(fila.dataset.peso) || 0;
+                if (fila.dataset.pesoIncompleto === '1') { incompleto = true; }
+            });
+            return { total: total, incompleto: incompleto };
+        }
+
+        function pintar() {
+            // El número que le tocaría a cada uno, dibujado al lado de su casilla
+            casillas.forEach(function (chk) {
+                const puesto = orden.indexOf(chk);
+                const etiqueta = chk.parentElement.querySelector('.numerar-orden');
+                if (etiqueta) { etiqueta.textContent = puesto >= 0 ? (puesto + 1) : ''; }
+                chk.closest('tr').classList.toggle('fila-numerando', puesto >= 0);
+            });
+
+            barra.hidden = orden.length === 0;
+            if (orden.length === 0) { return; }
+            detalle.textContent = orden.length + ' pedido(s) en este orden de entrega';
+
+            // ---- Peso y vehículo recomendado ----
+            const peso = pesoElegido();
+            const elegido = tiposOrdenados.find(function (v) { return peso.total <= v.util; });
+            const masGrande = tiposOrdenados[tiposOrdenados.length - 1];
+
+            let texto = kg(peso.total) + ' kg' + (peso.incompleto ? '+' : '');
+            let alerta = false;
+
+            if (!tiposOrdenados.length) {
+                texto += ' · sin vehículos cargados';
+            } else if (elegido) {
+                texto += ' · Recomendado: ' + elegido.tipo +
+                    ' (' + kg(elegido.util) + ' kg útiles de ' + kg(elegido.capacidad) + ')';
+            } else {
+                texto += ' · No entra en un solo vehículo: ni en ' + masGrande.tipo +
+                    ' (' + kg(masGrande.util) + ' kg útiles). Va a haber que dividirlo.';
+                alerta = true;
+            }
+
+            // Si YA eligió un vehículo, lo que importa es si le entra a ESE, no cuál conviene
+            if (selVehiculo.value) {
+                const opcion = selVehiculo.options[selVehiculo.selectedIndex];
+                const suTipo = (opcion.dataset.tipo || '').trim();
+                const suUtil = porTipo[suTipo] !== undefined
+                    ? Math.max(0, porTipo[suTipo] - margenSeguridadDe(suTipo)) : null;
+                if (suUtil !== null && peso.total > suUtil) {
+                    texto = kg(peso.total) + ' kg' + (peso.incompleto ? '+' : '') +
+                        ' · NO entra en ' + suTipo + ' (' + kg(suUtil) + ' kg útiles)';
+                    alerta = true;
+                }
+            }
+
+            if (peso.incompleto) {
+                texto += ' · el "+" es porque hay SKU sin maestra: el peso real es mayor';
+            }
+            resumenPeso.textContent = texto;
+            resumenPeso.classList.toggle('barra-numerar-peso-alerta', alerta);
+        }
+
+        casillas.forEach(function (chk) {
+            chk.addEventListener('change', function () {
+                if (chk.checked) {
+                    orden.push(chk);
+                } else {
+                    // Al destildar uno del medio, los de atrás corren solos: la lista se
+                    // reindexa sola porque el número sale de la POSICIÓN, no de un contador.
+                    orden = orden.filter(function (c) { return c !== chk; });
+                }
+                pintar();
+            });
+        });
+
+        // Al cambiar de vehículo hay que recalcular: el aviso de "no entra" es contra ESE camión
+        selVehiculo.addEventListener('change', pintar);
+
+        btnLimpiar.addEventListener('click', function () {
+            orden.forEach(function (c) { c.checked = false; });
+            orden = [];
+            selVehiculo.value = '';
+            if (inpNumero) { inpNumero.value = ''; }
+            [inpZona, inpDia, inpCita].forEach(function (i) { if (i) { i.value = ''; } });
+            pintar();
+        });
+
+        btnAplicar.addEventListener('click', function () {
+            if (orden.length === 0) { return; }
+
+            if (!selVehiculo.value) {
+                Swal.fire({ title: 'Falta el vehículo',
+                    text: 'Elegí el vehículo al que va esta ruta.', icon: 'info' });
+                return;
+            }
+            // En Nacionales el número identifica al camión y sin él la ruta no se distingue de
+            // otra del mismo tipo; en Locales ese campo no existe porque la placa ya viene.
+            if (inpNumero && inpNumero.value.trim() === '') {
+                Swal.fire({ title: 'Falta el número del vehículo',
+                    text: 'Escribí el número con el que identificás este camión.', icon: 'info' });
+                inpNumero.focus();
+                return;
+            }
+
+            const opcion = selVehiculo.options[selVehiculo.selectedIndex];
+            const yaNumerados = parseInt(opcion.dataset.numerados, 10) || 0;
+
+            const datos = new FormData();
+            datos.append('accion', 'asignar_ruta');
+            datos.append('csrf_token', CSRF_TOKEN);
+            datos.append('id_vehiculo', selVehiculo.value);
+            if (inpNumero) { datos.append('numero_vehiculo', inpNumero.value.trim()); }
+            if (inpZona)   { datos.append('zona_destino',   inpZona.value.trim()); }
+            if (inpDia)    { datos.append('dia_proyectado', inpDia.value.trim()); }
+            if (inpCita)   { datos.append('cita',           inpCita.value.trim()); }
+            orden.forEach(function (c) {
+                datos.append('pedidos[]', c.dataset.referencia + '|' + c.dataset.parte);
+            });
+
+            // Cómo se va a llamar la ruta, para que el aviso diga lo mismo que va a quedar
+            const nombreRuta = inpNumero
+                ? [opcion.textContent.trim().replace(/^—\s*/, ''), inpNumero.value.trim(),
+                   inpZona ? inpZona.value.trim() : ''].filter(Boolean).join(' ')
+                : opcion.textContent.trim();
+
+            // Qué campos opcionales se van a escribir. Se enumeran para que quede claro que solo
+            // se tocan los que se llenaron: los vacíos dejan lo que cada pedido ya tuviera.
+            const puestos = [
+                inpZona && inpZona.value.trim() ? 'zona ' + inpZona.value.trim() : '',
+                inpDia  && inpDia.value.trim()  ? 'día ' + inpDia.value.trim()   : '',
+                inpCita && inpCita.value.trim() ? 'cita ' + inpCita.value.trim() : ''
+            ].filter(Boolean);
+            const detalleOpcionales = puestos.length
+                ? '<br><br>También se les pone: ' + puestos.join(' · ') + '.'
+                : '';
+
+            // La numeración arranca siempre en 1: si ese vehículo ya tenía pedidos numerados,
+            // los números se van a repetir. Se avisa en vez de dejar que pase callado.
+            let aviso = yaNumerados > 0
+                ? '<br><br><strong>Ojo:</strong> ese vehículo ya tiene ' + yaNumerados +
+                  ' pedido(s) numerado(s). Esta ruta vuelve a empezar en 1, así que los números ' +
+                  'se van a repetir.'
+                : '';
+
+            // Y si la carga no le entra al camión elegido, mejor enterarse acá que en el muelle.
+            const peso = pesoElegido();
+            const suTipo = (opcion.dataset.tipo || '').trim();
+            const suUtil = porTipo[suTipo] !== undefined
+                ? Math.max(0, porTipo[suTipo] - margenSeguridadDe(suTipo)) : null;
+            const noEntra = suUtil !== null && peso.total > suUtil;
+            if (noEntra) {
+                aviso += '<br><br><strong>Ojo:</strong> son ' + kg(peso.total) + ' kg' +
+                    (peso.incompleto ? '+' : '') + ' y en ' + suTipo + ' entran ' + kg(suUtil) +
+                    ' kg útiles. La ruta queda pasada de peso.';
+            }
+
+            Swal.fire({
+                title: '¿Armar la ruta de ' + nombreRuta + '?',
+                html: 'Son ' + orden.length + ' pedido(s), ' + kg(peso.total) + ' kg' +
+                    (peso.incompleto ? '+' : '') + '. Se les asigna ese vehículo y el orden de ' +
+                    'entrega del 1 al ' + orden.length + ', como los tildaste.' +
+                    detalleOpcionales + aviso,
+                icon: (yaNumerados > 0 || noEntra) ? 'warning' : 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#2e7d32',
+                confirmButtonText: 'Armar ruta',
+                cancelButtonText: 'Cancelar'
+            }).then(function (r) {
+                if (!r.isConfirmed) { return; }
+
+                btnAplicar.disabled = true;
+                fetch(BASE_URL + '/modules/despacho/controller_despacho.php', { method: 'POST', body: datos })
+                    .then(function (res) { return res.json().then(function (j) { return { ok: res.ok, j: j }; }); })
+                    .then(function (r) {
+                        if (!r.ok) { throw new Error(r.j.error || 'No se pudo guardar.'); }
+                        // Se recarga UNA vez al final, no una por pedido: los pedidos cambian de
+                        // banda y la tabla tiene que reflejar placa y consecutivo.
+                        window.location.reload();
+                    })
+                    .catch(function (e) {
+                        btnAplicar.disabled = false;
+                        Swal.fire({ title: 'No se pudo guardar', text: e.message, icon: 'error' });
+                    });
+            });
+        });
+
+        pintar();
     })();
 });
