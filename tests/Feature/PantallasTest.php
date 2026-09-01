@@ -99,6 +99,35 @@ final class PantallasTest extends TestCase {
         }
     }
 
+    // Las imágenes que el CSS pide con url(...) se resuelven contra la carpeta DEL ARCHIVO CSS,
+    // no contra la página. Al partir style.css en assets/css/partes/, esos archivos bajaron un
+    // directorio y la única url() del proyecto —la foto del almacén que hace de fondo de todo el
+    // sistema— pasó a apuntar a una carpeta que no existe. El fondo quedó verde plano.
+    //
+    // No lo detectó nada: el CSS era idéntico byte a byte (verificado), las páginas respondían
+    // 200 y las hojas se enlazaban bien. La ruta rota vivía DENTRO del CSS. Lo vio el usuario.
+    public function test_las_imagenes_que_pide_el_css_existen(): void {
+        $raiz = dirname(__DIR__, 2);
+        $rotas = [];
+
+        foreach (glob($raiz . '/assets/css/**/*.css') + glob($raiz . '/assets/css/*.css') as $css) {
+            preg_match_all('#url\(\s*[\'"]?([^\'")]+)[\'"]?\s*\)#', file_get_contents($css), $m);
+            foreach ($m[1] as $referencia) {
+                // Las imágenes incrustadas y las externas no dependen de dónde esté el archivo
+                if (str_starts_with($referencia, 'data:') || str_starts_with($referencia, 'http')) {
+                    continue;
+                }
+                $destino = realpath(dirname($css) . '/' . $referencia);
+                if ($destino === false || !is_file($destino)) {
+                    $rotas[] = basename($css) . '  ->  ' . $referencia;
+                }
+            }
+        }
+
+        $this->assertSame([], $rotas,
+            "El CSS pide imágenes que no existen en esa ruta:\n  " . implode("\n  ", $rotas));
+    }
+
     public function test_todas_las_pantallas_enlazan_las_hojas_de_estilo(): void {
         foreach (self::PANTALLAS as $ruta) {
             $cuerpo = $this->cliente->get($ruta)->body;
