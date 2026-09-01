@@ -107,7 +107,14 @@ try {
 
                         if (move_uploaded_file($fileTmpPath, $destPath)) {
                             // Construir la URL pública usando BASE_URL
-                            $imagen_url = BASE_URL . '/public/assets/images/perfil/' . $newFileName;
+                            // Se guarda la ruta RELATIVA a la raíz del proyecto, sin BASE_URL
+                            // adelante. Guardarla absoluta (que es lo que se hacía) mete la ruta
+                            // de instalación dentro de un dato: el día que la aplicación se sirva
+                            // desde otra ruta —el servidor, por ejemplo— todas las fotos guardadas
+                            // hasta entonces apuntarían a una carpeta que no existe.
+                            // rutaImagenPerfil() (config.php) es quien le antepone BASE_URL al
+                            // mostrarla. Es además lo que ya hacía controller_usuarios.php.
+                            $imagen_url = 'public/assets/images/perfil/' . $newFileName;
                             
                             $resultado = actualizarFotoUsuario($pdo, $id_usuario, $imagen_url);
                             if ($resultado) {

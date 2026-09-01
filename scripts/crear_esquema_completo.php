@@ -441,6 +441,34 @@ foreach ($indices as [$tabla, $indice, $columnas]) {
 }
 
 // ==============================================================================================
+// NORMALIZACIÓN: RUTAS DE FOTO DE PERFIL
+// Hasta ahora, "Editar Perfil" guardaba la foto con la ruta de instalación adelante
+// ('/proyecto_bogeda/public/assets/images/perfil/x.jpg'). Eso mete la ubicación del sitio dentro
+// de un DATO: servido desde otra ruta —el servidor de producción, sin ir más lejos— todas esas
+// fotos apuntan a una carpeta que no existe. Una de las filas quedó incluso en MAYÚSCULAS, que
+// en Windows resuelve igual pero en Linux no.
+//
+// Se recorta el prefijo para dejar la ruta relativa a la raíz del proyecto, que es lo que
+// rutaImagenPerfil() espera y lo que Administrar Usuarios ya guardaba bien. Es idempotente: una
+// ruta ya relativa no coincide con el patrón y se queda como está.
+// ==============================================================================================
+$carpetasDeFotos = ['public/assets/images/perfil/', 'assets/img/uploads/'];
+$normalizadas = 0;
+foreach ($carpetasDeFotos as $carpeta) {
+    $stmt = $pdo->prepare(
+        "UPDATE usuarios
+            SET imagen_url_Usuario = SUBSTRING(imagen_url_Usuario, LOCATE(:carpeta, imagen_url_Usuario))
+          WHERE imagen_url_Usuario LIKE '/%'
+            AND LOCATE(:carpeta2, imagen_url_Usuario) > 1"
+    );
+    $stmt->execute([':carpeta' => $carpeta, ':carpeta2' => $carpeta]);
+    $normalizadas += $stmt->rowCount();
+}
+echo $normalizadas > 0
+    ? "normalizadas {$normalizadas} ruta(s) de foto de perfil\n"
+    : "rutas de foto de perfil: nada que normalizar\n";
+
+// ==============================================================================================
 // SEMILLA: ROLES
 // Los id son fijos a propósito. El enrutamiento después del login los compara como enteros
 // (public/login.php, modules/login/auth.php, UsuarioController.php y los tres dashboards), así

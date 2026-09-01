@@ -65,7 +65,34 @@ define('DB_NAME', getenv('DB_NAME') ?: 'proyecto_bodega');
 define('DB_USER', getenv('DB_USER') ?: 'root');
 define('DB_PASS', getenv('DB_PASS') ?: '');
 
-define('BASE_URL', '/proyecto_bogeda');
+// Ruta de la aplicación DENTRO del dominio, sin barra al final. La usan 71 archivos para armar
+// enlaces, el action de los formularios, las rutas de las imágenes y las redirecciones.
+//
+// En este XAMPP el proyecto vive en htdocs/proyecto_bogeda, así que la ruta es '/proyecto_bogeda'.
+// En un servidor de verdad la aplicación casi siempre cuelga del dominio (https://elsitio.com/),
+// y ahí el valor correcto es la cadena VACÍA. Si se dejara el valor de desarrollo, cada enlace,
+// cada formulario y cada hoja de estilo apuntarían a /proyecto_bogeda/... que no existe.
+//
+// Se define con la variable de entorno BASE_URL:
+//   · sin definir            → '/proyecto_bogeda' (desarrollo local, no hay que tocar nada)
+//   · BASE_URL=""            → la aplicación está en la raíz del dominio
+//   · BASE_URL="/bodega"     → está en una subcarpeta
+//
+// OJO con el ?: de aquí abajo, que a propósito NO se usa: la cadena vacía es un valor VÁLIDO
+// (es justamente el caso "raíz del dominio") y ?: la trataría como "no definida", devolviendo el
+// valor de desarrollo en el peor momento posible. Por eso se compara contra false, que es lo que
+// getenv() devuelve cuando la variable realmente no existe.
+function normalizarBaseUrl($valor) {
+    $valor = trim((string) $valor);
+    if ($valor === '' || $valor === '/') {
+        return '';
+    }
+    // Una sola barra al principio y ninguna al final, escriban '/bodega', 'bodega' o '/bodega/'
+    return '/' . trim($valor, '/');
+}
+
+$baseUrlEntorno = getenv('BASE_URL');
+define('BASE_URL', normalizarBaseUrl($baseUrlEntorno === false ? '/proyecto_bogeda' : $baseUrlEntorno));
 
 // Cierre de sesión automático por inactividad
 define('TIEMPO_INACTIVIDAD_SEGUNDOS', 600); // 10 minutos
