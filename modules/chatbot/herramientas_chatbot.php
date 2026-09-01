@@ -315,11 +315,15 @@ function _chatbotTodasLasHerramientas(): array {
             'type' => 'function',
             'function' => [
                 'name' => 'consultar_actividad_reciente',
-                'description' => 'Últimas acciones de los usuarios en el sistema.',
+                'description' => 'Trazabilidad: acciones que hicieron los usuarios en el sistema '
+                               . '(entrar, crear, editar, despachar...). Con «usuario» devuelve además '
+                               . 'cuándo fue su primera y su última acción y cuántas lleva en total. '
+                               . 'Úsala para cualquier pregunta sobre qué hizo alguien o cuándo.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'limite' => ['type' => 'integer', 'description' => 'Cantidad de registros (por defecto 15)'],
+                        'usuario' => ['type' => 'string', 'description' => 'Nombre o parte del nombre del usuario (opcional)'],
+                        'limite'  => ['type' => 'integer', 'description' => 'Cantidad de registros (por defecto 15)'],
                     ],
                     'required' => [],
                 ],
@@ -1173,29 +1177,75 @@ function _hConsultarNotificaciones(PDO $pdo): string {
     return implode("\n", $lineas);
 }
 
+// Esta herramienta decía consultar "las últimas acciones de los usuarios en el sistema" y su
+// permiso es el de Trazabilidad, pero leía la tabla `movimientos` — que son los movimientos de
+// ESTIBAS (Ingreso/Salida/Reubicación), 36 filas en total. La actividad de los usuarios vive en
+// `historial_actividades` (más de 10.000 filas), que es lo que leen Trazabilidad y Rendimiento.
+//
+// El resultado fue una respuesta rotundamente falsa: preguntado por las acciones de un usuario
+// con 207 registros, el bot recibió los últimos 15 movimientos de estibas —ninguno suyo— y
+// contestó que "no registra ninguna acción... 0%". Peor que un error: un dato inventado con
+// aplomo. Tampoco tenía forma de filtrar por usuario, que es justo lo que se le suele preguntar.
 function _hConsultarActividadReciente(PDO $pdo, array $p): string {
-    $limite = max(1, min(50, (int) ($p['limite'] ?? 15)));
+    $limite  = max(1, min(50, (int) ($p['limite'] ?? 15)));
+    $usuario = trim((string) ($p['usuario'] ?? ''));
+
+    $where = '';
+    $params = [];
+    if ($usuario !== '') {
+        $where = " WHERE (u.nombreCompleto LIKE :u1 OR u.nombre_usuario LIKE :u2)";
+        $params = [':u1' => '%' . $usuario . '%', ':u2' => '%' . $usuario . '%'];
+    }
+
     try {
+        // Con un usuario concreto se devuelve además el resumen (total, primera y última), que
+        // es lo que se pregunta de verdad: "desde cuándo trabaja", "cuál fue su última acción".
+        $resumen = null;
+        if ($usuario !== '') {
+            $stmtR = $pdo->prepare(
+                "SELECT COUNT(*) AS total, MIN(ha.fecha_hora) AS primera, MAX(ha.fecha_hora) AS ultima,
+                        COALESCE(u.nombreCompleto, u.nombre_usuario) AS nombre
+                 FROM historial_actividades ha
+                 JOIN usuarios u ON u.id_usuario = ha.id_usuario" . $where
+                 . " GROUP BY u.id_usuario ORDER BY total DESC LIMIT 1"
+            );
+            $stmtR->execute($params);
+            $resumen = $stmtR->fetch();
+        }
+
         $stmt = $pdo->prepare("
-            SELECT m.tipo_movimiento, m.cantidad, m.fecha_movimiento, m.observaciones,
-                   u.nombreCompleto, pr.nombre_producto, pr.Sku, pos.ubicacion
-            FROM movimientos m
-            LEFT JOIN usuarios u ON u.id_usuario = m.id_usuario
-            LEFT JOIN productos pr ON pr.id = m.id_producto
-            LEFT JOIN posiciones pos ON pos.id_posicion = m.id_posicion
-            ORDER BY m.fecha_movimiento DESC
+            SELECT ha.fecha_hora, ha.modulo, ha.accion, ha.detalle,
+                   COALESCE(u.nombreCompleto, u.nombre_usuario, 'Usuario eliminado') AS nombre_usuario
+            FROM historial_actividades ha
+            LEFT JOIN usuarios u ON u.id_usuario = ha.id_usuario
+            {$where}
+            ORDER BY ha.fecha_hora DESC
             LIMIT :lim
         ");
+        foreach ($params as $clave => $valor) { $stmt->bindValue($clave, $valor); }
         $stmt->bindValue(':lim', $limite, PDO::PARAM_INT);
         $stmt->execute();
         $rows = $stmt->fetchAll();
     } catch (PDOException $e) {
         return "No se pudo consultar la actividad reciente.";
     }
-    if (!$rows) return "No hay actividad reciente registrada.";
-    $lineas = ["Últimos $limite movimientos:"];
+
+    if (!$rows) {
+        return $usuario !== ''
+            ? "No hay ninguna acción registrada de un usuario que coincida con '{$usuario}'. "
+            . "Comprobá el nombre antes de afirmar que no hizo nada: puede estar mal escrito."
+            : "No hay actividad reciente registrada.";
+    }
+
+    $lineas = [];
+    if ($resumen) {
+        $lineas[] = "{$resumen['nombre']}: {$resumen['total']} acción(es) en total, "
+                  . "desde {$resumen['primera']} hasta {$resumen['ultima']}.";
+    }
+    $lineas[] = "Últimas " . count($rows) . " acciones" . ($usuario !== '' ? " de '{$usuario}'" : '') . ":";
     foreach ($rows as $r) {
-        $lineas[] = "- {$r['fecha_movimiento']} | {$r['nombreCompleto']} | {$r['tipo_movimiento']} | SKU:{$r['Sku']} {$r['nombre_producto']} | Cant:{$r['cantidad']} | Pos:{$r['ubicacion']}";
+        $lineas[] = "- {$r['fecha_hora']} | {$r['nombre_usuario']} | {$r['modulo']} | {$r['accion']}"
+                  . ($r['detalle'] ? " | {$r['detalle']}" : '');
     }
     return implode("\n", $lineas);
 }

@@ -183,16 +183,32 @@ function _chatbotLlamarAPI(array $messages, array $tools): ?array {
         // se usan 3 segundos. El margen crece en cada intento porque la ventana del límite es
         // deslizante: si varias consultas caen juntas hay que esperar más que lo sugerido.
         $reintentables = [429, 500, 502, 503, 504];
-        if (in_array($httpCode, $reintentables, true) && $intento < $maxIntentos) {
-            $espera = _chatbotSegundosDeEspera($resp) * $intento;
-            usleep((int) (min($espera, 20.0) * 1_000_000));
+
+        // Un 429 por cupo DIARIO agotado no se reintenta NUNCA. Reintentar no solo es inútil
+        // —el cupo no se repone hasta el otro día— sino que empeora las cosas: cada reintento
+        // gasta otra petición del mismo cupo. Con el plan gratis de Gemini, que da 20 peticiones
+        // por día y por modelo, cuatro reintentos se comen el 20% del día entero.
+        $cupoDiarioAgotado = ($httpCode === 429) && _chatbotEsCupoDiario($resp);
+
+        // Tampoco tiene sentido dormir más de lo que el usuario va a esperar del otro lado.
+        $espera = _chatbotSegundosDeEspera($resp) * $intento;
+
+        if (!$cupoDiarioAgotado && $espera <= 20.0
+            && in_array($httpCode, $reintentables, true) && $intento < $maxIntentos) {
+            usleep((int) ($espera * 1_000_000));
             continue;
         }
 
         error_log("Chatbot API HTTP $httpCode: $resp");
 
+        if ($cupoDiarioAgotado) {
+            return ['error' => 'Se agotó el cupo diario de consultas del servicio de IA (plan gratuito). '
+                             . 'Vuelve a intentar mañana, o pídele a un administrador que cambie de modelo '
+                             . 'o de plan en config/chatbot_config.php.'];
+        }
         if ($httpCode === 429) {
-            return ['error' => 'El asistente está recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentar.'];
+            $cuando = $espera > 1 ? ' Volvé a intentar en ' . ceil($espera) . ' segundos.' : ' Espera unos segundos y vuelve a intentar.';
+            return ['error' => 'El asistente está recibiendo muchas consultas en este momento.' . $cuando];
         }
         if (in_array($httpCode, $reintentables, true)) {
             return ['error' => 'El servicio de IA está saturado en este momento. Ya se reintentó varias veces sin suerte; espera un minuto y vuelve a preguntar.'];
@@ -209,19 +225,52 @@ function _chatbotLlamarAPI(array $messages, array $tools): ?array {
 }
 
 /**
- * Extrae del mensaje de error de Groq cuántos segundos hay que esperar
- * ("Please try again in 967.5ms" / "in 1.7325s"). Devuelve un valor por
- * defecto conservador si no lo encuentra.
+ * Cuántos segundos hay que esperar antes de reintentar, según lo que diga el propio proveedor.
+ * Cada uno lo dice a su manera:
+ *   · Groq   → en el texto: "Please try again in 967.5ms" / "in 1.7325s"
+ *   · Gemini → en el texto: "Please retry in 51.8157s", y también estructurado en
+ *              error.details[].retryDelay ("51s"), que es lo más fiable.
+ * Devuelve un valor conservador si no lo encuentra en ninguna parte.
  */
 function _chatbotSegundosDeEspera(string $resp): float {
     $data = json_decode($resp, true);
-    $mensaje = $data['error']['message'] ?? '';
 
-    if (preg_match('/try again in ([\d.]+)(ms|s)/i', $mensaje, $m)) {
+    // Gemini: el dato estructurado gana, porque no depende de cómo esté redactado el mensaje
+    foreach ($data['error']['details'] ?? [] as $detalle) {
+        if (isset($detalle['retryDelay']) && preg_match('/([\d.]+)s/', $detalle['retryDelay'], $m)) {
+            return (float) $m[1] + 0.5;
+        }
+    }
+
+    $mensaje = $data['error']['message'] ?? '';
+    // "try again in" (Groq) o "retry in" (Gemini)
+    if (preg_match('/(?:try again|retry) in ([\d.]+)\s*(ms|s)/i', $mensaje, $m)) {
         $valor = (float) $m[1];
         $segundos = strtolower($m[2]) === 'ms' ? $valor / 1000 : $valor;
         return $segundos + 0.5;
     }
 
     return 3.0;
+}
+
+/**
+ * ¿El 429 es por el cupo DIARIO (que no se repone esperando un rato) o por el de por minuto?
+ *
+ * Gemini lo dice en error.details[].violations[].quotaId, con nombres como
+ * "GenerateRequestsPerDayPerProjectPerModel-FreeTier". Groq lo dice en el texto:
+ * "on tokens per day (TPD)". La distinción importa porque decide si reintentar sirve de algo.
+ */
+function _chatbotEsCupoDiario(string $resp): bool {
+    $data = json_decode($resp, true);
+
+    foreach ($data['error']['details'] ?? [] as $detalle) {
+        foreach ($detalle['violations'] ?? [] as $violacion) {
+            if (stripos($violacion['quotaId'] ?? '', 'PerDay') !== false) {
+                return true;
+            }
+        }
+    }
+
+    $mensaje = $data['error']['message'] ?? '';
+    return stripos($mensaje, 'per day') !== false || stripos($mensaje, '(TPD)') !== false;
 }
