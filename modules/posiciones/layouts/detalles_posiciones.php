@@ -102,10 +102,10 @@
                     <button type="button" class="btn-modal-eliminar-detalle" onclick="confirmarEliminarDetalle()" style="display: none; background-color: #d32f2f; color: white;">Sacar Estiba</button>
 
                     <!-- LLEVAR A PICKING: la estiba sale de la posición Y del listado de productos.
-                         Además del permiso de mover estibas pide el de eliminar productos, porque
-                         eso es lo que hace de más respecto de "Sacar Estiba". Se muestra/oculta
+                         Además del permiso de mover estibas pide el suyo propio, porque borrar el
+                         producto es lo que hace de más respecto de "Sacar Estiba". Se muestra/oculta
                          junto al botón rojo (solo con una estiba cargada), lo maneja el mismo JS. -->
-                    <?php if (tienePermiso('productos_eliminar')): ?>
+                    <?php if (tienePermiso('posiciones_llevar_a_picking')): ?>
                         <!-- El color y la forma salen de la hoja de estilos, junto con los de
                              "Sacar Estiba": acá solo queda el display, que lo maneja el JS. -->
                         <button type="button" class="btn-modal-llevar-picking" onclick="confirmarLlevarAPicking()"

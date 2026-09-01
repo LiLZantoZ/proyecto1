@@ -713,6 +713,32 @@ class PosicionModel {
         }
     }
 
+    // Elimina UNA estiba concreta por su id de detalle, no todas las de la posición
+    // (para eso está eliminarDetallePorPosicion). Refresca el estado igual que las demás
+    // altas/bajas. Lo usa el chatbot, que retira estibas de a una.
+    public function eliminarDetallePorId($id_detalle) {
+        try {
+            $stmt = $this->db->prepare("SELECT id_posicion FROM detalle_posiciones WHERE id = :id");
+            $stmt->execute([':id' => $id_detalle]);
+            $idPosicion = $stmt->fetchColumn();
+            if ($idPosicion === false) {
+                return false;
+            }
+
+            $del = $this->db->prepare("DELETE FROM detalle_posiciones WHERE id = :id");
+            $del->execute([':id' => $id_detalle]);
+            if ($del->rowCount() === 0) {
+                return false;
+            }
+
+            $this->sincronizarEstado((int) $idPosicion);
+            return true;
+        } catch (PDOException $e) {
+            error_log("Error en eliminarDetallePorId: " . $e->getMessage());
+            return false;
+        }
+    }
+
     public function eliminarDetallePorPosicion($id_posicion) {
         try {
             $sql = "DELETE FROM detalle_posiciones WHERE id_posicion = :id_posicion";

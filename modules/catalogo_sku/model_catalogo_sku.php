@@ -5,6 +5,31 @@ require_once __DIR__ . '/../../config/config.php';
  * Modelo para la gestión del Catálogo de SKU (modules/catalogo_sku)
  */
 
+// Cuántos SKU tiene el catálogo de cada marca. La usa la galería del portafolio para que las
+// tarjetas de marca no sean solo una decoración: dicen cuánto hay cargado de cada una.
+//
+// Se devuelve indexado en MAYÚSCULAS porque la columna trae la misma marca escrita de varias
+// formas ('BARY', 'Hatsu', 'Doña Guayaba'), y quien consulta no tiene por qué adivinar cuál.
+function conteoSkuPorMarca($pdo) {
+    try {
+        $stmt = $pdo->query(
+            "SELECT marca, COUNT(*) AS total
+             FROM catalogo_sku
+             WHERE NULLIF(TRIM(marca), '') IS NOT NULL
+             GROUP BY marca"
+        );
+        $conteo = [];
+        foreach ($stmt as $fila) {
+            $clave = mb_strtoupper(trim($fila['marca']), 'UTF-8');
+            $conteo[$clave] = ($conteo[$clave] ?? 0) + (int) $fila['total'];
+        }
+        return $conteo;
+    } catch (PDOException $e) {
+        error_log('Error en conteoSkuPorMarca: ' . $e->getMessage());
+        return [];
+    }
+}
+
 // Obtener todos los SKU del catálogo, más reciente primero por nombre
 function obtenerCatalogoSku($pdo) {
     try {
