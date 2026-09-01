@@ -74,5 +74,57 @@ final class CsrfTest extends TestCase {
         $this->assertIsArray($cuerpo);
         $this->assertFalse($cuerpo['exito']);
     }
+
+    // El chatbot manda su POST con cuerpo JSON, no como formulario. PHP no llena $_POST en ese
+    // caso, así que el token viaja DENTRO del JSON: si validarCSRF() solo mirara $_POST/$_GET,
+    // este endpoint quedaría abierto (era el único controlador sin la validación).
+    // 'limpiar' es la acción destructiva: borra la conversación completa del usuario.
+    public function test_chatbot_limpiar_sin_csrf_token_devuelve_403_y_no_borra(): void {
+        $idUsuario = $this->usuario['id_usuario'];
+        $this->pdo->prepare("INSERT INTO chatbot_mensajes (id_usuario, rol, mensaje, fecha)
+                             VALUES (?, 'user', 'test_auto_mensaje', NOW())")->execute([$idUsuario]);
+
+        $respuesta = $this->cliente->postJson(
+            '/modules/chatbot/controller_chatbot.php?accion=limpiar',
+            [], // sin csrf_token
+            ['Sec-Fetch-Dest: empty']
+        );
+
+        $this->assertSame(403, $respuesta->status);
+
+        $quedan = $this->pdo->prepare("SELECT COUNT(*) FROM chatbot_mensajes WHERE id_usuario = ?");
+        $quedan->execute([$idUsuario]);
+        $this->assertSame(1, (int) $quedan->fetchColumn(),
+            'Sin token CSRF válido, el chatbot no debe borrar la conversación');
+
+        $this->pdo->prepare("DELETE FROM chatbot_mensajes WHERE id_usuario = ?")->execute([$idUsuario]);
+    }
+
+    // La contracara: con el token correcto dentro del JSON, la acción SÍ se ejecuta. Sin esta
+    // prueba, un token que nunca valide dejaría el chatbot roto y el caso de arriba seguiría
+    // pasando igual.
+    public function test_chatbot_limpiar_con_csrf_token_valido_si_borra(): void {
+        $idUsuario = $this->usuario['id_usuario'];
+        $this->pdo->prepare("INSERT INTO chatbot_mensajes (id_usuario, rol, mensaje, fecha)
+                             VALUES (?, 'user', 'test_auto_mensaje', NOW())")->execute([$idUsuario]);
+
+        // El token de la sesión ya iniciada se lee de cualquier formulario del sistema
+        $token = $this->cliente->get('/modules/productos/views/productos.php')
+                               ->extraerCampoOculto('csrf_token');
+        $this->assertNotNull($token, 'No se pudo leer el token CSRF de la sesión');
+
+        $respuesta = $this->cliente->postJson(
+            '/modules/chatbot/controller_chatbot.php?accion=limpiar',
+            ['csrf_token' => $token],
+            ['Sec-Fetch-Dest: empty']
+        );
+
+        $this->assertSame(200, $respuesta->status);
+
+        $quedan = $this->pdo->prepare("SELECT COUNT(*) FROM chatbot_mensajes WHERE id_usuario = ?");
+        $quedan->execute([$idUsuario]);
+        $this->assertSame(0, (int) $quedan->fetchColumn(),
+            'Con token CSRF válido, el chatbot sí debe borrar la conversación');
+    }
 }
 ?>

@@ -27,11 +27,35 @@ function campoCSRF() {
 // Las peticiones hechas por fetch() reciben JSON en lugar de una redirección: ahí no hay navegación
 // que seguir y una redirección les llegaría como HTML imposible de interpretar. Se distinguen por
 // la cabecera Sec-Fetch-Dest, que el navegador manda solo (document = navegación normal).
+// De dónde sale el token que manda el cliente.
+//
+// Los formularios normales lo dejan en $_POST y los enlaces de eliminar en $_GET. Pero una
+// petición fetch() con cuerpo JSON no llena NINGUNO de los dos: PHP solo arma $_POST cuando el
+// Content-Type es de formulario (urlencoded o multipart). Por eso, ahí el token viaja dentro del
+// propio JSON y hay que leerlo del cuerpo crudo.
+//
+// php://input se puede leer varias veces (PHP >= 5.6), así que esto no le quita el cuerpo al
+// controlador que después lo vuelve a leer para sacar sus datos.
+function tokenCSRFRecibido() {
+    if (isset($_POST['csrf_token'])) { return (string) $_POST['csrf_token']; }
+    if (isset($_GET['csrf_token']))  { return (string) $_GET['csrf_token']; }
+
+    $tipoContenido = $_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '';
+    if (stripos($tipoContenido, 'application/json') !== false) {
+        $cuerpo = json_decode(file_get_contents('php://input'), true);
+        if (is_array($cuerpo) && isset($cuerpo['csrf_token'])) {
+            return (string) $cuerpo['csrf_token'];
+        }
+    }
+
+    return '';
+}
+
 function validarCSRF() {
     if (session_status() === PHP_SESSION_NONE) {
         session_start();
     }
-    $tokenRecibido = $_POST['csrf_token'] ?? $_GET['csrf_token'] ?? '';
+    $tokenRecibido = tokenCSRFRecibido();
     $tokenSesion = $_SESSION['csrf_token'] ?? '';
 
     if (empty($tokenSesion) || empty($tokenRecibido) || !hash_equals($tokenSesion, $tokenRecibido)) {
