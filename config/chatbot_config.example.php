@@ -88,6 +88,13 @@ define('CHATBOT_ANTHROPIC_MODELO', 'claude-opus-5');
 //     Mejor todavía: dejá esta línea como está y definí la variable de entorno
 //     ANTHROPIC_API_KEY, así la clave no vive dentro de un archivo del proyecto.
 define('CHATBOT_ANTHROPIC_API_KEY', 'PEGA-AQUI-TU-CLAVE-DE-CLAUDE');
+
+// Solo si la API responde 400 pidiendo 'anthropic-workspace-id'. Pasa cuando la clave está
+// vinculada a una identidad (creada desde una cuenta de usuario y no de servicio): ahí cada
+// petición tiene que decir en qué espacio de trabajo actúa.
+// El id está en console.anthropic.com → Settings → Workspaces, con forma wrkspc_...
+// Si la clave no lo necesita, dejá esta línea tal cual: no se envía nada.
+define('CHATBOT_ANTHROPIC_WORKSPACE_ID', 'PEGA-AQUI-EL-ID-DEL-WORKSPACE');
 //
 // Si preferís la variable de entorno: definí ANTHROPIC_API_KEY y dejá la constante de arriba
 // con el texto de relleno — el código mira primero la constante y, si es el relleno o está
