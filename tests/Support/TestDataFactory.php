@@ -32,6 +32,66 @@ final class TestDataFactory {
         ];
     }
 
+    // Usuario del rol Despacho (4) con su tipo: 'Nacionales' o 'Locales'. El tipo es lo que
+    // decide qué datos ve, así que las pruebas de separación necesitan poder fijarlo.
+    public static function crearUsuarioDespacho(PDO $pdo, string $tipoDespacho): array {
+        $usuario = self::crearUsuarioPrueba($pdo, 4, "Despacho {$tipoDespacho} De Prueba");
+        $pdo->prepare("UPDATE usuarios SET tipo_despacho = ? WHERE id_usuario = ?")
+            ->execute([$tipoDespacho, $usuario['id_usuario']]);
+        $usuario['tipo_despacho'] = $tipoDespacho;
+        return $usuario;
+    }
+
+    // Un juego completo de datos de despacho de UN tipo: cliente, línea de corte, programación
+    // y vehículo. Todo con marcas 'test_auto_' y valores únicos por corrida, para que dos juegos
+    // (uno de Nacionales y otro de Locales) no se pisen y se pueda afirmar sin ambigüedad
+    // "esta referencia es de Locales y NO debe aparecerle a Nacionales".
+    public static function crearDatosDespacho(PDO $pdo, string $tipoDespacho): array {
+        $sufijo     = random_int(10000000, 99999999);
+        $deudor     = 'ta' . $sufijo;                          // deudor es VARCHAR(20): no entra el prefijo largo
+        $referencia = 'test_auto_ref' . $sufijo;               // VARCHAR(40)
+        $placa      = 'test_auto_' . substr((string) $sufijo, 0, 6); // VARCHAR(20)
+        $material   = 'ta' . $sufijo;                          // VARCHAR(20)
+
+        $pdo->prepare(
+            "INSERT INTO despacho_clientes (deudor, tipo_despacho, nombre1, nombre2, poblacion, denominacion)
+             VALUES (?, ?, ?, ?, ?, ?)"
+        )->execute([$deudor, $tipoDespacho, 'test_auto_cliente_' . $sufijo,
+                    'test_auto_cliente_' . $sufijo, 'test_auto_pueblo', 'test_auto_zona']);
+
+        $pdo->prepare(
+            "INSERT INTO despacho_corte (solicitante, razon_social, material, texto_breve, cantidad,
+                                         referencia, parte, tipo_despacho, creado_el)
+             VALUES (?, ?, ?, ?, 100, ?, '', ?, CURDATE())"
+        )->execute([$deudor, 'test_auto_cliente_' . $sufijo, $material,
+                    'test_auto_producto', $referencia, $tipoDespacho]);
+        $idCorte = (int) $pdo->lastInsertId();
+
+        $pdo->prepare(
+            "INSERT INTO despacho_vehiculos (placa, tipo, capacidad_kg, activo, tipo_despacho)
+             VALUES (?, 'Turbo', 5000, 1, ?)"
+        )->execute([$placa, $tipoDespacho]);
+        $idVehiculo = (int) $pdo->lastInsertId();
+
+        $pdo->prepare(
+            "INSERT INTO despacho_programacion (referencia, parte, placa, zona_destino,
+                                                cantidad_vehiculos, despachado, tipo_despacho)
+             VALUES (?, '', ?, 'test_auto_zona', 1, 0, ?)"
+        )->execute([$referencia, $placa, $tipoDespacho]);
+        $idProgramacion = (int) $pdo->lastInsertId();
+
+        return compact('deudor', 'referencia', 'placa', 'material',
+                       'idCorte', 'idVehiculo', 'idProgramacion') + ['tipo_despacho' => $tipoDespacho];
+    }
+
+    public static function borrarDatosDespacho(PDO $pdo, array $datos): void {
+        $pdo->prepare("DELETE FROM despacho_programacion WHERE id_programacion = ?")->execute([$datos['idProgramacion']]);
+        $pdo->prepare("DELETE FROM despacho_corte WHERE id_corte = ?")->execute([$datos['idCorte']]);
+        $pdo->prepare("DELETE FROM despacho_vehiculos WHERE id_vehiculo = ?")->execute([$datos['idVehiculo']]);
+        $pdo->prepare("DELETE FROM despacho_clientes WHERE deudor = ? AND tipo_despacho = ?")
+            ->execute([$datos['deudor'], $datos['tipo_despacho']]);
+    }
+
     public static function crearPosicionPrueba(PDO $pdo): array {
         $ubicacion = 'test_auto_' . random_int(100000, 999999);
         $stmt = $pdo->prepare("INSERT INTO posiciones (ubicacion, estado) VALUES (:ubicacion, 'Disponible')");
@@ -164,6 +224,17 @@ final class TestDataFactory {
         $pdo->exec("DELETE FROM detalle_posiciones WHERE id_posicion IN (SELECT id_posicion FROM posiciones WHERE ubicacion LIKE 'test_auto_%')");
         $pdo->exec("DELETE FROM posiciones WHERE ubicacion LIKE 'test_auto_%'");
         $pdo->exec("DELETE FROM intentos_login_cuenta WHERE cedula_usuario LIKE 'test_auto_%'");
+
+        // Datos del módulo Despacho (ver crearDatosDespacho). Se barre siempre por una columna
+        // que lleve el prefijo completo 'test_auto_' — nunca por algo que pueda coincidir con un
+        // dato real. La placa, por ejemplo, se genera como 'test_auto_NNNNNN' justamente para
+        // esto: barrer por un patrón de placa creíble ('TA%') podría borrar un camión de verdad.
+        // El deudor no puede llevar el prefijo (la columna es VARCHAR(20)), así que los clientes
+        // se barren por nombre1, que sí lo lleva.
+        $pdo->exec("DELETE FROM despacho_programacion WHERE referencia LIKE 'test_auto_%'");
+        $pdo->exec("DELETE FROM despacho_corte WHERE referencia LIKE 'test_auto_%'");
+        $pdo->exec("DELETE FROM despacho_vehiculos WHERE placa LIKE 'test_auto_%'");
+        $pdo->exec("DELETE FROM despacho_clientes WHERE nombre1 LIKE 'test_auto_%'");
         $pdo->exec("DELETE FROM notificaciones WHERE id_usuario_receptor IN (SELECT id_usuario FROM usuarios WHERE cedula_usuario LIKE 'test_auto_%') OR id_usuario_emisor IN (SELECT id_usuario FROM usuarios WHERE cedula_usuario LIKE 'test_auto_%')");
         $pdo->exec("DELETE FROM usuarios WHERE cedula_usuario LIKE 'test_auto_%'");
     }
