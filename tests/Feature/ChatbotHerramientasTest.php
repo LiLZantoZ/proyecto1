@@ -179,6 +179,65 @@ final class ChatbotHerramientasTest extends TestCase {
             'Se perdió la instrucción de no rodear las restricciones de permisos');
     }
 
+    // ── Control de presupuesto ──────────────────────────────────────────────────
+    //
+    // Con un proveedor que cobra por uso, este freno es lo que separa "gastó de más" de "gastó
+    // hasta que alguien lo notó". Se prueba de verdad —insertando gasto y comprobando que el
+    // chatbot deja de llamar— y no solo mirando que la función exista.
+
+    public function test_el_costo_por_modelo_se_calcula_bien(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/proveedor_anthropic.php';
+
+        // Haiku 4.5: $1 por millón de entrada, $5 de salida
+        $this->assertEqualsWithDelta(0.0125,
+            _chatbotAnthropicCosto('claude-haiku-4-5', 9000, 700), 0.0001);
+        // Opus 5: $5 / $25 — cinco veces más caro
+        $this->assertEqualsWithDelta(0.0625,
+            _chatbotAnthropicCosto('claude-opus-5', 9000, 700), 0.0001);
+
+        // Un modelo que no esté en la tabla de precios se cobra a la tarifa MÁS CARA conocida.
+        // Equivocarse cobrando de más hace que el freno salte antes de tiempo; al revés, dejaría
+        // pasar gasto real sin contarlo, que es el error que importa evitar.
+        $this->assertEqualsWithDelta(
+            _chatbotAnthropicCosto('claude-opus-5', 9000, 700),
+            _chatbotAnthropicCosto('un-modelo-que-no-existe', 9000, 700), 0.0001);
+    }
+
+    public function test_el_chatbot_corta_cuando_se_agota_el_presupuesto(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/model_chatbot.php';
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/proveedor_anthropic.php';
+
+        if (!defined('CHATBOT_PRESUPUESTO_USD') || CHATBOT_PRESUPUESTO_USD <= 0) {
+            $this->markTestSkipped('No hay presupuesto configurado.');
+        }
+
+        $gastoPrevio = chatbotAnthropicGastoAcumulado($this->pdo);
+
+        // Se agota el presupuesto a propósito. El importe lleva una marca reconocible en los
+        // tokens para poder borrar exactamente esta fila y nada más.
+        $this->pdo->prepare(
+            "INSERT INTO chatbot_uso (modelo, tokens_entrada, tokens_salida, costo_usd)
+             VALUES ('test_auto_modelo', 1, 1, :costo)"
+        )->execute([':costo' => CHATBOT_PRESUPUESTO_USD + 1]);
+
+        try {
+            $respuesta = chatbotEnviarMensajeAnthropic(
+                $this->pdo, 'cuantos productos hay', [], 'Prueba', 'Administrador'
+            );
+
+            $this->assertStringContainsString('presupuesto', mb_strtolower($respuesta),
+                'Con el presupuesto agotado el chatbot debe cortar y decirlo');
+            // Lo importante: que NO haya llamado a la API. Si hubiera llamado, habría anotado
+            // uso nuevo — y además habría gastado dinero real en una prueba.
+            $this->assertEqualsWithDelta(
+                $gastoPrevio + CHATBOT_PRESUPUESTO_USD + 1,
+                chatbotAnthropicGastoAcumulado($this->pdo), 0.0001,
+                'Se registró gasto nuevo: el chatbot llamó a la API pese a no tener presupuesto');
+        } finally {
+            $this->pdo->exec("DELETE FROM chatbot_uso WHERE modelo = 'test_auto_modelo'");
+        }
+    }
+
     public function test_todas_las_herramientas_declaradas_tienen_permiso_y_ejecutor(): void {
         // Las tres listas tienen que coincidir: la definición que se le manda al modelo, el mapa
         // de permisos y el switch que despacha. Si una herramienta nueva se agrega solo a la
