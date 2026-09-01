@@ -53,6 +53,10 @@ if (!empty($imagenBD)) {
     <!-- 4. Contenedor del contenido principal -->
     <div class="content-area">
         <div class="welcome-box">
+            <!-- El puesto de trabajo de este rol: el almacén y quien lo opera. -->
+            <img src="<?php echo BASE_URL; ?>/assets/img/bodega_colaborador.jpg"
+                 alt="Colaborador de Nutrium en la bodega" class="welcome-hero">
+
             <h1>Bienvenido Control De Almacenamiento: <?php echo htmlspecialchars($nombreUsuario); ?></h1>
             <p>Tu rol en el sistema es: <strong><?php echo htmlspecialchars($rolUsuario); ?></strong></p>
         </div>

@@ -76,7 +76,12 @@ switch ($error) {
 <?php $mensajeSistemaSoloFlash = true; include ROOT_PATH . '/modules/inicio/layout/mensaje_sistema.php'; ?>
 
     <div class="login-box">
-        
+
+        <!-- Misma identidad que la pantalla de selección de rol, para que el paso de una a otra no
+             se sienta como cambiar de sistema. -->
+        <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_logo_lema.jpg"
+             alt="Nutrium — ¡Alimentos para disfrutar más la vida!" class="marca-logo-lema">
+
         <h2>Iniciar Sesión</h2>
         <p>Ingrese sus credenciales para continuar</p>
 

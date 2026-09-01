@@ -43,6 +43,9 @@ if ($esElevador) {
 <!-- Campana de notificaciones flotante (visible en todos los módulos) -->
 <?php include __DIR__ . '/../../notificaciones/layout/campana_notificaciones.php'; ?>
 
+<!-- Chatbot flotante con IA (visible en todos los módulos) -->
+<?php include __DIR__ . '/../../chatbot/layouts/chat_widget.php'; ?>
+
 <!-- Aviso flotante del resultado de la última acción (guardado, error, permiso denegado...).
      Va acá porque el sidebar lo incluyen todas las vistas: así cualquier controlador que redirija
      con ?error= o ?exito= muestra el aviso sin que haya que tocar su pantalla. -->
@@ -61,12 +64,13 @@ if ($esElevador) {
 
 <main class="body-bg">
     <aside class="sidebar" id="sidebar-principal">
-        <!-- Cabecera / Logo -->
+        <!-- Cabecera / Logo.
+             La marca completa en su banda verde, en vez del isotipo suelto junto al texto "Menu
+             Principal": el sidebar es blanco, así que la banda verde de la imagen le da el color
+             de la marca y ya identifica al sistema sin necesitar la etiqueta. -->
         <div class="sidebar-header">
-            <div class="logo-box">
-                <img src="<?php echo BASE_URL; ?>/assets/img/logonutrium.png" alt="Logo Nutrium">
-            </div>
-            <span class="logo-text">Menu Principal</span>
+            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_wordmark_verde.jpg"
+                 alt="Nutrium" class="sidebar-marca">
         </div>
 
         <!-- Opciones de Navegación -->
@@ -260,6 +264,24 @@ if ($esElevador) {
                 <span>Cerrar Sesión</span>
             </a>
         </nav>
+
+        <script>
+            // Marca en qué pantalla está parado el usuario. La clase .nav-link.active existía en
+            // la hoja de estilos desde siempre pero nadie se la ponía a ningún enlace, así que los
+            // 15 ítems se veían idénticos y no había forma de saber dónde uno estaba.
+            //
+            // Se resuelve acá y no en PHP para no tener que tocar los 15 <a> uno por uno: así
+            // cualquier módulo que se agregue al menú después queda cubierto sin hacer nada.
+            (function () {
+                const actual = window.location.pathname.replace(/\/+$/, '');
+                document.querySelectorAll('.sidebar-nav .nav-link').forEach(function (enlace) {
+                    // Cerrar Sesión no es una pantalla: nunca se queda marcado.
+                    if (enlace.classList.contains('nav-link-logout')) { return; }
+                    const destino = new URL(enlace.href, window.location.origin).pathname.replace(/\/+$/, '');
+                    if (destino === actual) { enlace.classList.add('active'); }
+                });
+            })();
+        </script>
 
         <!-- Perfil de Usuario al Pie -->
         <div class="sidebar-footer">

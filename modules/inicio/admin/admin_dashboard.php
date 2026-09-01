@@ -65,13 +65,28 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
 
     <!-- Contenedor del contenido principal (al lado del sidebar) -->
     <div class="content-area">
+      <!-- .panel-inicio agrupa el saludo y la galería en una sola columna: sin él, .content-area
+           centraría cada bloque por separado y quedarían desalineados entre sí. -->
+      <div class="panel-inicio">
         <!-- Caja blanca para centrar el texto -->
         <div class="welcome-box">
+            <!-- La sede: a este panel llegan los roles administrativos, que no trabajan sobre el
+                 piso de la bodega, así que la foto que corresponde es la de la empresa. -->
+            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_sede.jpg"
+                 alt="Sede de Nutrium" class="welcome-hero">
+
             <!-- Encabezado neutro: a este panel llegan Administrador, Empleado y Notificador.
                  El rol real se muestra en la línea de abajo. -->
             <h1>Bienvenido: <?php echo htmlspecialchars($nombreUsuario); ?></h1>
             <p>Tu rol en el sistema es: <strong><?php echo htmlspecialchars($rolUsuario); ?></strong></p>
         </div>
+
+        <?php
+        // Galería de marcas con el conteo de SKU de cada una. Va en ESTE panel porque a él llegan
+        // Administrador, Empleado y Notificador, que son los roles que mantienen el catálogo.
+        include __DIR__ . '/../layout/marcas_portafolio.php';
+        ?>
+      </div>
     </div>
     
 </body>
