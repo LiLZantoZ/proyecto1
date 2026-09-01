@@ -22,6 +22,7 @@ if (defined('CHATBOT_PROVEEDOR') && CHATBOT_PROVEEDOR === 'anthropic') {
 
     echo "Proveedor configurado: Claude (Anthropic)\n";
     echo "  Modelo: {$modelo}\n";
+    echo "  Workspace: " . (_chatbotAnthropicWorkspace() ?: '(no configurado)') . "\n";
     echo "  Clave:  " . ($clave !== ''
         ? substr($clave, 0, 8) . '...' . substr($clave, -4)
         : '(sin configurar)') . "\n\n";
@@ -46,7 +47,9 @@ if (defined('CHATBOT_PROVEEDOR') && CHATBOT_PROVEEDOR === 'anthropic') {
     ];
 
     try {
-        $cliente = new Anthropic\Client(apiKey: $clave);
+        // El MISMO cliente que arma el chatbot (con la cabecera de workspace si hace falta):
+        // si el diagnóstico hablara con la API de otra forma, dejaría de servir para lo que existe.
+        $cliente = chatbotAnthropicCliente($clave);
         $r = $cliente->messages->create(
             model:     $modelo,
             maxTokens: 200,
@@ -81,6 +84,12 @@ if (defined('CHATBOT_PROVEEDOR') && CHATBOT_PROVEEDOR === 'anthropic') {
         }
         if ($tipo === 'not_found_error') {
             echo "Ese nombre de modelo no existe o la cuenta no lo tiene habilitado.\n";
+        }
+        if (str_contains($e->getMessage(), 'anthropic-workspace-id')) {
+            echo "Tu clave está vinculada a una identidad, así que cada petición tiene que decir en\n";
+            echo "qué espacio de trabajo actúa. Buscá el id en console.anthropic.com → Settings →\n";
+            echo "Workspaces (tiene forma wrkspc_...) y ponelo en config/chatbot_config.php, en la\n";
+            echo "línea CHATBOT_ANTHROPIC_WORKSPACE_ID.\n";
         }
         exit(1);
     } catch (Throwable $e) {

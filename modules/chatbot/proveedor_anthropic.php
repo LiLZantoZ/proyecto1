@@ -49,6 +49,38 @@ function _chatbotAnthropicClave(): string {
     return (string) (getenv('ANTHROPIC_API_KEY') ?: '');
 }
 
+// Algunas claves de Anthropic están "vinculadas a una identidad" (las que se crean desde una
+// cuenta de usuario, no desde una cuenta de servicio). Esas exigen que cada petición diga en qué
+// espacio de trabajo actúa, con la cabecera anthropic-workspace-id; si falta, la API responde
+// 400 "anthropic-workspace-id is required..." y no llega a procesar nada.
+//
+// El SDK no lo maneja solo, así que se manda como cabecera extra. Con una clave que no lo
+// necesite, esto queda vacío y no se envía nada — no molesta.
+//
+// El id se saca de console.anthropic.com → Settings → Workspaces (tiene forma wrkspc_...).
+function _chatbotAnthropicWorkspace(): string {
+    if (defined('CHATBOT_ANTHROPIC_WORKSPACE_ID')
+        && CHATBOT_ANTHROPIC_WORKSPACE_ID !== ''
+        && CHATBOT_ANTHROPIC_WORKSPACE_ID !== 'PEGA-AQUI-EL-ID-DEL-WORKSPACE') {
+        return CHATBOT_ANTHROPIC_WORKSPACE_ID;
+    }
+    return (string) (getenv('ANTHROPIC_WORKSPACE_ID') ?: '');
+}
+
+// Construye el cliente con las cabeceras que hagan falta. Lo usan el chatbot y el script de
+// diagnóstico, para que los dos hablen con la API exactamente igual — si el diagnóstico pasa
+// con una configuración distinta a la real, deja de servir para lo que existe.
+function chatbotAnthropicCliente(string $clave): \Anthropic\Client {
+    $workspace = _chatbotAnthropicWorkspace();
+    if ($workspace === '') {
+        return new Client(apiKey: $clave);
+    }
+    return new Client(
+        apiKey: $clave,
+        requestOptions: ['extraHeaders' => ['anthropic-workspace-id' => $workspace]],
+    );
+}
+
 function _chatbotAnthropicModelo(): string {
     return defined('CHATBOT_ANTHROPIC_MODELO') && CHATBOT_ANTHROPIC_MODELO !== ''
         ? CHATBOT_ANTHROPIC_MODELO
@@ -82,7 +114,7 @@ function chatbotEnviarMensajeAnthropic(PDO $pdo, string $mensajeUsuario, array $
              . "php scripts/probar_proveedor_chatbot.php";
     }
 
-    $cliente = new Client(apiKey: $clave);
+    $cliente = chatbotAnthropicCliente($clave);
     $modelo  = _chatbotAnthropicModelo();
     $tools   = _chatbotHerramientasParaAnthropic();
 
