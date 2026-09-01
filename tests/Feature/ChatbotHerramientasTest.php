@@ -88,15 +88,53 @@ final class ChatbotHerramientasTest extends TestCase {
             "Estas herramientas del chatbot no pudieron consultar la base:\n  " . implode("\n  ", $fallando));
     }
 
-    // El proveedor de Claude está implementado pero apagado a propósito. Esta prueba es el
-    // seguro: si algún día alguien lo enciende sin querer (o lo deja encendido tras una
-    // prueba), la suite avisa — cambiar de proveedor no es un detalle, se empieza a pagar por
-    // consulta desde la primera.
-    public function test_el_proveedor_de_claude_sigue_desactivado(): void {
-        $this->assertFalse(defined('CHATBOT_PROVEEDOR') && CHATBOT_PROVEEDOR === 'anthropic',
-            'El proveedor Anthropic está ACTIVO. Se paga por uso desde la primera consulta: '
-            . 'si es a propósito, actualizá esta prueba; si no, quitá CHATBOT_PROVEEDOR de '
-            . 'config/chatbot_config.php.');
+    // El proveedor activo tiene que estar completo. Media configuración —proveedor puesto pero
+    // sin modelo, o al revés— no da un error claro: da una llamada a la API que falla con un
+    // mensaje del proveedor que no menciona la configuración.
+    public function test_el_proveedor_configurado_esta_completo(): void {
+        // Hay que cargar model_chatbot.php explícitamente: es quien incluye chatbot_config.php.
+        // Sin esto, ninguna de las constantes está definida y la prueba mide el aire — que es
+        // exactamente lo que hacía la versión anterior de esta comprobación, pasando siempre
+        // sin llegar a mirar la configuración.
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/model_chatbot.php';
+
+        if (defined('CHATBOT_CONFIG_FALTANTE')) {
+            $this->markTestSkipped('No hay config/chatbot_config.php en esta instalación.');
+        }
+
+        $esAnthropic = defined('CHATBOT_PROVEEDOR') && CHATBOT_PROVEEDOR === 'anthropic';
+
+        if ($esAnthropic) {
+            $this->assertTrue(defined('CHATBOT_ANTHROPIC_MODELO') && CHATBOT_ANTHROPIC_MODELO !== '',
+                'CHATBOT_PROVEEDOR es anthropic pero falta CHATBOT_ANTHROPIC_MODELO');
+            return;
+        }
+
+        // Camino compatible con OpenAI (Gemini, Groq y similares)
+        foreach (['CHATBOT_API_KEY', 'CHATBOT_API_URL', 'CHATBOT_MODELO'] as $constante) {
+            $this->assertTrue(defined($constante), "Falta {$constante} en config/chatbot_config.php");
+        }
+    }
+
+    // El texto de relleno que trae la configuración en el lugar de la clave NO puede tomarse por
+    // una clave: si se enviara a Anthropic, la respuesta sería un error de autenticación que no
+    // dice nada sobre lo que de verdad pasa (que nadie la reemplazó todavía).
+    public function test_la_clave_de_relleno_no_se_toma_por_una_clave(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/model_chatbot.php';
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/proveedor_anthropic.php';
+
+        if (!defined('CHATBOT_ANTHROPIC_API_KEY')
+            || CHATBOT_ANTHROPIC_API_KEY !== CHATBOT_ANTHROPIC_CLAVE_DE_RELLENO) {
+            $this->markTestSkipped('La clave ya fue reemplazada por una real.');
+        }
+
+        $anterior = getenv('ANTHROPIC_API_KEY');
+        putenv('ANTHROPIC_API_KEY');
+        $clave = _chatbotAnthropicClave();
+        if ($anterior !== false) { putenv('ANTHROPIC_API_KEY=' . $anterior); }
+
+        $this->assertSame('', $clave,
+            'El texto de relleno se está tratando como una clave válida');
     }
 
     // Las herramientas se declaran una sola vez, en formato OpenAI, y se traducen al de

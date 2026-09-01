@@ -8,6 +8,87 @@
 
 require_once __DIR__ . '/../config/chatbot_config.php';
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Claude (Anthropic) va por otro camino: no habla el formato de OpenAI, así que
+// no sirve el cURL de más abajo. Se prueba con el SDK oficial, igual que lo hace
+// el chatbot de verdad, para que "si esto pasa, NutriBot funciona" siga siendo cierto.
+// ─────────────────────────────────────────────────────────────────────────────
+if (defined('CHATBOT_PROVEEDOR') && CHATBOT_PROVEEDOR === 'anthropic') {
+    require_once __DIR__ . '/../vendor/autoload.php';
+    require_once __DIR__ . '/../modules/chatbot/proveedor_anthropic.php';
+
+    $clave  = _chatbotAnthropicClave();
+    $modelo = _chatbotAnthropicModelo();
+
+    echo "Proveedor configurado: Claude (Anthropic)\n";
+    echo "  Modelo: {$modelo}\n";
+    echo "  Clave:  " . ($clave !== ''
+        ? substr($clave, 0, 8) . '...' . substr($clave, -4)
+        : '(sin configurar)') . "\n\n";
+
+    if ($clave === '') {
+        echo "FALTA LA CLAVE.\n";
+        echo "  Pegala en config/chatbot_config.php, en la línea CHATBOT_ANTHROPIC_API_KEY,\n";
+        echo "  o definí la variable de entorno ANTHROPIC_API_KEY y reiniciá Apache.\n";
+        echo "  Se saca de https://console.anthropic.com (empieza por sk-ant-).\n";
+        exit(1);
+    }
+
+    // Una herramienta de mentira, solo para ver si el proveedor sabe llamarla.
+    $herramienta = [
+        'name'        => 'buscar_productos',
+        'description' => 'Busca productos por nombre, SKU o lote.',
+        'inputSchema' => [
+            'type'       => 'object',
+            'properties' => ['termino' => ['type' => 'string', 'description' => 'Texto a buscar']],
+            'required'   => ['termino'],
+        ],
+    ];
+
+    try {
+        $cliente = new Anthropic\Client(apiKey: $clave);
+        $r = $cliente->messages->create(
+            model:     $modelo,
+            maxTokens: 200,
+            system:    'Eres un asistente de bodega. Usa las herramientas cuando corresponda.',
+            tools:     [$herramienta],
+            messages:  [['role' => 'user', 'content' => 'Busca los productos que contengan "arroz"']],
+        );
+
+        $llamo = null;
+        foreach ($r->content as $bloque) {
+            if ($bloque instanceof Anthropic\Messages\ToolUseBlock) { $llamo = $bloque; }
+        }
+
+        if ($llamo !== null) {
+            echo "FUNCTION CALLING: OK (llamó a {$llamo->name} con "
+               . json_encode($llamo->input, JSON_UNESCAPED_UNICODE) . ")\n";
+        } else {
+            echo "AVISO: respondió, pero no llamó a la herramienta. NutriBot depende de esto.\n";
+        }
+
+        echo "\nTokens de esta prueba: {$r->usage->inputTokens} entrada + {$r->usage->outputTokens} salida\n";
+        echo "Ojo: NutriBot manda ~2.100 tokens solo en definiciones de herramientas,\n";
+        echo "y cada pregunta encadena 2-3 llamadas. Acá se paga por uso desde la primera.\n";
+        exit($llamo !== null ? 0 : 1);
+
+    } catch (Anthropic\Core\Exceptions\APIStatusException $e) {
+        echo "ERROR HTTP " . $e->getCode() . "\n  " . $e->getMessage() . "\n\n";
+        $tipo = $e->type?->value ?? '';
+        if ($tipo === 'authentication_error') {
+            echo "La clave no es válida. Revisá que sea la de console.anthropic.com (empieza por sk-ant-)\n";
+            echo "y NO la de la suscripción Claude Pro/Max, que no da acceso a la API.\n";
+        }
+        if ($tipo === 'not_found_error') {
+            echo "Ese nombre de modelo no existe o la cuenta no lo tiene habilitado.\n";
+        }
+        exit(1);
+    } catch (Throwable $e) {
+        echo "ERROR: " . $e->getMessage() . "\n";
+        exit(1);
+    }
+}
+
 echo "Proveedor configurado\n";
 echo "  URL:    " . CHATBOT_API_URL . "\n";
 echo "  Modelo: " . CHATBOT_MODELO . "\n";
