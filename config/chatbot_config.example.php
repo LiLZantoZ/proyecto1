@@ -70,9 +70,11 @@
 // Para ver qué modelos tiene habilitada la cuenta y sus límites reales:
 //   php scripts/probar_proveedor_chatbot.php
 //
-define('CHATBOT_API_KEY', getenv('CHATBOT_API_KEY') ?: '');  // sin usar: el proveedor activo es Claude
-define('CHATBOT_API_URL', getenv('CHATBOT_API_URL') ?: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
-define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-3.5-flash-lite');
+//define('CHATBOT_API_KEY', getenv('CHATBOT_API_KEY') ?: '');  // sin usar: el proveedor activo es Claude
+//efine('CHATBOT_API_URL', getenv('CHATBOT_API_URL') ?: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+//define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-3.5-flash-lite');//
+
+
 
 // ── OPCIÓN C · Claude (Anthropic) — ★ PROVEEDOR ACTIVO ★ ───────────────────
 //
@@ -81,20 +83,33 @@ define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-3.5-flash-lite');
 // los mismos; solo cambia la forma de la petición.
 //
 define('CHATBOT_PROVEEDOR', 'anthropic');
-define('CHATBOT_ANTHROPIC_MODELO', 'claude-opus-5');
+define('CHATBOT_ANTHROPIC_MODELO', 'claude-haiku-4-5');
 
 // ▼▼▼ PEGÁ TU CLAVE DE CLAUDE ACÁ (reemplazá el texto entre comillas) ▼▼▼
 //     Se saca de https://console.anthropic.com — empieza por sk-ant-
 //     Mejor todavía: dejá esta línea como está y definí la variable de entorno
 //     ANTHROPIC_API_KEY, así la clave no vive dentro de un archivo del proyecto.
-define('CHATBOT_ANTHROPIC_API_KEY', 'PEGA-AQUI-TU-CLAVE-DE-CLAUDE');
+define('CHATBOT_ANTHROPIC_API_KEY', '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');
 
 // Solo si la API responde 400 pidiendo 'anthropic-workspace-id'. Pasa cuando la clave está
 // vinculada a una identidad (creada desde una cuenta de usuario y no de servicio): ahí cada
 // petición tiene que decir en qué espacio de trabajo actúa.
 // El id está en console.anthropic.com → Settings → Workspaces, con forma wrkspc_...
 // Si la clave no lo necesita, dejá esta línea tal cual: no se envía nada.
-define('CHATBOT_ANTHROPIC_WORKSPACE_ID', 'PEGA-AQUI-EL-ID-DEL-WORKSPACE');
+define('CHATBOT_ANTHROPIC_WORKSPACE_ID', 'wrkspc_01QzXAJmgC9cozgnxJUAju95');
+
+// ── PRESUPUESTO ────────────────────────────────────────────────────────────
+// Tope de gasto en dólares para el chatbot. El proveedor lleva la cuenta en la tabla
+// chatbot_uso y CORTA al llegar acá, antes de hacer la llamada.
+//
+// OJO: NO es un límite duro. Solo cuenta lo que gasta ESTE código; si alguien usa la
+// misma clave desde otro lado, acá no se ve. El freno de verdad está en
+// console.anthropic.com → Settings → Billing, y hay que ponerlo igual.
+//
+// Con claude-haiku-4-5 cada pregunta cuesta ~define('CHATBOT_ANTHROPIC_WORKSPACE_ID', 'wrkspc_01QzXAJmgC9cozgnxJUAju95');,0125, así que  dan ~400 preguntas.
+// Para ver cuánto va gastado:  php scripts/gasto_chatbot.php
+// Poner 0 desactiva el control (no recomendado con un proveedor que cobra por uso).
+define('CHATBOT_PRESUPUESTO_USD', 5.00);
 //
 // Si preferís la variable de entorno: definí ANTHROPIC_API_KEY y dejá la constante de arriba
 // con el texto de relleno — el código mira primero la constante y, si es el relleno o está

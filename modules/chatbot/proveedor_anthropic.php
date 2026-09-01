@@ -81,6 +81,64 @@ function chatbotAnthropicCliente(string $clave): \Anthropic\Client {
     );
 }
 
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+// CONTROL DE PRESUPUESTO
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+// Con Gemini el plan gratuito cortaba solo al agotarse el cupo diario. Acá se paga por uso y
+// NADIE corta: si un fallo deja al bot llamando en círculo, sigue gastando hasta que alguien lo
+// note. Por eso el gasto se anota en chatbot_uso y se consulta ANTES de cada llamada.
+//
+// ESTO NO ES UN LÍMITE DURO. Es del lado de la aplicación: solo cuenta lo que gasta ESTE código.
+// Si alguien usa la misma clave desde otro lado, acá no se ve. El único freno de verdad es el
+// límite de gasto de la consola de Anthropic (Settings → Billing), y hay que ponerlo igual.
+//
+// Precios por millón de tokens (referencia de junio de 2026). Si cambian, o si se usa un modelo
+// que no esté en la lista, se aplica la tarifa más cara conocida: equivocarse cobrando de más
+// hace que el freno salte antes, que es el lado seguro.
+const CHATBOT_ANTHROPIC_PRECIOS = [
+    'claude-opus-5'    => ['entrada' => 5.0, 'salida' => 25.0],
+    'claude-sonnet-5'  => ['entrada' => 2.0, 'salida' => 10.0],
+    'claude-haiku-4-5' => ['entrada' => 1.0, 'salida' => 5.0],
+];
+
+function _chatbotAnthropicPresupuesto(): float {
+    return defined('CHATBOT_PRESUPUESTO_USD') ? (float) CHATBOT_PRESUPUESTO_USD : 0.0;
+}
+
+function _chatbotAnthropicCosto(string $modelo, int $entrada, int $salida): float {
+    $tarifa = CHATBOT_ANTHROPIC_PRECIOS[$modelo] ?? ['entrada' => 5.0, 'salida' => 25.0];
+    return ($entrada / 1000000) * $tarifa['entrada'] + ($salida / 1000000) * $tarifa['salida'];
+}
+
+function chatbotAnthropicGastoAcumulado(PDO $pdo): float {
+    try {
+        return (float) $pdo->query("SELECT COALESCE(SUM(costo_usd), 0) FROM chatbot_uso")->fetchColumn();
+    } catch (PDOException $e) {
+        // Si falta la tabla no se puede llevar la cuenta. Se devuelve 0 para no bloquear el
+        // chatbot por un problema de instalación, y queda avisado en el log.
+        error_log('Chatbot: falta la tabla chatbot_uso, no se está controlando el presupuesto. '
+                . 'Corré php scripts/crear_tabla_chatbot.php');
+        return 0.0;
+    }
+}
+
+function _chatbotAnthropicAnotarUso(PDO $pdo, string $modelo, int $entrada, int $salida): void {
+    try {
+        $pdo->prepare(
+            "INSERT INTO chatbot_uso (id_usuario, modelo, tokens_entrada, tokens_salida, costo_usd)
+             VALUES (:u, :m, :e, :s, :c)"
+        )->execute([
+            ':u' => $_SESSION['usuario_id'] ?? null,
+            ':m' => $modelo,
+            ':e' => $entrada,
+            ':s' => $salida,
+            ':c' => _chatbotAnthropicCosto($modelo, $entrada, $salida),
+        ]);
+    } catch (PDOException $e) {
+        error_log('Chatbot: no se pudo anotar el uso: ' . $e->getMessage());
+    }
+}
+
 function _chatbotAnthropicModelo(): string {
     return defined('CHATBOT_ANTHROPIC_MODELO') && CHATBOT_ANTHROPIC_MODELO !== ''
         ? CHATBOT_ANTHROPIC_MODELO
@@ -114,8 +172,24 @@ function chatbotEnviarMensajeAnthropic(PDO $pdo, string $mensajeUsuario, array $
              . "php scripts/probar_proveedor_chatbot.php";
     }
 
+    $modelo = _chatbotAnthropicModelo();
+
+    // Se comprueba ANTES de armar nada: si ya no hay presupuesto, no tiene sentido ni conectar.
+    $presupuesto = _chatbotAnthropicPresupuesto();
+    if ($presupuesto > 0) {
+        $gastado = chatbotAnthropicGastoAcumulado($pdo);
+        if ($gastado >= $presupuesto) {
+            return sprintf(
+                "Se agotó el presupuesto asignado al asistente (%s de %s USD). "
+                . "Para seguir usándolo, un administrador tiene que subir CHATBOT_PRESUPUESTO_USD "
+                . "en config/chatbot_config.php y cargar saldo en console.anthropic.com. "
+                . "Detalle del gasto: php scripts/gasto_chatbot.php",
+                '$' . number_format($gastado, 2), '$' . number_format($presupuesto, 2)
+            );
+        }
+    }
+
     $cliente = chatbotAnthropicCliente($clave);
-    $modelo  = _chatbotAnthropicModelo();
     $tools   = _chatbotHerramientasParaAnthropic();
 
     // El prompt del sistema NO va como un mensaje: Anthropic tiene un parámetro aparte para él.
@@ -131,14 +205,28 @@ function chatbotEnviarMensajeAnthropic(PDO $pdo, string $mensajeUsuario, array $
 
     $maxIteraciones = 5;
 
-    try {
-        $respuesta = $cliente->messages->create(
+    // Una sola puerta para hablar con la API: anota lo que gastó cada llamada. Se hace acá y no
+    // en cada sitio porque UNA pregunta dispara 2 o 3 llamadas, y una sin contabilizar es gasto
+    // invisible — exactamente lo que este control viene a evitar.
+    //
+    // maxTokens en 1500 y no en 4096: la salida cuesta cinco veces más que la entrada, y las
+    // respuestas de NutriBot son cortas (un listado largo ya se recorta antes). Es un techo, no
+    // una reserva: no se paga lo que no se usa, pero acota lo que puede costar una respuesta
+    // desbocada.
+    $llamar = function (array $mensajes) use ($cliente, $modelo, $sistema, $tools, $pdo) {
+        $r = $cliente->messages->create(
             model:     $modelo,
-            maxTokens: 4096,
+            maxTokens: 1500,
             system:    $sistema,
             tools:     $tools,
-            messages:  $messages,
+            messages:  $mensajes,
         );
+        _chatbotAnthropicAnotarUso($pdo, $modelo, $r->usage->inputTokens, $r->usage->outputTokens);
+        return $r;
+    };
+
+    try {
+        $respuesta = $llamar($messages);
 
         for ($i = 0; $i < $maxIteraciones && $respuesta->stopReason === 'tool_use'; $i++) {
             $resultados = [];
@@ -170,13 +258,16 @@ function chatbotEnviarMensajeAnthropic(PDO $pdo, string $mensajeUsuario, array $
             $messages[] = ['role' => 'assistant', 'content' => $respuesta->content];
             $messages[] = ['role' => 'user',      'content' => $resultados];
 
-            $respuesta = $cliente->messages->create(
-                model:     $modelo,
-                maxTokens: 4096,
-                system:    $sistema,
-                tools:     $tools,
-                messages:  $messages,
-            );
+            // El presupuesto se vuelve a mirar DENTRO del bucle, no solo al entrar: una sola
+            // pregunta puede encadenar varias llamadas, y es justo el caso en que algo se
+            // descontrola —el modelo pidiendo herramientas sin parar— el que hay que cortar.
+            if ($presupuesto > 0 && chatbotAnthropicGastoAcumulado($pdo) >= $presupuesto) {
+                return "Se agotó el presupuesto del asistente en mitad de esta consulta. "
+                     . "Lo que alcanzó a averiguar no se perdió, pero no puedo terminar de responder. "
+                     . "Un administrador tiene que revisar CHATBOT_PRESUPUESTO_USD.";
+            }
+
+            $respuesta = $llamar($messages);
         }
 
         if ($respuesta->stopReason === 'tool_use') {
