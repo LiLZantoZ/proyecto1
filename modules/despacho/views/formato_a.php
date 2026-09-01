@@ -63,7 +63,7 @@ if (!empty($imagenBD)) {
             <i class="fa-solid fa-magnifying-glass search-icon-productos"></i>
             <input type="text" id="buscador-formato-a" class="search-input-productos"
                    value="<?php echo htmlspecialchars($busqueda); ?>"
-                   placeholder="Buscar por placa, conductor o transportadora...">
+                   placeholder="Buscar por pedido, cliente, destino o placa...">
         </section>
 
         <section class="table-container-productos">

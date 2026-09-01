@@ -66,7 +66,12 @@ $mvSinPlaca = esDespachoNacionales();
                             <label for="mv_capacidad">Capacidad (kg):</label>
                             <input type="number" id="mv_capacidad" name="capacidad_kg" min="1" step="0.01"
                                    placeholder="Ej: 5500" required>
-                            <small class="form-text">
+                            <!-- El margen depende del tipo, así que el aviso NO queda fijo: el JS
+                                 lo reescribe a medida que se escribe el tipo (ver
+                                 actualizarAvisoMargen en scripts_despacho.js). Este texto, con el
+                                 margen por defecto, es el que se ve antes de elegir tipo y el que
+                                 queda si el JS no llega a correr. -->
+                            <small class="form-text" id="mv_aviso_margen">
                                 Se le descuentan <?php echo number_format(margenSeguridadDespachoKg(), 0); ?> kg
                                 de margen al calcular si un pedido entra.
                             </small>
@@ -122,7 +127,7 @@ $mvSinPlaca = esDespachoNacionales();
                                         <td><?php echo htmlspecialchars($v['tipo']); ?></td>
                                         <td class="text-center"><?php echo number_format((float) $v['capacidad_kg'], 0); ?></td>
                                         <td class="text-center dato-destacado">
-                                            <?php echo number_format(capacidadUtilDespacho($v['capacidad_kg']), 0); ?>
+                                            <?php echo number_format(capacidadUtilDespacho($v['capacidad_kg'], $v['tipo']), 0); ?>
                                         </td>
                                         <td class="text-center">
                                             <?php if ((int) $v['activo'] === 1): ?>

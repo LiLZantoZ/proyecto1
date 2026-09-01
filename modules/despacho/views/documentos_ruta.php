@@ -70,7 +70,9 @@ $qsPlaca = $placaSeleccionada !== '' ? '&placa=' . urlencode($placaSeleccionada)
 
 <?php include __DIR__ . '/../../inicio/layout/sidebar.php'; ?>
 
-    <div class="card-productos-container">
+    <!-- La clase "documentos-ruta" la usan las reglas de @media print: acotan a ESTA pantalla el
+         ocultar el encabezado de la app al imprimir, para no tocar las demás. -->
+    <div class="card-productos-container documentos-ruta">
 
         <header class="productos-header">
             <h2>Documentos de Ruta</h2>

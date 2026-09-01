@@ -20,6 +20,7 @@ $rutaFormatoA     = BASE_URL . '/modules/despacho/views/formato_a.php';
 // Cada acción exige su permiso. Las de escritura además validan CSRF.
 $permisoPorAccion = [
     'guardar_programacion' => 'modulo_despacho_programacion',
+    'asignar_ruta'         => 'modulo_despacho_programacion',
     'marcar_despachado'    => 'modulo_despacho_programacion',
     // La flota se administra desde Programación, así que comparte su permiso en vez de inventar uno
     'crear_vehiculo'       => 'modulo_despacho_programacion',
@@ -44,6 +45,8 @@ $permisoPorAccion = [
     'descargar_formato_p_pdf' => 'modulo_despacho_picking',
     'descargar_programacion_pdf' => 'modulo_despacho_programacion',
     'exportar_facturacion' => 'modulo_despacho_facturacion',
+    'totales_facturacion'  => 'modulo_despacho_facturacion',
+    'exportar_pedidos'     => 'modulo_despacho_pedidos',
     'obtener_formato_a'    => 'modulo_despacho_formato_a',
 ];
 if (isset($permisoPorAccion[$accion])) {
@@ -81,6 +84,13 @@ switch ($accion) {
             // documentos de ruta AGRUPAN por placa, así que "wmp 883" y "WMP883" serían dos
             // camiones distintos y el pedido se partiría en dos listas sin que nadie lo note.
             'placa'              => normalizarPlacaVehiculo($_POST['placa'] ?? '') ?: null,
+            // La zona de destino NO se normaliza: es texto libre para leer ("Costa Atlántica"),
+            // no una llave por la que se agrupe nada. Solo se recortan los espacios de sobra.
+            'zona_destino'       => trim($_POST['zona_destino'] ?? '') ?: null,
+            // Día proyectado y cita son texto libre: se guardan tal como se escriben (pedido del
+            // usuario). Solo se recortan los espacios de sobra, igual que la zona de destino.
+            'dia_proyectado'     => trim($_POST['dia_proyectado'] ?? '') ?: null,
+            'cita'               => trim($_POST['cita'] ?? '') ?: null,
             'consecutivo'        => $_POST['consecutivo'] ?? '',
             'observacion'        => trim($_POST['observacion'] ?? '') ?: null,
             'id_vehiculo'        => $_POST['id_vehiculo'] ?? null,
@@ -94,6 +104,52 @@ switch ($accion) {
         } else {
             header("Location: {$rutaProgramacion}?error=bd");
         }
+        exit();
+
+    // -------------------------------------------------------------
+    // Armar una ruta: mismo vehículo + consecutivo 1..N en el orden en que se tildaron
+    // -------------------------------------------------------------
+    case 'asignar_ruta':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { break; }
+
+        // Responde JSON y no redirige: recargar la pantalla entera por cada ruta era justamente
+        // el costo que este flujo viene a sacar del medio.
+        header('Content-Type: application/json');
+
+        // Llegan como "referencia|parte", en el orden en que se tildaron
+        $pedidos = [];
+        foreach ((array) ($_POST['pedidos'] ?? []) as $item) {
+            // Solo texto: si llega un arreglo anidado (formulario mal armado), se descarta en vez
+            // de convertirlo a "Array" y salir a buscar un pedido que no existe.
+            if (!is_string($item)) { continue; }
+            $partes = explode('|', $item, 2);
+            $pedidos[] = ['referencia' => trim($partes[0]), 'parte' => trim($partes[1] ?? '')];
+        }
+
+        // numero_vehiculo y los tres opcionales solo los manda Nacionales: su flota son tipos sin
+        // placa (el camión lo pone el transportador), así que el número se escribe, y la zona, el
+        // día y la cita se ponen una vez para toda la ruta en vez de pedido por pedido.
+        $resultado = asignarRutaEnLote(
+            $pdo,
+            $_POST['id_vehiculo'] ?? 0,
+            $pedidos,
+            $_POST['numero_vehiculo'] ?? null,
+            [
+                'zona_destino'   => $_POST['zona_destino'] ?? null,
+                'dia_proyectado' => $_POST['dia_proyectado'] ?? null,
+                'cita'           => $_POST['cita'] ?? null,
+            ]
+        );
+
+        if (isset($resultado['error'])) {
+            http_response_code(422);
+            echo json_encode($resultado);
+            exit();
+        }
+
+        actualizarDetalleActividad($pdo, $idActividad,
+            "Armó la ruta del vehículo {$resultado['placa']} ({$resultado['ok']} pedido(s))");
+        echo json_encode($resultado);
         exit();
 
     // -------------------------------------------------------------
@@ -123,7 +179,11 @@ switch ($accion) {
             exit();
         }
 
-        $resultado = dividirPedidoPorCapacidad($pdo, $referencia, $vehiculo['capacidad_kg'], $_SESSION['usuario_id'] ?? null);
+        // El tipo va junto con la capacidad: el margen de seguridad depende de él (Turbo y
+        // Sencillo descuentan 600 kg; el resto, 3.000). Ver margenSeguridadDespachoKg().
+        $resultado = dividirPedidoPorCapacidad(
+            $pdo, $referencia, $vehiculo['capacidad_kg'], $_SESSION['usuario_id'] ?? null, $vehiculo['tipo']
+        );
 
         if (isset($resultado['error'])) {
             header("Location: {$rutaProgramacion}?error=bd");
@@ -466,8 +526,49 @@ switch ($accion) {
         exit();
 
     // -------------------------------------------------------------
+    // Exportar Pedidos a Excel — el informe de dos secciones (despachados / pendientes por
+    // consecución de vehículos), con las MISMAS dos bandas que muestra la pantalla.
+    // -------------------------------------------------------------
+    case 'exportar_pedidos':
+        require_once __DIR__ . '/helper_pedidos_xlsx.php';
+
+        $pedidosExport = obtenerPedidosAgrupados($pdo);
+        $bandas = clasificarPedidosPorProgramacion($pdo, $pedidosExport);
+
+        // Día proyectado y cita viven en la programación del viaje, no en el pedido: se pegan acá
+        // para que las dos últimas columnas del informe salgan llenas (ver helper_pedidos_xlsx).
+        foreach (['programados', 'pendientes'] as $banda) {
+            foreach ($bandas[$banda] as $i => $ped) {
+                $prog = $bandas['programacion'][$ped['documento_comercial']] ?? [];
+                $bandas[$banda][$i]['dia_proyectado'] = $prog['dia_proyectado'] ?? null;
+                $bandas[$banda][$i]['cita']           = $prog['cita'] ?? null;
+            }
+        }
+
+        actualizarDetalleActividad($pdo, $idActividad,
+            'Exportó Pedidos a Excel (' . count($bandas['programados']) . ' despachado(s), '
+            . count($bandas['pendientes']) . ' pendiente(s))');
+
+        generarPedidosXlsxDescargable($bandas['programados'], $bandas['pendientes']);
+        exit();
+
+    // -------------------------------------------------------------
     // Exportar Facturación a Excel — la misma tabla que está en pantalla, con su filtro
     // -------------------------------------------------------------
+    // -------------------------------------------------------------
+    // Totales de Facturación al día, para que la pantalla no se quede vieja
+    // -------------------------------------------------------------
+    // La pantalla los consulta cada pocos segundos con los MISMOS filtros que tiene puestos, así
+    // lo que se ve arriba coincide siempre con lo que saldría al exportar. Es una sola consulta
+    // agregada (~5 ms), por eso se puede preguntar seguido sin que moleste.
+    case 'totales_facturacion':
+        header('Content-Type: application/json');
+        echo json_encode(totalesFacturacion($pdo, [
+            'busqueda' => trim($_GET['busqueda'] ?? ''),
+            'placa'    => trim($_GET['placa'] ?? ''),
+        ]));
+        exit();
+
     case 'exportar_facturacion':
         require_once __DIR__ . '/../../config/helper_xlsx.php';
 
@@ -490,24 +591,30 @@ switch ($accion) {
                 (float) $f['unidades'],
                 (float) $f['venta'],
                 $f['vendedor'] ?? '',
-                $f['medio_pago'] ?? '',
+                $f['lote'] ?? '',
                 $f['peso_producto'] !== null ? (float) $f['peso_producto'] : '',
-                $f['embalaje'] !== null ? (float) $f['embalaje'] : '',
-                (float) $f['cajas'],
+                (float) $f['cu_p'],
+                (float) $f['total_caja'],
                 (float) $f['peso'],
                 $f['zona'] ?? '',
                 $f['municipio'] ?? '',
                 $f['barrio'] ?? '',
                 $f['razon_social'] ?? '',
-                $f['vencimiento_cliente'] ?? '',
                 $f['placa'] ?? '',
                 $f['secuencia'] !== null ? (int) $f['secuencia'] : '',
                 $f['observaciones'] ?? '',
+                $f['pasillo'] ?? '',
+                !empty($f['fecha_vencimiento']) ? date('d/m/Y', strtotime($f['fecha_vencimiento'])) : '',
+                $f['vencimiento_cliente'] ?? '',
+                $f['embalaje'] !== null ? (float) $f['embalaje'] : '',
+                (float) $f['cajas'],
                 $f['cajas_por_estiba'] !== null ? (float) $f['cajas_por_estiba'] : '',
+                (float) $f['estibas_x_caja'],
                 (float) $f['estibas_completas'],
                 (float) $f['saldos'],
                 (float) $f['estibas'],
                 $f['ubicacion'] ?? '',
+                $f['posicion'] ?? '',
             ];
         }
 
@@ -520,18 +627,22 @@ switch ($accion) {
             'facturacion_' . date('Y-m-d_His') . '.xlsx',
             'Facturacion',
             'Facturación',
+            // Mismas 34 columnas y mismo orden que la tabla en pantalla (ver facturacion.php).
             ['Fecha Documento', 'Fecha Liberación', 'Documento Comercial', 'Solicitante', 'Nombre 1',
-             'Material', 'Denominación', 'Cantidad', 'Venta', 'Vendedor', 'M. Pago',
-             'Peso Producto', 'Embalaje', 'Cajas', 'Total/Peso',
-             'Zona', 'Municipio', 'Barrio', 'Razón Social', 'Vencimiento',
+             'Material', 'Denominación', 'Cantidad', 'Venta', 'Vendedor', 'Lote',
+             'Peso Producto', 'C/U P', 'Total/Caja', 'Total/Peso',
+             'Zona', 'Municipio', 'Barrio', 'Razón Social',
              'Placa', 'Secuencia', 'Observaciones',
-             'Cajas x Estiba', 'Estibas Completas', 'Saldos', 'Estibas', 'Ubicación'],
+             'Pasillo', 'Fecha de Vencimiento', 'Vencimiento', 'Unidades por Caja', 'Cantidad Cajas',
+             'Cajas x Estiba', 'Estibas x Caja', 'Estibas Completas', 'Saldos', 'Estibas',
+             'Ubicación', 'Posición'],
             $filasFact,
             __DIR__ . '/../../assets/img/logonutrium.png',
             [0 => 14, 1 => 14, 2 => 20, 3 => 14, 4 => 30, 5 => 12, 6 => 38, 7 => 12, 8 => 14,
-             9 => 22, 10 => 10, 11 => 13, 12 => 11, 13 => 10, 14 => 12, 15 => 22, 16 => 18,
-             17 => 22, 18 => 32, 19 => 18, 20 => 12, 21 => 11, 22 => 24, 23 => 13, 24 => 17,
-             25 => 10, 26 => 10, 27 => 14]
+             9 => 22, 10 => 10, 11 => 13, 12 => 10, 13 => 11, 14 => 12, 15 => 22, 16 => 18,
+             17 => 22, 18 => 32, 19 => 12, 20 => 11, 21 => 24, 22 => 10, 23 => 19, 24 => 18,
+             25 => 17, 26 => 15, 27 => 13, 28 => 13, 29 => 17, 30 => 10, 31 => 10,
+             32 => 14, 33 => 14]
         );
         exit();
 
@@ -609,6 +720,11 @@ switch ($accion) {
         header('Content-Type: application/json');
         $id = (int) ($_GET['id'] ?? 0);
         $registro = $id > 0 ? obtenerFormatoAPorId($pdo, $id) : null;
+        if ($registro) {
+            // Se resuelve acá y no en el JS para que la hoja de pantalla y la del PDF salgan
+            // siempre iguales (ver claseVehiculoFormatoA en el modelo).
+            $registro['clase_vehiculo'] = claseVehiculoFormatoA($registro);
+        }
         echo json_encode($registro ?: ['error' => 'No encontrado']);
         exit();
 

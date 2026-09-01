@@ -4,15 +4,18 @@
 // (hora de inicio, hora final y firma) van VACÍAS a propósito: se llenan a mano en la entrega,
 // igual que en la hoja. Por eso esta pestaña está pensada para imprimirse.
 // Espera $ruta, $placaSeleccionada y $placasProgramadas del archivo que lo incluye.
+//
+// En la hoja impresa este papel NO se llama "planilla": el encabezado dice SEGUIMIENTO ENTREGAS.
+// La pestaña sigue diciendo "Planilla" porque así lo nombra la gente de despacho; el nombre
+// formal aparece en el papel, que es donde importa.
+$tituloDocumento = 'SEGUIMIENTO ENTREGAS';
+$placaDocumento  = $placaSeleccionada;
+include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
 <section class="planilla-cabecera">
     <div class="planilla-campo">
         <span class="planilla-rotulo">FECHA RUTA</span>
         <span class="planilla-valor"><?php echo date('d/m/Y'); ?></span>
-    </div>
-    <div class="planilla-campo">
-        <span class="planilla-rotulo">PLACA</span>
-        <span class="planilla-valor"><?php echo htmlspecialchars($placaSeleccionada); ?></span>
     </div>
 </section>
 
@@ -39,6 +42,14 @@
                         <td></td>
                     </tr>
                 <?php endforeach; ?>
+                <!-- La hoja cierra con "Total general" aunque no sume nada: le da un borde al
+                     bloque de firmas para que no quede la última fila abierta. -->
+                <tr class="fila-total-picking">
+                    <td colspan="2"><strong>Total general</strong></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                </tr>
             <?php else: ?>
                 <tr>
                     <td colspan="5" class="sin-registros">
