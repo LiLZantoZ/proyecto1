@@ -18,7 +18,10 @@ body {
     background-color: #2e7d32;   /* respaldo si la foto no carga */
     background-image:
         linear-gradient(rgba(27, 61, 25, 0.82), rgba(27, 61, 25, 0.82)),
-        url('../../assets/img/bodega_racks.jpg');
+        /* La ruta es relativa a ESTE archivo (assets/css/partes/), no a la página que lo carga.
+           Cuando todo esto vivía en assets/css/style.css eran dos niveles ('../../assets/img/');
+           al bajar un directorio pasaron a ser dos hasta assets/ y de ahí a img/. */
+        url('../../img/bodega_racks.jpg');
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
