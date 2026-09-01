@@ -1,0 +1,208 @@
+<?php
+require_once __DIR__ . '/../../config/config.php';
+
+// chatbot_config.php lleva la clave de API, así que NO está en el repositorio (ver
+// .gitignore). En una copia recién clonada el archivo no existe: en vez de una página
+// en blanco por el fatal error del require, se avisa qué falta y cómo resolverlo.
+if (!file_exists(__DIR__ . '/../../config/chatbot_config.php')) {
+    define('CHATBOT_CONFIG_FALTANTE', true);
+    define('CHATBOT_API_KEY', '');
+    define('CHATBOT_API_URL', '');
+    define('CHATBOT_MODELO', '');
+    define('CHATBOT_LIMITE_HISTORIAL', 8);
+} else {
+    require_once __DIR__ . '/../../config/chatbot_config.php';
+}
+require_once __DIR__ . '/herramientas_chatbot.php';
+
+function chatbotGuardarMensaje(PDO $pdo, int $idUsuario, string $rol, string $mensaje): int {
+    $stmt = $pdo->prepare("
+        INSERT INTO chatbot_mensajes (id_usuario, rol, mensaje)
+        VALUES (:id_usuario, :rol, :mensaje)
+    ");
+    $stmt->execute([
+        ':id_usuario' => $idUsuario,
+        ':rol'        => $rol,
+        ':mensaje'    => $mensaje,
+    ]);
+    return (int) $pdo->lastInsertId();
+}
+
+function chatbotObtenerHistorial(PDO $pdo, int $idUsuario, int $limite = CHATBOT_LIMITE_HISTORIAL): array {
+    $stmt = $pdo->prepare("
+        SELECT rol, mensaje, fecha
+        FROM chatbot_mensajes
+        WHERE id_usuario = :id_usuario
+        ORDER BY fecha DESC, id_mensaje DESC
+        LIMIT :limite
+    ");
+    $stmt->bindValue(':id_usuario', $idUsuario, PDO::PARAM_INT);
+    $stmt->bindValue(':limite', $limite, PDO::PARAM_INT);
+    $stmt->execute();
+    $filas = $stmt->fetchAll();
+    return array_reverse($filas);
+}
+
+function chatbotLimpiarHistorial(PDO $pdo, int $idUsuario): void {
+    $stmt = $pdo->prepare("DELETE FROM chatbot_mensajes WHERE id_usuario = :id_usuario");
+    $stmt->execute([':id_usuario' => $idUsuario]);
+}
+
+function chatbotEnviarMensajeIA(PDO $pdo, string $mensajeUsuario, array $historial, string $nombreUsuario, string $rolUsuario): ?string {
+    if (defined('CHATBOT_CONFIG_FALTANTE')) {
+        return "Falta el archivo config/chatbot_config.php. Copiá config/chatbot_config.example.php con ese nombre y pegá la clave de API adentro.";
+    }
+    if (CHATBOT_API_KEY === '') {
+        return "El chatbot no está configurado. El administrador debe agregar una clave de API en config/chatbot_config.php";
+    }
+
+    $sistemaPrompt = <<<PROMPT
+Eres NutriBot, asistente del sistema de bodega Nutrium Santos. Respondes en español, breve y profesional.
+Usuario: {$nombreUsuario} (rol: {$rolUsuario}).
+
+Usa las herramientas para consultar datos reales; nunca inventes información.
+
+ESCRITURA (crear_producto, editar_producto, agregar_producto_posicion, retirar_producto_posicion):
+describe primero lo que harás y pregunta "¿Confirmar?". Ejecuta solo tras un sí explícito.
+
+NUNCA declares que una acción se completó si no ejecutaste la herramienta y esta devolvió un
+resultado exitoso. Si devuelve un error, una falta de permiso o un aviso de cupo, dilo tal cual:
+"no se pudo, porque X". Decir "listo" sobre una acción que falló es el peor error posible, porque
+el usuario cree que el dato quedó guardado. Reporta el fallo aunque el usuario ya haya confirmado.
+
+Responde solo sobre bodega y logística. Sé conciso salvo que la respuesta requiera una lista.
+Elige la herramienta más específica: llama pocas herramientas por respuesta, no todas las que existan.
+
+PERMISOS: las herramientas que recibes ya están recortadas según el rol de este usuario.
+Si te piden algo para lo que no tienes herramienta, responde que su rol no tiene acceso a esa
+información y que lo consulte con un administrador. No inventes el dato ni uses otra herramienta
+para rodear la restricción.
+PROMPT;
+
+    $messages = [['role' => 'system', 'content' => $sistemaPrompt]];
+    foreach ($historial as $msg) {
+        $messages[] = ['role' => $msg['rol'], 'content' => $msg['mensaje']];
+    }
+    $messages[] = ['role' => 'user', 'content' => $mensajeUsuario];
+
+    $tools = chatbotObtenerHerramientas();
+    $maxIteraciones = 5;
+
+    for ($i = 0; $i < $maxIteraciones; $i++) {
+        $respuesta = _chatbotLlamarAPI($messages, $tools);
+        if ($respuesta === null) return null;
+        if (isset($respuesta['error'])) return $respuesta['error'];
+
+        $choice  = $respuesta['choices'][0] ?? [];
+        $message = $choice['message'] ?? [];
+
+        if (!empty($message['tool_calls'])) {
+            $messages[] = $message;
+
+            foreach ($message['tool_calls'] as $tc) {
+                $fnName = $tc['function']['name'] ?? '';
+                $fnArgs = json_decode($tc['function']['arguments'] ?? '{}', true) ?: [];
+                $resultado = herramientaEjecutar($pdo, $fnName, $fnArgs);
+
+                // El resultado se queda en el historial de la conversación durante
+                // todo el loop, así que un listado largo se cobra en cada iteración.
+                if (mb_strlen($resultado) > 3000) {
+                    $resultado = mb_substr($resultado, 0, 3000)
+                        . "\n[...resultado recortado. Pide al usuario que acote la búsqueda si necesita ver más.]";
+                }
+
+                $messages[] = [
+                    'role'         => 'tool',
+                    'tool_call_id' => $tc['id'],
+                    'content'      => $resultado,
+                ];
+            }
+            continue;
+        }
+
+        return $message['content'] ?? 'No se recibió respuesta del modelo.';
+    }
+
+    return 'Se alcanzó el límite de iteraciones. Intenta reformular tu pregunta.';
+}
+
+function _chatbotLlamarAPI(array $messages, array $tools): ?array {
+    $payload = [
+        'model'       => CHATBOT_MODELO,
+        'messages'    => $messages,
+        // Groq cuenta max_tokens dentro del límite de 8.000 TPM del plan gratis,
+        // así que un valor alto provoca 429 aunque la respuesta salga corta.
+        'max_tokens'  => 700,
+        'temperature' => 0.4,
+    ];
+    if ($tools) {
+        $payload['tools'] = $tools;
+        $payload['tool_choice'] = 'auto';
+    }
+
+    $maxIntentos = 4;
+
+    for ($intento = 1; $intento <= $maxIntentos; $intento++) {
+        $ch = curl_init(CHATBOT_API_URL);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_HTTPHEADER     => [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . CHATBOT_API_KEY,
+            ],
+            CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            CURLOPT_TIMEOUT    => 60,
+        ]);
+
+        $resp     = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error    = curl_error($ch);
+        curl_close($ch);
+
+        if ($error) {
+            error_log("Chatbot cURL error: $error");
+            return ['error' => 'Error de conexión con el servicio de IA. Intenta de nuevo.'];
+        }
+
+        if ($httpCode === 200) {
+            return json_decode($resp, true);
+        }
+
+        // 429 = límite de tokens por minuto. Groq indica cuánto esperar, pero la
+        // ventana es deslizante: si varias consultas caen juntas hay que esperar
+        // más que lo sugerido, así que el margen crece en cada reintento.
+        if ($httpCode === 429 && $intento < $maxIntentos) {
+            $espera = _chatbotSegundosDeEspera($resp) * $intento;
+            usleep((int) (min($espera, 20.0) * 1_000_000));
+            continue;
+        }
+
+        error_log("Chatbot API HTTP $httpCode: $resp");
+
+        if ($httpCode === 429) {
+            return ['error' => 'El asistente está recibiendo muchas consultas en este momento. Espera unos segundos y vuelve a intentar.'];
+        }
+        return ['error' => "El servicio de IA respondió con un error (código $httpCode)."];
+    }
+
+    return ['error' => 'No se pudo contactar el servicio de IA. Intenta de nuevo.'];
+}
+
+/**
+ * Extrae del mensaje de error de Groq cuántos segundos hay que esperar
+ * ("Please try again in 967.5ms" / "in 1.7325s"). Devuelve un valor por
+ * defecto conservador si no lo encuentra.
+ */
+function _chatbotSegundosDeEspera(string $resp): float {
+    $data = json_decode($resp, true);
+    $mensaje = $data['error']['message'] ?? '';
+
+    if (preg_match('/try again in ([\d.]+)(ms|s)/i', $mensaje, $m)) {
+        $valor = (float) $m[1];
+        $segundos = strtolower($m[2]) === 'ms' ? $valor / 1000 : $valor;
+        return $segundos + 0.5;
+    }
+
+    return 3.0;
+}

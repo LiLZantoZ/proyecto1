@@ -47,7 +47,15 @@ final class HttpClient {
         return $this->ejecutar('POST', $ruta, $datos, $headers);
     }
 
-    private function ejecutar(string $metodo, string $ruta, array $datos = [], array $headers = []): HttpResponse {
+    // POST con cuerpo JSON, como el que manda el widget del chatbot. Es un caso distinto del
+    // post() de arriba: con Content-Type: application/json PHP NO llena $_POST, así que el
+    // token CSRF viaja dentro del propio JSON y lo lee tokenCSRFRecibido() (config/csrf.php).
+    public function postJson(string $ruta, array $datos, array $headers = []): HttpResponse {
+        $headers[] = 'Content-Type: application/json';
+        return $this->ejecutar('POST', $ruta, $datos, $headers, true);
+    }
+
+    private function ejecutar(string $metodo, string $ruta, array $datos = [], array $headers = [], bool $comoJson = false): HttpResponse {
         $ch = curl_init(TEST_BASE_URL . $ruta);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
@@ -64,7 +72,9 @@ final class HttpClient {
 
         if ($metodo === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($datos));
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $comoJson
+                ? json_encode($datos, JSON_UNESCAPED_UNICODE)
+                : http_build_query($datos));
         }
 
         $respuestaCompleta = curl_exec($ch);
