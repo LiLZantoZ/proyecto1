@@ -14,11 +14,18 @@
 // El código habla el formato de la API de OpenAI, así que sirve cualquier proveedor
 // compatible: solo hay que cambiar las tres constantes de abajo, nada de código.
 //
+
 // En producción conviene definir las variables de entorno (CHATBOT_API_KEY, etc.)
 // en vez de pegar la clave acá.
 //
 // ─────────────────────────────────────────────────────────────────────────────
-// PROVEEDOR ACTIVO: descomentar UNO de los bloques.
+// PROVEEDOR ACTIVO:  ★ OPCIÓN C · Claude (Anthropic) ★   — más abajo
+//
+// Lo único que falta para que funcione es pegar la clave en CHATBOT_ANTHROPIC_API_KEY.
+// Comprobalo después con:  php scripts/probar_proveedor_chatbot.php
+//
+// Las opciones A (Gemini) y B (Groq) quedan documentadas por si hay que volver a ellas.
+// Sus notas de límites siguen abajo porque son datos medidos que costó averiguar.
 // ─────────────────────────────────────────────────────────────────────────────
 //
 // ⚠ EL LÍMITE QUE MUERDE ES EL DE PETICIONES POR DÍA (RPD), y es POR MODELO.
@@ -63,26 +70,28 @@
 // Para ver qué modelos tiene habilitada la cuenta y sus límites reales:
 //   php scripts/probar_proveedor_chatbot.php
 //
-define('CHATBOT_API_KEY', getenv('CHATBOT_API_KEY') ?: 'PEGA-AQUI-TU-CLAVE-DE-GEMINI');
+define('CHATBOT_API_KEY', getenv('CHATBOT_API_KEY') ?: '');  // sin usar: el proveedor activo es Claude
 define('CHATBOT_API_URL', getenv('CHATBOT_API_URL') ?: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
 define('CHATBOT_MODELO',  getenv('CHATBOT_MODELO')  ?: 'gemini-3.5-flash-lite');
 
-// ── OPCIÓN C · Claude (Anthropic) — IMPLEMENTADA PERO DESACTIVADA ───────────
+// ── OPCIÓN C · Claude (Anthropic) — ★ PROVEEDOR ACTIVO ★ ───────────────────
 //
 // Claude NO habla el formato de las tres constantes de arriba, así que tiene su propio camino
 // en modules/chatbot/proveedor_anthropic.php. Las 23 herramientas y el prompt del sistema son
 // los mismos; solo cambia la forma de la petición.
 //
-// Para encenderlo, descomentar estas dos líneas:
+define('CHATBOT_PROVEEDOR', 'anthropic');
+define('CHATBOT_ANTHROPIC_MODELO', 'claude-opus-5');
+
+// ▼▼▼ PEGÁ TU CLAVE DE CLAUDE ACÁ (reemplazá el texto entre comillas) ▼▼▼
+//     Se saca de https://console.anthropic.com — empieza por sk-ant-
+//     Mejor todavía: dejá esta línea como está y definí la variable de entorno
+//     ANTHROPIC_API_KEY, así la clave no vive dentro de un archivo del proyecto.
+define('CHATBOT_ANTHROPIC_API_KEY', 'PEGA-AQUI-TU-CLAVE-DE-CLAUDE');
 //
-// define('CHATBOT_PROVEEDOR', 'anthropic');
-// define('CHATBOT_ANTHROPIC_MODELO', 'claude-opus-5');
-//
-// Y poner la clave, en cualquiera de las dos formas (la variable de entorno es preferible: así
-// la clave no vive dentro de un archivo del proyecto):
-//
-//   · variable de entorno   ANTHROPIC_API_KEY=sk-ant-...
-//   · o acá                 define('CHATBOT_ANTHROPIC_API_KEY', 'sk-ant-...');
+// Si preferís la variable de entorno: definí ANTHROPIC_API_KEY y dejá la constante de arriba
+// con el texto de relleno — el código mira primero la constante y, si es el relleno o está
+// vacía, usa la variable de entorno. Después de definirla hay que REINICIAR APACHE.
 //
 // La clave se saca de https://console.anthropic.com — es un producto DISTINTO de la suscripción
 // Claude Pro/Max, que no da acceso a la API y no descuenta nada de esto.

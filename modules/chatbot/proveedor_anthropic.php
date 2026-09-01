@@ -31,8 +31,19 @@ use Anthropic\Messages\ToolUseBlock;
 // A diferencia de Gemini, acá NO hay plan gratuito: se paga por uso desde la primera consulta.
 const CHATBOT_ANTHROPIC_MODELO_POR_DEFECTO = 'claude-opus-5';
 
+// El texto que trae la configuración de fábrica en el lugar de la clave. Se trata como "no hay
+// clave" para que, si alguien no la reemplazó, el chatbot lo diga con todas las letras en vez de
+// mandarle a Anthropic la cadena de relleno y devolver un error de autenticación que no explica
+// nada.
+const CHATBOT_ANTHROPIC_CLAVE_DE_RELLENO = 'PEGA-AQUI-TU-CLAVE-DE-CLAUDE';
+
 function _chatbotAnthropicClave(): string {
-    if (defined('CHATBOT_ANTHROPIC_API_KEY') && CHATBOT_ANTHROPIC_API_KEY !== '') {
+    // La constante manda; si trae el relleno o está vacía, se busca en el entorno. Ese orden
+    // permite dejar el archivo tal cual y configurar la clave por variable de entorno, que es
+    // lo recomendable: así no vive dentro de un archivo del proyecto.
+    if (defined('CHATBOT_ANTHROPIC_API_KEY')
+        && CHATBOT_ANTHROPIC_API_KEY !== ''
+        && CHATBOT_ANTHROPIC_API_KEY !== CHATBOT_ANTHROPIC_CLAVE_DE_RELLENO) {
         return CHATBOT_ANTHROPIC_API_KEY;
     }
     return (string) (getenv('ANTHROPIC_API_KEY') ?: '');
@@ -65,8 +76,10 @@ function _chatbotHerramientasParaAnthropic(): array {
 function chatbotEnviarMensajeAnthropic(PDO $pdo, string $mensajeUsuario, array $historial, string $nombreUsuario, string $rolUsuario): ?string {
     $clave = _chatbotAnthropicClave();
     if ($clave === '') {
-        return "El chatbot está configurado para usar Claude pero falta la clave. Definí la variable "
-             . "de entorno ANTHROPIC_API_KEY, o CHATBOT_ANTHROPIC_API_KEY en config/chatbot_config.php.";
+        return "Falta la clave de Claude. Pegala en config/chatbot_config.php, en la línea que dice "
+             . "CHATBOT_ANTHROPIC_API_KEY (se saca de console.anthropic.com), o definí la variable de "
+             . "entorno ANTHROPIC_API_KEY y reiniciá Apache. Para comprobar que quedó bien: "
+             . "php scripts/probar_proveedor_chatbot.php";
     }
 
     $cliente = new Client(apiKey: $clave);
