@@ -27,4 +27,12 @@ if ($verificacion === false) {
 
 require_once __DIR__ . '/Support/HttpClient.php';
 require_once __DIR__ . '/Support/TestDataFactory.php';
+
+// Barrido de arranque: si una corrida anterior se cortó a la mitad (Ctrl+C, un fatal, o una
+// prueba que rompió algo a propósito para comprobar que la suite lo detecta), sus datos
+// 'test_auto_' quedaron en la base y pueden hacer fallar a las de ahora — por ejemplo, dos
+// filas de corte de prueba donde la nueva espera una sola. Todo lo que lleva ese prefijo es
+// desechable por definición, así que se limpia antes de empezar en vez de dejar la basura
+// esperando a que alguien se dé cuenta.
+TestDataFactory::limpiarTodo($pdo);
 ?>
