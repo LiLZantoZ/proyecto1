@@ -321,57 +321,240 @@ body {
 
 /* =========================================
    ESTILOS PARA EL FORMULARIO DE LOGIN
-   ========================================= */
-/* Tarjeta principal del login */
+   =========================================
+   Dos columnas, igual que la portada: a la izquierda un panel con la foto de la bodega, a la
+   derecha el formulario. Las dos pantallas de entrada comparten el mismo recurso a propósito —
+   pasar de una a la otra no tiene que sentirse como cambiar de sistema. */
+
 .login-box {
     background-color: #ffffff;
-    padding: 40px;
-    border-radius: 8px;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    border-radius: 18px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .22);
+    overflow: hidden;
     width: 100%;
-    max-width: 400px;
-    text-align: center;
+    max-width: 800px;
     margin: 24px 0;   /* mismo criterio que .main-container */
+
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    align-items: stretch;
+}
+
+/* ── Panel visual (columna izquierda) ──────────────────────────────────────── */
+
+/* La foto es la de la estantería, que es VERTICAL (1200x1600): en una columna alta se recorta
+   poco, a diferencia de las apaisadas, que perderían la mitad de la imagen. El degradado verde
+   encima no es decorativo — sin él, el texto blanco no tiene contraste sobre los amarillos del
+   racking. */
+.login-panel {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    padding: 30px 26px;
+    background-image:
+        linear-gradient(rgba(20, 48, 19, .55), rgba(20, 48, 19, .88)),
+        url('../../img/bodega_estanteria.jpg');
+    background-size: cover;
+    background-position: center;
+}
+
+.login-panel-contenido {
+    color: #ffffff;
+}
+
+/* El wordmark viene con fondo blanco, así que va en su propia pastilla en vez de suelto sobre
+   la foto, donde quedaría un rectángulo blanco flotando. */
+.login-panel-marca {
+    display: block;
+    width: 132px;
+    height: auto;
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 7px 10px;
+    margin-bottom: 18px;
+}
+
+.login-panel-titulo {
+    margin: 0 0 6px;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.login-panel-texto {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, .8);
+}
+
+/* ── Formulario (columna derecha) ──────────────────────────────────────────── */
+
+.login-formulario {
+    padding: 40px 38px;
+    text-align: center;
 }
 
 .login-box h2 {
-    color: #333;
-    margin-bottom: 10px;
+    color: #1f3d20;
+    margin: 4px 0 4px;
+    font-size: 24px;
 }
 
-.login-box p {
-    color: #777;
-    margin-bottom: 30px;
+.login-subtitulo {
+    color: #6b7d6c;
+    margin: 0 0 26px;
     font-size: 14px;
 }
 
-/* Contenedor de los campos de texto */
+/* Aviso de error. Antes llevaba los estilos escritos en el atributo style del propio div. */
+.login-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    background-color: #fdecea;
+    color: #a1291f;
+    border: 1px solid #f6cdc8;
+    border-radius: 8px;
+    padding: 11px 14px;
+    margin-bottom: 18px;
+    font-size: 13.5px;
+    line-height: 1.4;
+    text-align: left;
+}
+
+.login-error i {
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+/* ── Campos ────────────────────────────────────────────────────────────────── */
+
 .input-group {
-    margin-bottom: 20px;
+    margin-bottom: 18px;
     text-align: left;
 }
 
 .input-group label {
     display: block;
-    margin-bottom: 8px;
-    color: #555;
-    font-weight: bold;
+    margin-bottom: 7px;
+    color: #4a5a4b;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+/* El icono va DENTRO del campo (posicionado), no antes: así el campo sigue ocupando todo el
+   ancho y el icono no le roba espacio al texto que se escribe. */
+.campo-con-icono {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.campo-con-icono > i {
+    position: absolute;
+    left: 14px;
+    color: #9aab9b;
+    font-size: 14px;
+    pointer-events: none;   /* que un clic sobre el icono enfoque el campo, no lo bloquee */
+    transition: color .18s ease;
 }
 
 .input-group input {
     width: 100%;
-    padding: 12px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    font-size: 16px;
-    transition: border-color 0.3s;
+    padding: 12px 14px 12px 40px;   /* el 40 de la izquierda deja lugar al icono */
+    border: 1px solid #d5dfd6;
+    border-radius: 9px;
+    font-size: 15px;
+    background: #fbfcfb;
+    transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
 }
 
-/* Borde verde al enfocar el campo */
+.input-group input::placeholder {
+    color: #a8b4a9;
+}
+
 .input-group input:focus {
-    border-color: #2e7d32; 
+    border-color: #2e7d32;
+    background: #ffffff;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, .13);
+}
+
+.campo-con-icono:focus-within > i {
+    color: #2e7d32;
+}
+
+/* El campo de contraseña deja lugar al botón del ojo, a la derecha */
+#password {
+    padding-right: 44px;
+}
+
+.btn-ver-clave {
+    position: absolute;
+    right: 6px;
+    background: none;
+    border: none;
+    padding: 8px 10px;
+    cursor: pointer;
+    color: #9aab9b;
+    font-size: 14px;
+    border-radius: 6px;
+    line-height: 1;
+}
+
+.btn-ver-clave:hover,
+.btn-ver-clave:focus-visible {
+    color: #2e7d32;
+    background: #eef5ef;
     outline: none;
 }
+
+.aviso-mayusculas {
+    margin: 7px 0 0;
+    font-size: 12px;
+    color: #b26a00;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Sin esta regla el aviso se ve SIEMPRE. El atributo `hidden` esconde un elemento con un
+   `display: none` que viene de la hoja del navegador, y cualquier `display` puesto en la hoja
+   del sitio —el `flex` de acá arriba— le gana por especificidad. Pasa con todo elemento que use
+   `hidden` y a la vez tenga un display declarado. */
+.aviso-mayusculas[hidden] {
+    display: none;
+}
+
+/* Por debajo de 760px la tarjeta pasa a una columna y el panel se acuesta arriba como una banda
+   baja: apilado a altura completa dejaría el formulario —lo único que hay que usar— fuera de la
+   primera pantalla. En teléfono se oculta del todo, porque el logo del formulario ya identifica
+   la marca y ahí el espacio vertical es lo más escaso. */
+@media (max-width: 760px) {
+    .login-box {
+        grid-template-columns: 1fr;
+        max-width: 440px;
+    }
+
+    .login-panel {
+        align-items: center;
+        padding: 22px 24px;
+        min-height: 130px;
+    }
+
+    .login-panel-marca  { width: 108px; margin-bottom: 12px; }
+    .login-panel-titulo { font-size: 17px; }
+    .login-formulario   { padding: 32px 28px; }
+}
+
+@media (max-width: 480px) {
+    .login-panel      { display: none; }
+    .login-formulario { padding: 28px 22px; }
+}
+
+/* ── Botones ───────────────────────────────────────────────────────────────── */
+/* (Los de .btn-login y .btn-back siguen más abajo, en su propia sección.) */
 
 /* =========================================
    OCULTAR LAS FLECHAS DEL TIPO NUMBER 
@@ -388,37 +571,78 @@ input[type="number"]::-webkit-outer-spin-button {
    ========================================= */
 .btn-login {
     width: 100%;
-    padding: 12px;
+    padding: 13px;
+    margin-top: 6px;
     background-color: #2e7d32;
     color: white;
     border: none;
-    border-radius: 4px;
-    font-size: 16px;
+    border-radius: 9px;
+    font-size: 15px;
     cursor: pointer;
-    font-weight: bold;
-    transition: background-color 0.3s;
+    font-weight: 700;
+    font-family: inherit;
+    box-shadow: 0 4px 12px rgba(46, 125, 50, .26);
+    transition: background-color .2s ease, box-shadow .2s ease, transform .1s ease;
 }
 
-.btn-login:hover {
+.btn-login:hover:not(:disabled) {
     background-color: #1b5e20;
+    box-shadow: 0 6px 16px rgba(46, 125, 50, .34);
 }
 
+.btn-login:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+/* Mientras se envía: el botón queda inerte y lo dice. Sin esto, un doble clic manda el
+   formulario dos veces y el segundo envío cuenta como intento fallido contra el límite de 5. */
+.btn-login:disabled {
+    cursor: default;
+    opacity: .75;
+    box-shadow: none;
+}
+
+.btn-login.cargando .btn-login-texto::after {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-left: 8px;
+    vertical-align: -1px;
+    border: 2px solid rgba(255, 255, 255, .45);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: girar-boton .7s linear infinite;
+}
+
+@keyframes girar-boton {
+    to { transform: rotate(360deg); }
+}
+
+/* Volver es un ENLACE, no un botón: lleva a otra pantalla, no ejecuta nada. Por eso hay que
+   devolverle a mano el aspecto de botón (display, alineado y sin subrayado). */
 .btn-back {
+    display: block;
     width: 100%;
-    padding: 12px;
+    padding: 11px;
     background-color: transparent;
     color: #2e7d32;
-    border: 2px solid #2e7d32;
-    border-radius: 4px;
-    font-size: 16px;
+    border: 1px solid #cfdcd0;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: inherit;
+    text-align: center;
+    text-decoration: none;
     cursor: pointer;
-    font-weight: bold;
-    margin-top: 15px;
-    transition: all 0.3s ease;
+    margin-top: 10px;
+    transition: background-color .2s ease, border-color .2s ease;
 }
 
-.btn-back:hover {
-    background-color: #2e7d32;
-    color: white;
+.btn-back:hover,
+.btn-back:focus-visible {
+    background-color: #eef5ef;
+    border-color: #2e7d32;
+    outline: none;
 }
 

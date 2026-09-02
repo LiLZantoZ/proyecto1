@@ -77,49 +77,132 @@ switch ($error) {
 
     <div class="login-box">
 
-        <!-- Misma identidad que la pantalla de selección de rol, para que el paso de una a otra no
-             se sienta como cambiar de sistema. -->
-        <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_logo_lema.jpg"
-             alt="Nutrium — ¡Alimentos para disfrutar más la vida!" class="marca-logo-lema">
+        <!-- Panel visual. Mismo recurso de dos columnas que la portada, para que pasar de una
+             pantalla a la otra no se sienta como cambiar de sistema. La foto es la de la
+             estantería, que es vertical (1200x1600) y por eso llena esta columna sin recortarse
+             de forma rara, a diferencia de las apaisadas. -->
+        <aside class="login-panel">
+            <div class="login-panel-contenido">
+                <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_wordmark_verde.jpg"
+                     alt="Nutrium" class="login-panel-marca">
+                <p class="login-panel-titulo">Sistema de Bodegas</p>
+                <p class="login-panel-texto">
+                    Posiciones, inventario y despacho, en un solo lugar.
+                </p>
+            </div>
+        </aside>
 
-        <h2>Iniciar Sesión</h2>
-        <p>Ingrese sus credenciales para continuar</p>
+        <div class="login-formulario">
+            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_logo_lema.jpg"
+                 alt="Nutrium — ¡Alimentos para disfrutar más la vida!" class="marca-logo-lema">
 
-        <!-- 1. Añadir autocomplete="off" al form -->
-        <form action="<?php echo BASE_URL; ?>/modules/login/controller/UsuarioController.php" method="POST" autocomplete="off">
-            
-            <?php if (!empty($mensajeError)): ?>
-                <div style="background-color:#fdecea; color:#d32f2f; border:1px solid #f5c6cb; border-radius:6px; padding:10px 14px; margin-bottom:16px; font-size:14px; text-align:center;">
-                    <?php echo htmlspecialchars($mensajeError); ?>
+            <h2>Iniciar Sesión</h2>
+            <p class="login-subtitulo">Ingresá tus credenciales para continuar</p>
+
+            <!-- autocomplete="off" para que el navegador no ofrezca la cédula de otra persona:
+                 estas pantallas se usan en equipos compartidos de bodega. -->
+            <form action="<?php echo BASE_URL; ?>/modules/login/controller/UsuarioController.php" method="POST" autocomplete="off" id="formLogin">
+
+                <?php if (!empty($mensajeError)): ?>
+                    <!-- El aviso llevaba los estilos escritos en el propio atributo style. Ahora
+                         están en la hoja, con su icono, como el resto del sistema. -->
+                    <div class="login-error" role="alert">
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        <span><?php echo htmlspecialchars($mensajeError); ?></span>
+                    </div>
+                <?php endif; ?>
+
+                <?php campoCSRF(); ?>
+
+                <div class="input-group">
+                    <label for="cedula">Cédula</label>
+                    <div class="campo-con-icono">
+                        <i class="fa-solid fa-id-card"></i>
+                        <input type="number" id="cedula" name="cedula_usuario" required
+                               placeholder="Ingrese su cédula" autocomplete="off" autofocus>
+                    </div>
                 </div>
-            <?php endif; ?>
 
-            <?php campoCSRF(); ?>
+                <div class="input-group">
+                    <label for="password">Contraseña</label>
+                    <div class="campo-con-icono">
+                        <i class="fa-solid fa-lock"></i>
+                        <!-- autocomplete="new-password": evita que Chrome/Edge rellenen la
+                             contraseña guardada de otro usuario en un equipo compartido. -->
+                        <input type="password" id="password" name="contrasena_usuario" required
+                               placeholder="Ingrese su contraseña" autocomplete="new-password">
+                        <!-- Ver lo que se escribe importa más de lo normal acá: buena parte de
+                             esto se teclea desde una tablet, con guantes y a contraluz. -->
+                        <button type="button" class="btn-ver-clave" id="btnVerClave"
+                                aria-label="Mostrar la contraseña" title="Mostrar la contraseña">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
+                    <!-- Bloq Mayús encendido es la causa más común de un "mi contraseña no
+                         funciona" que en realidad sí funciona. Avisarlo ahorra el bloqueo por
+                         intentos fallidos, que en este sistema llega a los 5. -->
+                    <p class="aviso-mayusculas" id="avisoMayusculas" hidden>
+                        <i class="fa-solid fa-triangle-exclamation"></i> Bloq Mayús está activado
+                    </p>
+                </div>
 
-            <div class="input-group">
-                <label for="cedula">Cédula:</label>
-                <!-- 2. Añadir autocomplete="off" -->
-                <input type="number" id="cedula" name="cedula_usuario" required placeholder="Ingrese su cédula" autocomplete="off">
-            </div>
+                <button type="submit" class="btn-login" id="btnIngresar">
+                    <span class="btn-login-texto">Ingresar</span>
+                </button>
+                <a class="btn-back" href="<?php echo BASE_URL; ?>/public/login.php">Volver</a>
+            </form>
+        </div>
 
-            <div class="input-group">
-                <label for="password">Contraseña:</label>
-                <!-- 3. Añadir autocomplete="new-password" (truco para engañar a Chrome/Edge) -->
-                <input type="password" id="password" name="contrasena_usuario" required placeholder="Ingrese su contraseña" autocomplete="new-password">
-            </div>
-
-            <button type="submit" class="btn-login">Ingresar</button>
-            <button type="button" class="btn-back" onclick="window.location.href='<?php echo BASE_URL; ?>/public/login.php'">Volver</button>
-        </form>
-
-        <!-- 4. Script para vaciar los campos forzosamente si se devuelve con la flecha -->
         <script>
-            window.addEventListener('pageshow', function() {
-                document.getElementById('cedula').value = '';
-                document.getElementById('password').value = '';
+        (function () {
+            var cedula   = document.getElementById('cedula');
+            var clave    = document.getElementById('password');
+            var verClave = document.getElementById('btnVerClave');
+            var aviso    = document.getElementById('avisoMayusculas');
+            var formulario = document.getElementById('formLogin');
+            var boton    = document.getElementById('btnIngresar');
+
+            // Vacía los campos si se vuelve con la flecha del navegador: la página puede salir
+            // de la caché con lo que escribió la persona anterior todavía adentro.
+            window.addEventListener('pageshow', function () {
+                cedula.value = '';
+                clave.value = '';
             });
+
+            verClave.addEventListener('click', function () {
+                var oculta = clave.type === 'password';
+                clave.type = oculta ? 'text' : 'password';
+                this.querySelector('i').className = oculta ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+                this.setAttribute('aria-label', oculta ? 'Ocultar la contraseña' : 'Mostrar la contraseña');
+                this.setAttribute('title', oculta ? 'Ocultar la contraseña' : 'Mostrar la contraseña');
+                clave.focus();
+            });
+
+            // getModifierState devuelve null si el navegador no sabe el estado; solo se muestra
+            // el aviso cuando la respuesta es un sí.
+            function revisarMayusculas(evento) {
+                if (typeof evento.getModifierState !== 'function') { return; }
+                aviso.hidden = evento.getModifierState('CapsLock') !== true;
+            }
+            clave.addEventListener('keydown', revisarMayusculas);
+            clave.addEventListener('keyup', revisarMayusculas);
+            clave.addEventListener('blur', function () { aviso.hidden = true; });
+
+            // Al enviar, el botón queda desactivado: sin esto, un doble clic manda dos veces el
+            // formulario y el segundo cuenta como intento fallido contra el límite de 5.
+            //
+            // El disabled va DENTRO de un setTimeout de 0 a propósito: deshabilitar el botón de
+            // envío en pleno evento submit hace que algunos navegadores cancelen el envío. Con el
+            // retraso de un ciclo, el navegador ya arrancó la petición y recién ahí se apaga el
+            // botón. El texto y el giro sí se cambian al instante, que es lo que se ve.
+            formulario.addEventListener('submit', function () {
+                boton.classList.add('cargando');
+                boton.querySelector('.btn-login-texto').textContent = 'Ingresando...';
+                setTimeout(function () { boton.disabled = true; }, 0);
+            });
+        })();
         </script>
-        
+
     </div>
 
 </body>
