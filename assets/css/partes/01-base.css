@@ -93,13 +93,33 @@ body {
     gap: 14px;
 }
 
-/* `contain` y no `cover`: la imagen es casi cuadrada (666x715) y recortarla para llenar una
-   columna alta se comería los logos de los bordes, que es justamente lo único que hay que ver. */
-.portada-marca img {
+/* Las nueve marcas en dos columnas. La última queda sola en su fila y ocupa el ancho completo:
+   dejarla a la izquierda con un hueco al lado se ve como si faltara una imagen. */
+.portada-marca-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
     width: 100%;
-    max-width: 240px;
-    height: auto;
+}
+
+.portada-marca-grid img:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    max-width: calc(50% - 4px);
+}
+
+/* Fondo blanco en cada baldosa: las fotos de producto vienen recortadas sobre blanco, así que
+   sin esto se ven como manchas de distinto tono sobre el verde claro del panel.
+   `contain` y no `cover`: son logos, y recortarlos para llenar un cuadro es justamente perder
+   lo único que hay que poder reconocer. */
+.portada-marca-grid img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
     object-fit: contain;
+    background: #ffffff;
+    border: 1px solid #ecefe8;
+    border-radius: 8px;
+    padding: 5px;
 }
 
 .portada-marca-pie {
@@ -304,8 +324,17 @@ body {
         border-bottom: 1px solid #eceee5;
     }
 
-    .portada-marca img      { max-width: 90px; }
+    .portada-marca-grid     { grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 400px; }
     .portada-marca-pie      { max-width: none; text-align: left; }
+
+    /* La regla del huérfano es para el panel vertical de dos columnas, donde la novena imagen
+       queda sola en su fila. Acá son cinco columnas y sobran cuatro: si no se anula, la última
+       se estira a media banda y queda gigante al lado de las otras ocho. */
+    .portada-marca-grid img:last-child:nth-child(odd) {
+        grid-column: auto;
+        justify-self: stretch;
+        max-width: none;
+    }
     .portada-contenido      { padding: 32px 28px 26px; }
 }
 
