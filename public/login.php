@@ -48,62 +48,80 @@ if (sesionUsuarioActiva()) {
 <?php include ROOT_PATH . '/modules/inicio/layout/mensaje_sistema.php'; ?>
 
     <div class="main-container">
-        <!-- Logo con el lema: es la primera pantalla del sistema, así que acá va la identidad
-             completa de la marca y no solo el isotipo. -->
-        <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_logo_lema.jpg"
-             alt="Nutrium — ¡Alimentos para disfrutar más la vida!" class="marca-logo-lema">
+        <!-- Cabecera: la identidad completa de la marca, porque es la primera pantalla del sistema -->
+        <header class="portada-cabecera">
+            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_logo_lema.jpg"
+                 alt="Nutrium — ¡Alimentos para disfrutar más la vida!" class="marca-logo-lema">
+            <h1>Sistema de Bodegas</h1>
+            <p class="portada-subtitulo">Elegí tu perfil para iniciar sesión</p>
+        </header>
 
-        <!-- Título superior centrado -->
-        <h1>Bienvenido al sistema de bodegas</h1>
-        
-        <!-- Contenedor que alinea los botones uno al lado del otro -->
-        <div class="buttons-container">
-            
-            <!-- Grupo del botón Administrativo -->
-            <div class="role-group">
-                <!-- Se agrega el evento onclick con BASE_URL para redirigir al formulario -->
-                <button class="role-btn" onclick="window.location.href='<?php echo BASE_URL; ?>/modules/login/auth.php'">
-                    Entrar
-                </button>
+        <?php
+        // Los cuatro perfiles del sistema. Antes eran cuatro botones idénticos que solo decían
+        // "Entrar": la única forma de saber cuál era cuál era la etiqueta de abajo, y quien
+        // entraba por primera vez no tenía ninguna pista de qué hacía cada uno.
+        //
+        // Ahora cada tarjeta lleva icono y una línea con lo que ese perfil realmente puede hacer.
+        // Las descripciones NO son de adorno: salen de los permisos que tiene cada rol en la base
+        // (tabla rolespermisos), así que si mañana se le quita un módulo a un rol, esto hay que
+        // actualizarlo — o dirá algo que ya no es cierto.
+        //
+        // Los cuatro llevan al MISMO formulario: el rol real sale de la cédula con la que se
+        // entra, no del botón que se toque. Las tarjetas son una guía, no cuatro puertas
+        // distintas; por eso el pie lo aclara en vez de dejar que alguien lo suponga.
+        $perfiles = [
+            [
+                'icono'       => 'fa-user-tie',
+                'nombre'      => 'Administrativo',
+                'descripcion' => 'Acceso completo: usuarios, inventario, trazabilidad y rendimiento.',
+                'color'       => 'admin',
+            ],
+            [
+                'icono'       => 'fa-pallet',
+                'nombre'      => 'Control De Almacenamiento',
+                'descripcion' => 'Ubicar estibas en las posiciones y llevarlas a picking.',
+                'color'       => 'almacen',
+            ],
+            [
+                'icono'       => 'fa-truck-fast',
+                'nombre'      => 'Despacho',
+                'descripcion' => 'Corte, programación, picking y documentos de ruta.',
+                'color'       => 'despacho',
+            ],
+            [
+                'icono'       => 'fa-file-signature',
+                'nombre'      => 'Notificador',
+                'descripcion' => 'Registra la producción: productos nuevos y Formato Conciliador.',
+                'color'       => 'notificador',
+            ],
+        ];
+        ?>
 
-                
-                <p class="role-label">Administrativo</p>
+        <!-- Enlaces y no botones con onclick: se pueden abrir con el teclado, con el clic del
+             medio, y no necesitan JavaScript para funcionar. -->
+        <nav class="portada-perfiles" aria-label="Perfiles del sistema">
+            <?php foreach ($perfiles as $perfil): ?>
+                <a class="perfil-tarjeta perfil-<?php echo $perfil['color']; ?>"
+                   href="<?php echo BASE_URL; ?>/modules/login/auth.php">
+                    <span class="perfil-icono"><i class="fa-solid <?php echo $perfil['icono']; ?>"></i></span>
+                    <span class="perfil-nombre"><?php echo htmlspecialchars($perfil['nombre']); ?></span>
+                    <span class="perfil-descripcion"><?php echo htmlspecialchars($perfil['descripcion']); ?></span>
+                    <span class="perfil-entrar">Entrar <i class="fa-solid fa-arrow-right"></i></span>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+
+        <!-- Las marcas que se manejan en la bodega: dan contexto de qué mueve el sistema. -->
+        <footer class="portada-pie">
+            <p class="portada-aclaracion">
+                <i class="fa-solid fa-circle-info"></i>
+                Todos los perfiles entran por el mismo formulario. Tu acceso lo define tu cédula.
+            </p>
+            <div class="marcas-pie">
+                <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_marcas.jpg"
+                     alt="Marcas: Tostao, Bilac, Bary, Nature Baby, Doña Guayaba, Pompeya">
             </div>
-
-            <!-- Grupo del botón Elevador -->
-            <div class="role-group">
-                <!-- Se agrega el evento onclick con BASE_URL para redirigir al formulario -->
-                <button class="role-btn" onclick="window.location.href='<?php echo BASE_URL; ?>/modules/login/auth.php'">
-                    Entrar
-                </button>
-                <p class="role-label">Control De Almacenamiento</p>
-            </div>
-
-            <!-- Grupo del botón Despacho -->
-            <div class="role-group">
-                <!-- Se agrega el evento onclick con BASE_URL para redirigir al formulario -->
-                <button class="role-btn" onclick="window.location.href='<?php echo BASE_URL; ?>/modules/login/auth.php'">
-                    Entrar
-                </button>
-                <p class="role-label">Despacho</p>
-            </div>
-
-            <!-- Grupo del botón Notificador (registra la producción: productos + Formato Conciliador) -->
-            <div class="role-group">
-                <button class="role-btn" onclick="window.location.href='<?php echo BASE_URL; ?>/modules/login/auth.php'">
-                    Entrar
-                </button>
-                <p class="role-label">Notificador</p>
-            </div>
-
-        </div>
-
-        <!-- Las marcas que se manejan en la bodega. Da contexto de qué mueve el sistema, y de paso
-             cierra la tarjeta con algo de color en vez de terminar en un borde suelto. -->
-        <div class="marcas-pie">
-            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_marcas.jpg"
-                 alt="Marcas: Tostao, Bilac, Bary, Nature Baby, Doña Guayaba, Pompeya">
-        </div>
+        </footer>
     </div>
 
 </body>
