@@ -9,27 +9,12 @@
 // Requiere $pdo en scope.
 
 require_once __DIR__ . '/../../catalogo_sku/model_catalogo_sku.php';
+// La lista de marcas se comparte con la portada de selección de perfil, que muestra las mismas
+// imágenes sin los conteos. Ver marcas_lista.php.
+require_once __DIR__ . '/marcas_lista.php';
 
 $conteoPorMarca = conteoSkuPorMarca($pdo);
-
-// imagen => [etiqueta, marca tal como aparece en catalogo_sku.marca]
-//
-// Bary aparece cuatro veces porque son cuatro LÍNEAS de producto (salsas, snacks, atún,
-// salchichas) y la empresa las presenta por separado. El catálogo, en cambio, no las distingue:
-// las 429 filas dicen 'BARY' a secas. Por eso el contador va SOLO en la primera tarjeta de Bary
-// —con null en las otras tres— en vez de repetir el mismo 429 cuatro veces, que parecería un
-// error de cálculo.
-$marcasPortafolio = [
-    ['img' => 'bary_salsas.jpg',     'etiqueta' => 'Bary Salsas',      'marca' => 'BARY'],
-    ['img' => 'bary_snacks.jpg',     'etiqueta' => 'Bary Snacks',      'marca' => null],
-    ['img' => 'bary_atun.jpg',       'etiqueta' => 'Bary Atún',        'marca' => null],
-    ['img' => 'bary_salchichas.jpg', 'etiqueta' => 'Bary Salchichas',  'marca' => null],
-    ['img' => 'dona_guayaba.jpg',    'etiqueta' => 'Doña Guayaba',     'marca' => 'DOÑA GUAYABA'],
-    ['img' => 'hatsu.jpg',           'etiqueta' => 'Hatsu Coffee',     'marca' => 'HATSU'],
-    ['img' => 'tostao.jpg',          'etiqueta' => "Tostao'",          'marca' => 'TOSTAO'],
-    ['img' => 'nature_baby.jpg',     'etiqueta' => 'Nature Baby',      'marca' => 'NATURE BABY'],
-    ['img' => 'monterojo.png',       'etiqueta' => 'Monterojo Gourmet','marca' => 'MONTEROJO'],
-];
+$marcasPortafolio = marcasDelPortafolio();
 ?>
 <section class="portafolio-marcas">
 

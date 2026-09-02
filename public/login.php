@@ -49,14 +49,26 @@ if (sesionUsuarioActiva()) {
 
     <div class="main-container">
 
-        <!-- Panel de marcas.
-             El collage estaba antes en el pie, metido a lo ancho: es una imagen casi cuadrada
-             (666x715) y ahí se veía pegada, sin cumplir ninguna función más que rellenar. Acá
-             ocupa una columna con su propia proporción, no se recorta nada, y le da a la portada
-             algo que decir sobre el negocio: qué mueve esta bodega. -->
+        <?php
+        // Panel de marcas.
+        //
+        // Antes acá iba el collage nutrium_marcas.jpg: una sola imagen plana con todos los logos
+        // encima. Ahora son las mismas marcas pero en imágenes sueltas, las que ya usa el panel
+        // de bienvenida — SIN el nombre ni el conteo de SKU, que es información de trabajo y en
+        // una pantalla de entrada no le sirve a nadie.
+        //
+        // La lista sale de marcas_lista.php, compartida con marcas_portafolio.php: con una copia
+        // acá, agregar una marca en el panel y olvidarla en la portada pasaría inadvertido hasta
+        // ver las dos pantallas juntas.
+        require_once ROOT_PATH . '/modules/inicio/layout/marcas_lista.php';
+        ?>
         <aside class="portada-marca">
-            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_marcas.jpg"
-                 alt="Marcas: Tostao, Bilac, Bary, Nature Baby, Doña Guayaba, Pompeya">
+            <div class="portada-marca-grid">
+                <?php foreach (marcasDelPortafolio() as $marca): ?>
+                    <img src="<?php echo BASE_URL; ?>/assets/img/marcas/<?php echo htmlspecialchars($marca['img']); ?>"
+                         alt="<?php echo htmlspecialchars($marca['etiqueta']); ?>" loading="lazy">
+                <?php endforeach; ?>
+            </div>
             <p class="portada-marca-pie">Las marcas que se mueven en esta bodega</p>
         </aside>
 
