@@ -48,6 +48,19 @@ if (sesionUsuarioActiva()) {
 <?php include ROOT_PATH . '/modules/inicio/layout/mensaje_sistema.php'; ?>
 
     <div class="main-container">
+
+        <!-- Panel de marcas.
+             El collage estaba antes en el pie, metido a lo ancho: es una imagen casi cuadrada
+             (666x715) y ahí se veía pegada, sin cumplir ninguna función más que rellenar. Acá
+             ocupa una columna con su propia proporción, no se recorta nada, y le da a la portada
+             algo que decir sobre el negocio: qué mueve esta bodega. -->
+        <aside class="portada-marca">
+            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_marcas.jpg"
+                 alt="Marcas: Tostao, Bilac, Bary, Nature Baby, Doña Guayaba, Pompeya">
+            <p class="portada-marca-pie">Las marcas que se mueven en esta bodega</p>
+        </aside>
+
+        <div class="portada-contenido">
         <!-- Cabecera: la identidad completa de la marca, porque es la primera pantalla del sistema -->
         <header class="portada-cabecera">
             <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_logo_lema.jpg"
@@ -111,17 +124,13 @@ if (sesionUsuarioActiva()) {
             <?php endforeach; ?>
         </nav>
 
-        <!-- Las marcas que se manejan en la bodega: dan contexto de qué mueve el sistema. -->
         <footer class="portada-pie">
             <p class="portada-aclaracion">
                 <i class="fa-solid fa-circle-info"></i>
                 Todos los perfiles entran por el mismo formulario. Tu acceso lo define tu cédula.
             </p>
-            <div class="marcas-pie">
-                <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_marcas.jpg"
-                     alt="Marcas: Tostao, Bilac, Bary, Nature Baby, Doña Guayaba, Pompeya">
-            </div>
         </footer>
+        </div><!-- /.portada-contenido -->
     </div>
 
 </body>

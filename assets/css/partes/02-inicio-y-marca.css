@@ -84,22 +84,11 @@
     margin: 0 auto 22px;
 }
 
-/* Franja de marcas al pie de la selección de rol. El collage es casi cuadrado (666x715), así que
-   el ancho se mantiene chico a propósito: a 260 px crecía 279 px de alto y empujaba la tarjeta
-   fuera de la pantalla. */
-.marcas-pie {
-    margin-top: 22px;
-    padding-top: 16px;
-    border-top: 1px solid #e5e7eb;
-}
-
-.marcas-pie img {
-    display: block;
-    width: 100%;
-    max-width: 170px;
-    height: auto;
-    margin: 0 auto;
-}
+/* (Acá vivía .marcas-pie, la franja del collage de marcas al pie de la selección de rol. Se
+   quitó junto con ese pie: el collage pasó a ser el panel lateral de la portada, con sus propias
+   reglas en 01-base.css (.portada-marca). Una imagen casi cuadrada metida a lo ancho de un pie
+   nunca terminó de verse bien, y había que mantenerla chica a propósito para que no empujara la
+   tarjeta fuera de la pantalla.) */
 
 /* Foto de cabecera de los paneles de bienvenida. Los márgenes negativos cancelan el padding de
    .welcome-box (40px arriba, 50px a los lados) para que la foto llegue al borde de la tarjeta en

@@ -58,17 +58,62 @@ body {
    Cada perfil tiene su color de acento. No es decoración: es lo que hace que las cuatro tarjetas
    se distingan de un vistazo, que era justamente el problema del diseño anterior. */
 
+/* Dos columnas: el panel de marcas a la izquierda y todo lo demás a la derecha.
+   Sin padding propio — cada columna pone el suyo, para que la imagen del panel llegue hasta el
+   borde de la tarjeta en vez de quedar flotando con un marco blanco alrededor. */
 .main-container {
     background-color: #ffffff;
-    padding: 44px 40px 32px;
     border-radius: 18px;
     box-shadow: 0 18px 50px rgba(0, 0, 0, .22);
+    overflow: hidden;
     text-align: center;
-    max-width: 940px;
+    max-width: 980px;
     width: 92%;
     /* El aire vertical va acá y no en el padding del body: el body es compartido con las
        pantallas de módulo, que ya miden 100vh exactos. */
     margin: 24px 0;
+
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    align-items: stretch;
+}
+
+/* ── Panel de marcas (columna izquierda) ───────────────────────────────────── */
+
+/* El fondo es el mismo #F7F8F3 que trae la propia imagen, así el panel y el collage se leen como
+   una sola pieza y no como una foto pegada sobre un rectángulo de otro color. */
+.portada-marca {
+    background: #f7f8f3;
+    border-right: 1px solid #eceee5;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 28px 22px;
+    gap: 14px;
+}
+
+/* `contain` y no `cover`: la imagen es casi cuadrada (666x715) y recortarla para llenar una
+   columna alta se comería los logos de los bordes, que es justamente lo único que hay que ver. */
+.portada-marca img {
+    width: 100%;
+    max-width: 240px;
+    height: auto;
+    object-fit: contain;
+}
+
+.portada-marca-pie {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #7c8a72;
+    max-width: 200px;
+}
+
+/* ── Columna derecha ───────────────────────────────────────────────────────── */
+
+.portada-contenido {
+    padding: 44px 40px 32px;
 }
 
 /* ── Cabecera ──────────────────────────────────────────────────────────────── */
@@ -97,10 +142,13 @@ body {
 
 /* Grid y no flex: con cuatro columnas iguales, la etiqueta larga ("Control De Almacenamiento")
    ya no empuja a las vecinas — cada columna mide lo mismo pase lo que pase. */
+/* 2x2 y no 4 en fila: con el panel de marcas ocupando una columna, cuatro tarjetas al lado
+   quedaban tan angostas que las descripciones se partían en tres o cuatro renglones. En dos
+   columnas cada descripción entra en dos líneas y las tarjetas respiran. */
 .portada-perfiles {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 18px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
     text-align: left;
 }
 
@@ -239,15 +287,36 @@ body {
     color: #9aab9b;
 }
 
-@media (max-width: 900px) {
-    .portada-perfiles { grid-template-columns: repeat(2, 1fr); }
-    .perfil-nombre    { min-height: 0; }
+/* Por debajo de 860px la tarjeta pasa a una sola columna y el panel de marcas se acuesta arriba,
+   como una banda. Ahí la imagen se muestra chica y al lado del texto: apilada a tamaño completo
+   empujaría los perfiles fuera de la pantalla, que es lo único que la gente viene a tocar. */
+@media (max-width: 860px) {
+    .main-container {
+        grid-template-columns: 1fr;
+    }
+
+    .portada-marca {
+        flex-direction: row;
+        justify-content: center;
+        gap: 16px;
+        padding: 16px 20px;
+        border-right: none;
+        border-bottom: 1px solid #eceee5;
+    }
+
+    .portada-marca img      { max-width: 90px; }
+    .portada-marca-pie      { max-width: none; text-align: left; }
+    .portada-contenido      { padding: 32px 28px 26px; }
 }
 
 @media (max-width: 520px) {
-    .portada-perfiles { grid-template-columns: 1fr; }
-    .main-container   { padding: 32px 22px 24px; }
+    .portada-perfiles  { grid-template-columns: 1fr; }
+    .perfil-nombre     { min-height: 0; }
+    .portada-contenido { padding: 28px 20px 22px; }
     .main-container h1 { font-size: 23px; }
+    /* En un teléfono el panel es lo primero que se ve y empuja los perfiles hacia abajo. El logo
+       de la cabecera ya identifica la marca, así que acá el collage sobra. */
+    .portada-marca     { display: none; }
 }
 
 /* =========================================
