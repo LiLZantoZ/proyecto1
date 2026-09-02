@@ -49,96 +49,205 @@ body {
 
 /* =========================================
    ESTILOS PARA LA SELECCIÓN DE ROLES
-   ========================================= */
-/* Contenedor blanco principal (tarjeta) */
+   =========================================
+   La portada del sistema. Antes eran cuatro botones verdes idénticos que solo decían "Entrar",
+   con la etiqueta debajo: nada distinguía un perfil de otro y quien entraba por primera vez no
+   tenía forma de saber qué hacía cada uno. Ahora son tarjetas con icono, nombre y una línea de
+   lo que ese perfil puede hacer.
+
+   Cada perfil tiene su color de acento. No es decoración: es lo que hace que las cuatro tarjetas
+   se distingan de un vistazo, que era justamente el problema del diseño anterior. */
+
 .main-container {
     background-color: #ffffff;
-    padding: 60px 40px;
-    border-radius: 12px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+    padding: 44px 40px 32px;
+    border-radius: 18px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .22);
     text-align: center;
-    /* Ampliado de 700px: con 4 roles las columnas quedaban tan angostas que las etiquetas
-       largas ("CONTROL DE ALMACENAMIENTO") se desbordaban sobre la columna vecina. */
-    max-width: 860px;
-    width: 90%;
+    max-width: 940px;
+    width: 92%;
     /* El aire vertical va acá y no en el padding del body: el body es compartido con las
        pantallas de módulo, que ya miden 100vh exactos. */
     margin: 24px 0;
 }
 
-/* Estilo del texto superior */
+/* ── Cabecera ──────────────────────────────────────────────────────────────── */
+
+.portada-cabecera {
+    padding-bottom: 26px;
+    margin-bottom: 30px;
+    border-bottom: 1px solid #e8eee9;
+}
+
 .main-container h1 {
-    color: #2c3e50; 
-    margin-bottom: 50px;
-    font-size: 26px;
+    color: #1f3d20;
+    margin: 6px 0 4px;
+    font-size: 28px;
     font-weight: 700;
+    letter-spacing: -.01em;
 }
 
-/* Contenedor flex para poner los botones en fila */
-.buttons-container {
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 32px;
+.portada-subtitulo {
+    margin: 0;
+    color: #6b7d6c;
+    font-size: 15px;
 }
 
-/* Grupo que contiene el botón y su texto debajo */
-.role-group {
+/* ── Las cuatro tarjetas de perfil ─────────────────────────────────────────── */
+
+/* Grid y no flex: con cuatro columnas iguales, la etiqueta larga ("Control De Almacenamiento")
+   ya no empuja a las vecinas — cada columna mide lo mismo pase lo que pase. */
+.portada-perfiles {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    text-align: left;
+}
+
+.perfil-tarjeta {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
+    padding: 22px 20px 18px;
+    background: #ffffff;
+    border: 1px solid #e3ebe4;
+    border-radius: 14px;
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+    overflow: hidden;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+
+/* La franja de color del borde superior aparece al pasar por encima: en reposo las tarjetas se
+   ven tranquilas y parejas, y el color marca cuál está señalada. */
+.perfil-tarjeta::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--acento);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform .18s ease;
+}
+
+.perfil-tarjeta:hover,
+.perfil-tarjeta:focus-visible {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 26px rgba(31, 61, 32, .14);
+    border-color: var(--acento);
+    outline: none;
+}
+
+.perfil-tarjeta:hover::before,
+.perfil-tarjeta:focus-visible::before {
+    transform: scaleX(1);
+}
+
+.perfil-icono {
+    display: inline-flex;
     align-items: center;
-    flex: 0 0 160px;
-    width: 160px;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--acento-suave);
+    color: var(--acento);
+    font-size: 20px;
+    margin-bottom: 14px;
+    transition: background .18s ease, color .18s ease;
 }
 
-/* Estilo de los botones */
-.role-btn {
-    width: 120px;
-    height: 120px;
-    background-color: #2e7d32;
+.perfil-tarjeta:hover .perfil-icono,
+.perfil-tarjeta:focus-visible .perfil-icono {
+    background: var(--acento);
     color: #ffffff;
-    border: none;
-    border-radius: 16px;
-    font-size: 18px;
-    font-weight: bold;
-    cursor: pointer;
-    margin-bottom: 20px;
-    box-shadow: 0 4px 10px rgba(46, 125, 50, 0.3);
-    transition: all 0.3s ease;
 }
 
-/* Efecto al pasar el mouse sobre el botón */
-.role-btn:hover {
-    background-color: #1b5e20;
-    transform: translateY(-8px);
-    box-shadow: 0 8px 15px rgba(46, 125, 50, 0.4);
+.perfil-nombre {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1f3d20;
+    line-height: 1.25;
+    /* Reserva dos renglones para que las tarjetas de nombre corto no queden con la descripción
+       más arriba que las demás. */
+    min-height: 2.5em;
 }
 
-/* Estilo de las etiquetas debajo de los botones */
-.role-label {
-    color: #4a5568;
-    font-size: 16px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    width: 100%;
-    margin: 0;
-    text-align: center;
-    line-height: 1.3;
-    min-height: 2.6em;
-    overflow-wrap: break-word;
+.perfil-descripcion {
+    display: block;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: #6b7d6c;
+    margin-top: 4px;
+    flex-grow: 1;
 }
 
-/* Cuando la ventana no da para las 4 columnas (por debajo de ~906px), se limita la fila al ancho
-   de 2 columnas para que queden 2 y 2. Sin esto el navegador acomoda 3 arriba y deja 1 solo
-   abajo, que se ve desbalanceado. 352px = 2 columnas de 160px + los 32px de separacion. */
-@media (max-width: 906px) {
-    .buttons-container {
-        max-width: 352px;
-        margin-left: auto;
-        margin-right: auto;
-    }
+.perfil-entrar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 16px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--acento);
+}
+
+.perfil-entrar i {
+    font-size: 11px;
+    transition: transform .18s ease;
+}
+
+.perfil-tarjeta:hover .perfil-entrar i,
+.perfil-tarjeta:focus-visible .perfil-entrar i {
+    transform: translateX(4px);
+}
+
+/* Un color por perfil. El verde de la marca queda para Administrativo, que es el acceso completo;
+   los otros tres toman tonos vecinos para que el conjunto siga leyéndose como Nutrium y no como
+   un semáforo. */
+.perfil-admin       { --acento: #2e7d32; --acento-suave: #e8f3e9; }
+.perfil-almacen     { --acento: #00796b; --acento-suave: #e0f2f0; }
+.perfil-despacho    { --acento: #1565c0; --acento-suave: #e3eefb; }
+.perfil-notificador { --acento: #c77700; --acento-suave: #fdf0dd; }
+
+/* ── Pie ───────────────────────────────────────────────────────────────────── */
+
+.portada-pie {
+    margin-top: 30px;
+    padding-top: 22px;
+    border-top: 1px solid #e8eee9;
+}
+
+/* Los cuatro enlaces llevan al mismo formulario y el rol sale de la cédula. Sin decirlo, la
+   portada parece cuatro puertas distintas y alguien puede creer que se equivocó de botón. */
+.portada-aclaracion {
+    margin: 0 0 20px;
+    font-size: 12.5px;
+    color: #6b7d6c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+}
+
+.portada-aclaracion i {
+    color: #9aab9b;
+}
+
+@media (max-width: 900px) {
+    .portada-perfiles { grid-template-columns: repeat(2, 1fr); }
+    .perfil-nombre    { min-height: 0; }
+}
+
+@media (max-width: 520px) {
+    .portada-perfiles { grid-template-columns: 1fr; }
+    .main-container   { padding: 32px 22px 24px; }
+    .main-container h1 { font-size: 23px; }
 }
 
 /* =========================================
