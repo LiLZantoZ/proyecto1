@@ -173,10 +173,128 @@ final class ChatbotHerramientasTest extends TestCase {
 
         $this->assertStringContainsString('Ana Pérez', $prompt);
         $this->assertStringContainsString('Despacho', $prompt);
-        $this->assertStringContainsString('NUNCA declares que una acción se completó', $prompt,
-            'Se perdió la regla que impide que el bot informe como hecho algo que falló');
+        // La regla cambió de forma cuando las escrituras dejaron de ser del modelo: antes era
+        // "no digas que se completó si la herramienta falló"; ahora es más fuerte, porque el
+        // modelo directamente no escribe y por lo tanto nunca puede saber que algo se guardó.
+        $this->assertStringContainsString('NUNCA declares que algo quedó guardado', $prompt,
+            'Se perdió la regla que impide que el bot informe como hecho algo que no hizo');
+        $this->assertStringContainsString('NO ESCRIBES EN LA BASE DE DATOS', $prompt,
+            'Se perdió la instrucción de que el modelo solo consulta');
+        $this->assertStringContainsString('MENÚ DE ACCIONES', $prompt,
+            'El modelo tiene que saber a dónde mandar al usuario cuando le piden una escritura');
         $this->assertStringContainsString('PERMISOS', $prompt,
             'Se perdió la instrucción de no rodear las restricciones de permisos');
+    }
+
+    // ── Acciones por código, no por la IA ───────────────────────────────────────
+    //
+    // Las cuatro escrituras se le quitaron al modelo: ahora las dispara el usuario desde el menú
+    // del widget y las ejecuta PHP. Estas pruebas fijan las dos mitades de esa decisión.
+
+    public function test_el_modelo_ya_no_tiene_herramientas_de_escritura(): void {
+        $nombres = array_map(
+            fn($h) => $h['function']['name'],
+            chatbotObtenerHerramientas()
+        );
+
+        // El $_SESSION del setUp tiene TODOS los permisos: si alguna escritura siguiera
+        // declarada, acá aparecería.
+        $escriturasOfrecidas = array_intersect($nombres, CHATBOT_HERRAMIENTAS_RETIRADAS);
+        $this->assertSame([], array_values($escriturasOfrecidas),
+            'El modelo volvió a recibir herramientas de escritura. Las escrituras se hacen desde '
+            . 'el menú de acciones (acciones_chatbot.php), no las decide la IA.');
+    }
+
+    public function test_si_el_modelo_pide_una_escritura_no_se_ejecuta(): void {
+        // Puede pedirla igual: las vio en conversaciones viejas que siguen en el historial.
+        $respuesta = herramientaEjecutar($this->pdo, 'crear_producto',
+            ['sku' => 99999001, 'nombre' => 'test_auto_no_deberia_crearse', 'lote' => 'x']);
+
+        $this->assertStringContainsString('menú de acciones', $respuesta);
+        $this->assertSame(0,
+            (int) $this->pdo->query("SELECT COUNT(*) FROM productos WHERE Sku = 99999001")->fetchColumn(),
+            'El dispatcher del modelo ejecutó una escritura que ya no le corresponde');
+    }
+
+    public function test_el_menu_de_acciones_se_recorta_por_permisos(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/acciones_chatbot.php';
+
+        $permisosReales = $_SESSION['permisos'];
+        try {
+            // Con todos los permisos, las cuatro
+            $this->assertCount(4, chatbotAccionesDisponibles());
+
+            // Un rol que solo puede escribir productos ve dos: las de posiciones exigen
+            // posiciones_crear / posiciones_eliminar.
+            $_SESSION['permisos'] = ['productos_escribir'];
+            $this->assertSame(['crear_producto', 'editar_producto'],
+                array_keys(chatbotAccionesDisponibles()));
+
+            // Sin ningún permiso de escritura, ninguna
+            $_SESSION['permisos'] = ['modulo_productos'];
+            $this->assertSame([], chatbotAccionesDisponibles());
+        } finally {
+            $_SESSION['permisos'] = $permisosReales;
+        }
+    }
+
+    public function test_ejecutar_una_accion_sin_permiso_no_escribe(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/acciones_chatbot.php';
+
+        $permisosReales = $_SESSION['permisos'];
+        $_SESSION['permisos'] = ['modulo_productos'];   // puede mirar, no escribir
+        try {
+            $resultado = chatbotEjecutarAccion($this->pdo, 'crear_producto', [
+                'sku' => 99999002, 'nombre' => 'test_auto_sin_permiso',
+                'lote' => 'x', 'estado' => 'Disponible',
+            ]);
+
+            $this->assertFalse($resultado['exito']);
+            $this->assertStringContainsString('permiso', mb_strtolower($resultado['mensaje']));
+            $this->assertSame(0,
+                (int) $this->pdo->query("SELECT COUNT(*) FROM productos WHERE Sku = 99999002")->fetchColumn(),
+                'Se creó el producto pese a no tener permiso');
+        } finally {
+            $_SESSION['permisos'] = $permisosReales;
+        }
+    }
+
+    public function test_una_accion_a_la_que_le_faltan_datos_avisa_y_no_escribe(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/acciones_chatbot.php';
+
+        $resultado = chatbotEjecutarAccion($this->pdo, 'crear_producto', [
+            'sku' => 99999003, 'nombre' => '', 'lote' => '', 'estado' => 'Disponible',
+        ]);
+
+        $this->assertFalse($resultado['exito']);
+        // El mensaje nombra los campos por su ETIQUETA, que es lo que la persona ve en el
+        // formulario — no por el nombre interno del campo.
+        $this->assertStringContainsString('Nombre', $resultado['mensaje']);
+        $this->assertStringContainsString('Lote', $resultado['mensaje']);
+        $this->assertSame(0,
+            (int) $this->pdo->query("SELECT COUNT(*) FROM productos WHERE Sku = 99999003")->fetchColumn());
+    }
+
+    // Los campos del formulario y la validación salen del MISMO catálogo. Si se desincronizaran,
+    // el widget pediría un dato que el servidor ignora, o al revés.
+    public function test_cada_accion_declara_campos_utilizables(): void {
+        require_once dirname(__DIR__, 2) . '/modules/chatbot/acciones_chatbot.php';
+
+        $tiposValidos = ['texto', 'numero', 'fecha', 'lista', 'textarea'];
+        foreach (chatbotCatalogoAcciones() as $nombre => $accion) {
+            $this->assertNotEmpty($accion['etiqueta'], "«{$nombre}» sin etiqueta");
+            $this->assertNotEmpty($accion['permiso'], "«{$nombre}» sin permiso");
+            $this->assertNotEmpty($accion['campos'], "«{$nombre}» sin campos");
+
+            foreach ($accion['campos'] as $campo => $def) {
+                $this->assertContains($def['tipo'], $tiposValidos,
+                    "«{$nombre}.{$campo}» declara un tipo que el widget no sabe dibujar: {$def['tipo']}");
+                $this->assertNotEmpty($def['etiqueta'], "«{$nombre}.{$campo}» sin etiqueta");
+                if ($def['tipo'] === 'lista') {
+                    $this->assertNotEmpty($def['opciones'] ?? [], "«{$nombre}.{$campo}» es lista y no trae opciones");
+                }
+            }
+        }
     }
 
     // ── Control de presupuesto ──────────────────────────────────────────────────

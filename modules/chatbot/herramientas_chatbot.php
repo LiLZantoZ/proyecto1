@@ -43,11 +43,18 @@ const CHATBOT_PERMISOS_HERRAMIENTAS = [
     'estadisticas_sistema'         => null,  // recorta por dentro lo que no puede ver
     'consultar_notificaciones'     => null,  // son las notificaciones propias del usuario
 
-    // Escritura
-    'crear_producto'               => 'productos_escribir',
-    'editar_producto'              => 'productos_escribir',
-    'agregar_producto_posicion'    => 'posiciones_crear',
-    'retirar_producto_posicion'    => 'posiciones_eliminar',
+];
+
+// Las cuatro escrituras que el modelo TENÍA y ya no tiene. Ahora se disparan desde el menú de
+// acciones del widget y las ejecuta PHP directamente (ver acciones_chatbot.php).
+//
+// Siguen nombradas acá por dos motivos. Uno documental: quien lea el mapa de arriba y busque
+// "crear_producto" tiene que encontrar por qué no está. Y uno funcional: si el modelo se inventa
+// una de ellas —cosa que puede pasar, porque las vio en conversaciones viejas que siguen en el
+// historial— la respuesta le dice qué corresponde ahora, en vez de un genérico "no reconocida"
+// que lo dejaría probando otra cosa.
+const CHATBOT_HERRAMIENTAS_RETIRADAS = [
+    'crear_producto', 'editar_producto', 'agregar_producto_posicion', 'retirar_producto_posicion',
 ];
 
 // ─── Definiciones de herramientas para la API ────────────────────────────────
@@ -346,80 +353,10 @@ function _chatbotTodasLasHerramientas(): array {
             ],
         ],
 
-        // ── ESCRITURA (requieren confirmación) ───────────────────────────
-        [
-            'type' => 'function',
-            'function' => [
-                'name' => 'crear_producto',
-                'description' => 'Crea un producto. Solo tras confirmación del usuario.',
-                'parameters' => [
-                    'type' => 'object',
-                    'properties' => [
-                        'sku'              => ['type' => 'integer', 'description' => 'Código SKU'],
-                        'nombre'           => ['type' => 'string',  'description' => 'Nombre del producto'],
-                        'lote'             => ['type' => 'string',  'description' => 'Número de lote'],
-                        'fecha_vencimiento'=> ['type' => 'string',  'description' => 'YYYY-MM-DD'],
-                        'estado'           => ['type' => 'string',  'description' => 'Disponible, Cuarentena, Bloqueado, Averiado, Libre Utilización, No Disponible'],
-                        'cont_neto'        => ['type' => 'string',  'description' => 'Contenido neto (opcional)'],
-                    ],
-                    'required' => ['sku', 'nombre', 'lote', 'fecha_vencimiento', 'estado'],
-                ],
-            ],
-        ],
-        [
-            'type' => 'function',
-            'function' => [
-                'name' => 'editar_producto',
-                'description' => 'Modifica un producto existente. Solo tras confirmación del usuario.',
-                'parameters' => [
-                    'type' => 'object',
-                    'properties' => [
-                        'id_producto'      => ['type' => 'integer', 'description' => 'ID del producto'],
-                        'nombre'           => ['type' => 'string',  'description' => 'Nuevo nombre (opcional)'],
-                        'lote'             => ['type' => 'string',  'description' => 'Nuevo lote (opcional)'],
-                        'fecha_vencimiento'=> ['type' => 'string',  'description' => 'Nueva fecha YYYY-MM-DD (opcional)'],
-                        'estado'           => ['type' => 'string',  'description' => 'Nuevo estado (opcional)'],
-                        'cont_neto'        => ['type' => 'string',  'description' => 'Nuevo contenido neto (opcional)'],
-                    ],
-                    'required' => ['id_producto'],
-                ],
-            ],
-        ],
-        [
-            'type' => 'function',
-            'function' => [
-                'name' => 'agregar_producto_posicion',
-                'description' => 'Agrega una estiba a una posición. Solo tras confirmación del usuario.',
-                'parameters' => [
-                    'type' => 'object',
-                    'properties' => [
-                        'ubicacion'       => ['type' => 'string',  'description' => 'Posición destino'],
-                        'pasillo'         => ['type' => 'string',  'description' => 'Pasillo, solo si la ubicación está repetida'],
-                        'seccion'         => ['type' => 'string',  'description' => 'Sección, solo si la ubicación está repetida'],
-                        'sku'             => ['type' => 'string',  'description' => 'SKU del producto'],
-                        'lote'            => ['type' => 'string',  'description' => 'Lote (opcional)'],
-                        'cantidad_cajas'  => ['type' => 'integer', 'description' => 'Cantidad de cajas (opcional)'],
-                        'fecha_vencimiento'=> ['type' => 'string', 'description' => 'YYYY-MM-DD (opcional)'],
-                        'observaciones'   => ['type' => 'string',  'description' => 'Observaciones (opcional)'],
-                    ],
-                    'required' => ['ubicacion', 'sku'],
-                ],
-            ],
-        ],
-        [
-            'type' => 'function',
-            'function' => [
-                'name' => 'retirar_producto_posicion',
-                'description' => 'Retira una estiba de una posición. Solo tras confirmación del usuario.',
-                'parameters' => [
-                    'type' => 'object',
-                    'properties' => [
-                        'id_detalle' => ['type' => 'integer', 'description' => 'ID en detalle_posiciones'],
-                    ],
-                    'required' => ['id_detalle'],
-                ],
-            ],
-        ],
+
+        // Las cuatro herramientas de ESCRITURA que había acá se retiraron: ahora las
+        // dispara el usuario desde el menú de acciones del widget y las ejecuta PHP.
+        // Ver acciones_chatbot.php y CHATBOT_HERRAMIENTAS_RETIRADAS, más arriba.
     ];
 }
 
@@ -428,6 +365,15 @@ function _chatbotTodasLasHerramientas(): array {
 function herramientaEjecutar(PDO $pdo, string $nombre, array $params): string {
     // Segunda barrera: al modelo ya solo se le ofrecieron las herramientas permitidas,
     // pero puede inventarse un nombre. Sin esto, alucinar el nombre sería saltarse el permiso.
+    // Las escrituras ya no son del modelo. Si aun así pide una, no se ejecuta: se le explica qué
+    // corresponde ahora. Va ANTES de la comprobación de permisos porque estas herramientas ya no
+    // están en el mapa, y si no caerían en el "no reconocida" genérico.
+    if (in_array($nombre, CHATBOT_HERRAMIENTAS_RETIRADAS, true)) {
+        return "Esa acción ya no la ejecutás vos. Decile al usuario que escriba «/» en el chat para "
+             . "abrir el menú de acciones y la haga desde el formulario. NO intentes lograrlo con "
+             . "otra herramienta.";
+    }
+
     if (!array_key_exists($nombre, CHATBOT_PERMISOS_HERRAMIENTAS)) {
         return "Herramienta '$nombre' no reconocida.";
     }
@@ -446,10 +392,6 @@ function herramientaEjecutar(PDO $pdo, string $nombre, array $params): string {
         case 'consultar_pedidos_corte': return _hConsultarPedidosCorte($pdo, $params);
         case 'estadisticas_sistema':    return _hEstadisticasSistema($pdo);
         case 'consultar_usuarios':      return _hConsultarUsuarios($pdo);
-        case 'crear_producto':          return _hCrearProducto($pdo, $params);
-        case 'editar_producto':         return _hEditarProducto($pdo, $params);
-        case 'agregar_producto_posicion': return _hAgregarProductoPosicion($pdo, $params);
-        case 'retirar_producto_posicion': return _hRetirarProductoPosicion($pdo, $params);
         case 'buscar_clientes_despacho':  return _hBuscarClientesDespacho($pdo, $params);
         case 'consultar_programacion':    return _hConsultarProgramacion($pdo, $params);
         case 'consultar_picking':         return _hConsultarPicking($pdo, $params);
