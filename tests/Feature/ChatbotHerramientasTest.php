@@ -186,6 +186,34 @@ final class ChatbotHerramientasTest extends TestCase {
             'Se perdió la instrucción de no rodear las restricciones de permisos');
     }
 
+    // El bot y la pantalla de Programación tienen que contar lo mismo.
+    //
+    // No es una prueba teórica: la herramienta consultaba `despacho_programacion` a pelo, donde
+    // solo hay fila para un pedido que YA se tocó. Un usuario con 7 pedidos esperando vehículo
+    // —los que la pantalla le mostraba en ese instante— preguntó "qué pedidos tengo pendientes"
+    // y el bot contestó que ninguno. Miraba justo el conjunto contrario.
+    //
+    // La única forma de que no se vuelvan a separar es que usen las mismas funciones, y eso es
+    // lo que se comprueba acá: se calcula lo de la pantalla y se busca ese número en la respuesta
+    // del bot.
+    public function test_el_bot_cuenta_los_mismos_pedidos_pendientes_que_la_pantalla(): void {
+        require_once dirname(__DIR__, 2) . '/modules/despacho/model_despacho.php';
+
+        $grupos = agruparPedidosPorProgramacion(obtenerPedidosDespacho($this->pdo));
+        $pendientesEnPantalla = count($grupos['pendientes']['pedidos']);
+
+        $respuesta = herramientaEjecutar($this->pdo, 'consultar_programacion', ['grupo' => 'pendientes']);
+
+        if ($pendientesEnPantalla === 0) {
+            $this->assertStringContainsString('ninguno', mb_strtolower($respuesta));
+            return;
+        }
+
+        $this->assertStringContainsString("{$pendientesEnPantalla} pedido(s)", $respuesta,
+            "La pantalla muestra {$pendientesEnPantalla} pedidos pendientes y el bot dice otra cosa. "
+            . 'Las dos tienen que salir de obtenerPedidosDespacho() + agruparPedidosPorProgramacion().');
+    }
+
     // ── Acciones por código, no por la IA ───────────────────────────────────────
     //
     // Las cuatro escrituras se le quitaron al modelo: ahora las dispara el usuario desde el menú

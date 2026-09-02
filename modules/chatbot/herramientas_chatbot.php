@@ -214,12 +214,15 @@ function _chatbotTodasLasHerramientas(): array {
             'type' => 'function',
             'function' => [
                 'name' => 'consultar_programacion',
-                'description' => 'Programación de despacho: pedidos asignados a vehículos con consecutivo, zona y placa.',
+                'description' => 'La pantalla Programación de Despacho: los pedidos del día separados en '
+                               . 'PENDIENTES de programar (todavía sin vehículo asignado) y ya PROGRAMADOS '
+                               . '(con placa). Úsala para «qué pedidos tengo pendientes», «qué falta programar», '
+                               . '«qué hay para hoy» y para cualquier pregunta sobre placas o consecutivos.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
-                        'filtro' => ['type' => 'string', 'description' => 'Placa, referencia o zona (opcional)'],
-                        'solo_pendientes' => ['type' => 'boolean', 'description' => 'Solo no despachados (por defecto true)'],
+                        'filtro' => ['type' => 'string', 'description' => 'Placa, referencia, cliente o zona (opcional)'],
+                        'grupo'  => ['type' => 'string', 'description' => "'pendientes' (sin vehículo), 'programados' (con placa) o 'todos' (por defecto)"],
                     ],
                     'required' => [],
                 ],
@@ -880,50 +883,97 @@ function _hBuscarClientesDespacho(PDO $pdo, array $p): string {
     return implode("\n", $lineas);
 }
 
+// Esta herramienta consultaba `despacho_programacion` directamente, y por eso contestaba mal la
+// pregunta más obvia que se le puede hacer. Un usuario con 7 pedidos esperando vehículo —los
+// mismos que la pantalla le mostraba en ese momento bajo "PENDIENTES DE PROGRAMAR"— preguntó
+// "qué pedidos tengo pendientes" y el bot respondió que ninguno.
+//
+// El motivo: en esa tabla solo hay fila para un pedido que YA se tocó (se le puso placa, cita u
+// observación). Los pedidos que todavía no se programaron no están ahí — están en el corte. O
+// sea que la herramienta miraba justo el conjunto contrario al que la palabra "pendiente"
+// significa para quien pregunta.
+//
+// Ahora usa obtenerPedidosDespacho() + agruparPedidosPorProgramacion(), que son EXACTAMENTE las
+// dos funciones que usa la pantalla. Mientras las comparta, el bot no puede contradecir lo que
+// el usuario tiene delante; una consulta propia vuelve a poder desincronizarse en cuanto cambie
+// la definición de "pendiente".
 function _hConsultarProgramacion(PDO $pdo, array $p): string {
+    require_once __DIR__ . '/../despacho/model_despacho.php';
+
+    $grupo  = strtolower(trim((string) ($p['grupo'] ?? 'todos')));
+    $filtro = trim((string) ($p['filtro'] ?? ''));
+
     try {
-        $sql = "
-            SELECT dp.id_programacion, dp.referencia, dp.parte, dp.placa, dp.zona_destino,
-                   dp.dia_proyectado, dp.cita, dp.consecutivo, dp.despachado, dp.tipo_despacho,
-                   dv.tipo AS tipo_vehiculo
-            FROM despacho_programacion dp
-            LEFT JOIN despacho_vehiculos dv ON dv.id_vehiculo = dp.id_vehiculo
-        ";
-        $conds = [];
-        $params = paramsTipoDespacho('tipo');
-        // Acá las condiciones se unen con implode(' AND '), así que en vez de sqlTipoDespacho()
-        // —que ya trae su propio " AND " adelante— se arma la condición suelta.
-        if (tipoDespachoActual() !== null) {
-            $conds[] = "dp.tipo_despacho = :tipo";
-        }
-
-        $soloPendientes = $p['solo_pendientes'] ?? true;
-        if ($soloPendientes) {
-            $conds[] = "(dp.despachado = 0 OR dp.despachado IS NULL)";
-        }
-        if (!empty($p['filtro'])) {
-            $f = '%' . $p['filtro'] . '%';
-            $conds[] = "(dp.placa LIKE :f OR dp.referencia LIKE :f2 OR dp.zona_destino LIKE :f3)";
-            $params[':f'] = $f;
-            $params[':f2'] = $f;
-            $params[':f3'] = $f;
-        }
-        if ($conds) $sql .= " WHERE " . implode(' AND ', $conds);
-        $sql .= " ORDER BY dp.consecutivo ASC, dp.id_programacion DESC LIMIT 30";
-
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
-        $rows = $stmt->fetchAll();
+        // Ya viene recortado por tipo_despacho: el modelo lo resuelve desde la sesión.
+        $grupos = agruparPedidosPorProgramacion(obtenerPedidosDespacho($pdo));
     } catch (PDOException $e) {
-        return "La tabla de programación no está disponible.";
+        return "La información de despacho no está disponible.";
     }
-    if (!$rows) return "No hay registros de programación" . ($soloPendientes ? " pendientes" : "") . ".";
-    $lineas = [count($rows) . " registro(s) de programación:"];
-    foreach ($rows as $r) {
-        $estado = $r['despachado'] ? 'Despachado' : 'Pendiente';
-        $lineas[] = "- #" . ($r['consecutivo'] ?: '—') . " | Ref:{$r['referencia']} | Parte:{$r['parte']} | Placa:{$r['placa']} | Zona:{$r['zona_destino']} | Día:{$r['dia_proyectado']} | Cita:{$r['cita']} | {$r['tipo_vehiculo']} | {$estado} | Tipo:{$r['tipo_despacho']}";
+
+    $bloques = [
+        'pendientes'  => ['titulo' => 'PENDIENTES de programar (sin vehículo asignado)', 'datos' => $grupos['pendientes']],
+        'programados' => ['titulo' => 'PROGRAMADOS (ya tienen placa)',                   'datos' => $grupos['programados']],
+    ];
+    if (in_array($grupo, ['pendientes', 'programados'], true)) {
+        $bloques = [$grupo => $bloques[$grupo]];
     }
-    return implode("\n", $lineas);
+
+    $salida = [];
+    $totalMostrados = 0;
+
+    foreach ($bloques as $clave => $bloque) {
+        $pedidos = $bloque['datos']['pedidos'];
+
+        if ($filtro !== '') {
+            $pedidos = array_values(array_filter($pedidos, function ($ped) use ($filtro) {
+                foreach (['referencia', 'placa', 'zona', 'cliente', 'municipio', 'barrio'] as $campo) {
+                    if (stripos((string) ($ped[$campo] ?? ''), $filtro) !== false) { return true; }
+                }
+                return false;
+            }));
+        }
+
+        if (!$pedidos) {
+            $salida[] = $bloque['titulo'] . ': ninguno' . ($filtro !== '' ? " con el filtro «{$filtro}»" : '') . '.';
+            continue;
+        }
+
+        // El encabezado lleva los mismos totales que la pantalla muestra arriba del bloque, para
+        // que el bot pueda responder "7 pedidos, 1.532 kg" sin tener que sumar él.
+        $peso  = array_sum(array_column($pedidos, 'peso'));
+        $cajas = array_sum(array_column($pedidos, 'cajas'));
+        $salida[] = sprintf('%s — %d pedido(s), %s kg, %s cajas:',
+            $bloque['titulo'], count($pedidos), number_format($peso, 1), number_format($cajas));
+
+        // Se acota la lista: 25 pedidos ya son bastante texto, y el resultado viaja en cada
+        // iteración del bucle de herramientas.
+        foreach (array_slice($pedidos, 0, 25) as $ped) {
+            $partes = [
+                'Ref:' . $ped['referencia'] . (($ped['parte'] ?? '') !== '' ? '-' . $ped['parte'] : ''),
+                $ped['cliente'] ?? '',
+                ($ped['zona'] ?? '') !== '' ? 'Zona:' . $ped['zona'] : '',
+                number_format((float) $ped['peso'], 1) . ' kg',
+                number_format((float) $ped['cajas']) . ' cajas',
+            ];
+            if ($clave === 'programados') {
+                $partes[] = 'Placa:' . ($ped['placa'] ?: '—');
+                $partes[] = '#' . ($ped['consecutivo'] ?: '—');
+                if (($ped['dia_proyectado'] ?? '') !== '') { $partes[] = 'Día:' . $ped['dia_proyectado']; }
+            }
+            $salida[] = '- ' . implode(' | ', array_filter($partes, fn($x) => $x !== ''));
+        }
+        if (count($pedidos) > 25) {
+            $salida[] = '  (...y ' . (count($pedidos) - 25) . ' más; pedile al usuario que acote con un filtro)';
+        }
+        $totalMostrados += count($pedidos);
+        $salida[] = '';
+    }
+
+    if ($totalMostrados === 0 && $filtro === '') {
+        return 'No hay pedidos cargados para despachar. Puede que todavía no se haya importado el corte del día.';
+    }
+
+    return trim(implode("\n", $salida));
 }
 
 function _hConsultarPicking(PDO $pdo, array $p): string {
