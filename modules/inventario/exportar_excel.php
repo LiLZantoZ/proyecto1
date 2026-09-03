@@ -47,6 +47,41 @@ $estiloCelda = [
     'alignment' => ['vertical' => Alignment::VERTICAL_TOP, 'wrapText' => true],
 ];
 
+// Cuántas filas se miran para decidir el ancho de las columnas.
+//
+// setAutoSize(true) de PhpSpreadsheet mide el texto de TODAS las celdas de la columna con las
+// métricas de la fuente. Con 6.357 posiciones y 16 columnas son 101.712 mediciones, y era la
+// mitad de los 10,8 segundos que tardaba esta exportación.
+//
+// Mirando las primeras 200 filas el ancho sale prácticamente igual —los datos de una misma
+// columna tienen largos parecidos— y el costo deja de crecer con el tamaño del conteo.
+const EXPORT_FILAS_PARA_ANCHO = 200;
+
+// Ancho por columna, en caracteres, a partir del encabezado y una muestra de las filas.
+function anchosDeColumna(array $encabezados, array $filas): array {
+    $anchos = [];
+    foreach ($encabezados as $i => $texto) {
+        $anchos[$i] = mb_strlen((string) $texto);
+    }
+
+    foreach (array_slice($filas, 0, EXPORT_FILAS_PARA_ANCHO) as $fila) {
+        foreach (array_values($fila) as $i => $valor) {
+            $largo = mb_strlen((string) $valor);
+            if ($largo > ($anchos[$i] ?? 0)) {
+                $anchos[$i] = $largo;
+            }
+        }
+    }
+
+    // Un margen para que el texto no toque el borde, un mínimo para que las columnas de una o
+    // dos letras sigan siendo legibles, y un tope para que una observación larga no genere una
+    // columna de 300 caracteres que rompe la hoja.
+    foreach ($anchos as $i => $ancho) {
+        $anchos[$i] = min(45, max(10, $ancho + 3));
+    }
+    return $anchos;
+}
+
 function escribirHoja($hoja, $titulo, $encabezados, $filas, $estiloTitulo, $estiloEncabezado, $estiloCelda) {
     $numColumnas = count($encabezados);
     $ultimaColumna = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($numColumnas);
@@ -62,6 +97,13 @@ function escribirHoja($hoja, $titulo, $encabezados, $filas, $estiloTitulo, $esti
     }
     $hoja->getStyle("A2:{$ultimaColumna}2")->applyFromArray($estiloEncabezado);
 
+    // Celda por celda con setCellValueExplicit(), y NO con fromArray().
+    //
+    // Se probó fromArray() esperando que escribir el bloque de una vez fuera más rápido: no lo
+    // es (7,4 s contra 7,1 s, o sea nada), y encima pierde el TYPE_STRING. Sin ese forzado, Excel
+    // interpreta como número una ubicación tipo "1E5" —y la muestra en notación científica— o le
+    // come el cero inicial a un lote como "007". El dato queda mal escrito en el archivo que la
+    // gente usa para contar inventario.
     $fila = 3;
     foreach ($filas as $datosFila) {
         foreach (array_values($datosFila) as $i => $valor) {
@@ -75,9 +117,10 @@ function escribirHoja($hoja, $titulo, $encabezados, $filas, $estiloTitulo, $esti
         $hoja->getStyle("A3:{$ultimaColumna}" . ($fila - 1))->applyFromArray($estiloCelda);
     }
 
-    foreach (range(1, $numColumnas) as $i) {
-        $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i);
-        $hoja->getColumnDimension($col)->setAutoSize(true);
+    // Ancho fijo calculado de una muestra, en vez de setAutoSize(). Ver anchosDeColumna().
+    foreach (anchosDeColumna($encabezados, $filas) as $i => $ancho) {
+        $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
+        $hoja->getColumnDimension($col)->setWidth($ancho);
     }
 }
 
@@ -174,9 +217,11 @@ foreach ($reconciliacion as $f) {
 if ($fila > $filaTabla + 1) {
     $hojaAvance->getStyle("A" . ($filaTabla + 1) . ":{$ultimaColumnaAvance}" . ($fila - 1))->applyFromArray($estiloCelda);
 }
-foreach (range(1, count($encabezadosAvance)) as $i) {
-    $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i);
-    $hojaAvance->getColumnDimension($col)->setAutoSize(true);
+// Mismo criterio que las otras hojas: ancho de una muestra, no setAutoSize(). Esta hoja hoy
+// tiene pocas filas, pero crece con el catálogo y no hay motivo para dejarla con el método lento.
+foreach (anchosDeColumna($encabezadosAvance, $reconciliacion) as $i => $ancho) {
+    $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
+    $hojaAvance->getColumnDimension($col)->setWidth($ancho);
 }
 
 // ---------- HOJA 3: ASIGNACIONES ----------
