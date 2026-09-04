@@ -3,22 +3,37 @@
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
 require_once __DIR__ . '/../../../config/permisos.php';
+require_once __DIR__ . '/../../../config/csrf.php';
 
-// Cargar el modelo de trazabilidad
+// Cargar el modelo de trazabilidad y el archivo mensual
 require_once __DIR__ . '/../model_trazabilidad.php';
+require_once __DIR__ . '/../../../config/archivo_trazabilidad.php';
 
 requierePermiso('modulo_trazabilidad', BASE_URL . '/public/login.php');
 
+// Mes elegido en el desplegable. Vacío = todo el historial, que es como estaba antes.
+$mesSeleccionado = trim($_GET['mes'] ?? '');
+if (!esMesTrazabilidadValido($mesSeleccionado)) {
+    $mesSeleccionado = '';
+}
+
 // Primera página, sin búsqueda, para que la pantalla no cargue vacía — el JS de abajo
 // vuelve a pedir por AJAX cada vez que se busca o se cambia de página.
-$resultado = obtenerTrazabilidadPaginada($pdo, '', 1);
+$resultado = obtenerTrazabilidadPaginada($pdo, '', 1, 50, $mesSeleccionado);
 $registros = $resultado['filas'];
+
+$mesesConActividad = obtenerMesesConActividad($pdo);
+$archivosGuardados = listarArchivosTrazabilidad();
+$mesesPendientes   = mesesPendientesDeArchivarTrazabilidad($pdo, $mesesConActividad);
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
 
 $imagenRuta = rutaImagenPerfil($imagenBD);
+
+$urlExportar = BASE_URL . '/modules/trazabilidad/controller_trazabilidad.php?accion=exportar_excel'
+             . ($mesSeleccionado !== '' ? '&mes=' . urlencode($mesSeleccionado) : '');
 
 ?>
 <!DOCTYPE html>
@@ -44,15 +59,30 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
         <!-- Cabecera -->
         <div class="crud-header">
             <h2>Trazabilidad del Sistema</h2>
-            <a href="<?php echo BASE_URL; ?>/modules/trazabilidad/controller_trazabilidad.php?accion=exportar_excel" class="btn-agregar" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
-                <i class="fa-solid fa-file-excel"></i> Exportar Excel
+            <a href="<?php echo htmlspecialchars($urlExportar); ?>" id="btn-exportar-traza" class="btn-agregar" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-file-excel"></i>
+                <?php echo $mesSeleccionado !== '' ? 'Exportar ' . htmlspecialchars(etiquetaMesTrazabilidad($mesSeleccionado)) : 'Exportar Excel'; ?>
             </a>
         </div>
 
-        <!-- Barra de Búsqueda -->
-        <div class="search-container">
-            <i class="fa-solid fa-magnifying-glass search-icon"></i>
-            <input type="text" id="buscador-trazabilidad" placeholder="Buscar por usuario, rol, módulo, acción o detalle..." class="search-input">
+        <!-- Búsqueda + filtro por mes -->
+        <div class="traza-barra-filtros">
+            <div class="search-container">
+                <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                <input type="text" id="buscador-trazabilidad" placeholder="Buscar por usuario, rol, módulo, acción o detalle..." class="search-input">
+            </div>
+
+            <div class="traza-filtro-mes">
+                <label for="filtro-mes-traza"><i class="fa-regular fa-calendar"></i> Mes:</label>
+                <select id="filtro-mes-traza">
+                    <option value="">Todo el historial</option>
+                    <?php foreach ($mesesConActividad as $m): ?>
+                        <option value="<?php echo htmlspecialchars($m['mes']); ?>" <?php echo $m['mes'] === $mesSeleccionado ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($m['etiqueta']); ?> (<?php echo number_format($m['total']); ?>)
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
         </div>
 
         <!-- Tabla de Registros -->
@@ -109,6 +139,54 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
             </button>
         </div>
 
+        <!-- Meses ya guardados en el servidor -->
+        <section class="traza-archivo">
+            <h3 class="traza-archivo-titulo">
+                <i class="fa-solid fa-box-archive"></i> Meses guardados
+            </h3>
+            <p class="traza-archivo-ayuda">
+                Apenas termina un mes, el servidor genera solo su Excel y lo deja acá listo para bajar.
+                Las acciones no se borran de la pantalla: se pueden seguir buscando desde el filtro de arriba.
+            </p>
+
+            <?php if (empty($archivosGuardados) && empty($mesesPendientes)): ?>
+                <p class="traza-archivo-vacio">
+                    Todavía no cerró ningún mes, así que no hay nada guardado. El primer archivo aparece cuando termine el mes en curso.
+                </p>
+            <?php else: ?>
+                <div class="traza-archivo-lista">
+                    <?php foreach ($archivosGuardados as $archivo): ?>
+                        <div class="traza-archivo-mes">
+                            <i class="fa-solid fa-file-excel"></i>
+                            <span class="traza-archivo-mes-datos">
+                                <span class="traza-archivo-mes-nombre"><?php echo htmlspecialchars($archivo['etiqueta']); ?></span>
+                                <span class="traza-archivo-mes-detalle"><?php echo htmlspecialchars($archivo['peso']); ?> &middot; guardado el <?php echo htmlspecialchars($archivo['generado']); ?></span>
+                            </span>
+                            <a class="traza-archivo-bajar"
+                               title="Descargar <?php echo htmlspecialchars($archivo['etiqueta']); ?>"
+                               href="<?php echo BASE_URL; ?>/modules/trazabilidad/controller_trazabilidad.php?accion=descargar_archivo_mes&mes=<?php echo urlencode($archivo['mes']); ?>">
+                                <i class="fa-solid fa-download"></i>
+                            </a>
+                        </div>
+                    <?php endforeach; ?>
+
+                    <?php foreach ($mesesPendientes as $pendiente): ?>
+                        <form class="traza-archivo-mes pendiente" method="POST"
+                              action="<?php echo BASE_URL; ?>/modules/trazabilidad/controller_trazabilidad.php?accion=archivar_mes">
+                            <?php campoCSRF(); ?>
+                            <input type="hidden" name="mes" value="<?php echo htmlspecialchars($pendiente['mes']); ?>">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                            <span class="traza-archivo-mes-datos">
+                                <span class="traza-archivo-mes-nombre"><?php echo htmlspecialchars($pendiente['etiqueta']); ?></span>
+                                <span class="traza-archivo-mes-detalle"><?php echo number_format($pendiente['total']); ?> acciones, sin archivar</span>
+                            </span>
+                            <button type="submit">Archivar</button>
+                        </form>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+
     </div>
 
     <!-- JS GLOBAL PARA LA RUTA -->
@@ -118,6 +196,8 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
         (function () {
             const tbody = document.getElementById('tbody-trazabilidad');
             const buscador = document.getElementById('buscador-trazabilidad');
+            const filtroMes = document.getElementById('filtro-mes-traza');
+            const btnExportar = document.getElementById('btn-exportar-traza');
             const textoPaginacion = document.getElementById('paginacion-texto');
             const btnAnterior = document.getElementById('btn-pagina-anterior');
             const btnSiguiente = document.getElementById('btn-pagina-siguiente');
@@ -163,7 +243,12 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
             }
 
             function cargarPagina(pagina) {
-                const params = new URLSearchParams({ accion: 'obtener_pagina', pagina: pagina, busqueda: buscador.value.trim() });
+                const params = new URLSearchParams({
+                    accion: 'obtener_pagina',
+                    pagina: pagina,
+                    busqueda: buscador.value.trim(),
+                    mes: filtroMes ? filtroMes.value : ''
+                });
 
                 fetch(`${BASE_URL}/modules/trazabilidad/controller_trazabilidad.php?${params.toString()}`)
                     .then(response => response.json())
@@ -182,6 +267,23 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
             buscador?.addEventListener('input', function () {
                 clearTimeout(temporizadorBusqueda);
                 temporizadorBusqueda = setTimeout(() => cargarPagina(1), 300);
+            });
+
+            // Al cambiar el mes se recarga la tabla por AJAX y, además, se corrige a dónde
+            // apunta "Exportar": el botón tiene que bajar lo mismo que se está viendo, no el
+            // historial entero.
+            filtroMes?.addEventListener('change', function () {
+                cargarPagina(1);
+
+                if (btnExportar) {
+                    const base = `${BASE_URL}/modules/trazabilidad/controller_trazabilidad.php?accion=exportar_excel`;
+                    btnExportar.href = filtroMes.value ? `${base}&mes=${encodeURIComponent(filtroMes.value)}` : base;
+
+                    const etiqueta = filtroMes.value
+                        ? filtroMes.options[filtroMes.selectedIndex].text.replace(/\s*\(.*\)$/, '')
+                        : '';
+                    btnExportar.lastChild.textContent = etiqueta ? ` Exportar ${etiqueta}` : ' Exportar Excel';
+                }
             });
 
             btnAnterior?.addEventListener('click', function () {

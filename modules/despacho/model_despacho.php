@@ -2095,10 +2095,15 @@ function obtenerPrioridadesCargue($pdo) {
 // Responde "este producto, ¿en qué camión salió y para qué cliente?", que es justo lo que se
 // pregunta cuando hay un reclamo o una devolución.
 //
+// Se llama ...DeDespacho y no obtenerTrazabilidad() a secas porque el módulo de Trazabilidad
+// tiene su propia función con ese nombre, que responde otra cosa completamente distinta (el
+// historial de acciones de los usuarios). Convivieron mucho tiempo sin cruzarse, hasta que un
+// archivo cargó los dos modelos en la misma petición y PHP cortó con "Cannot redeclare".
+//
 // Las cuentas de estibas/saldos son las mismas fórmulas de la hoja "Facturacion" ya verificadas
 // (ver productosDelPedidoParaFormatoA), acá resueltas en SQL porque son miles de filas y hacerlo
 // pedido por pedido en PHP sería una consulta por cada uno.
-function obtenerTrazabilidad($pdo, array $placas = []) {
+function obtenerTrazabilidadDeDespacho($pdo, array $placas = []) {
     $placas = array_values(array_unique(array_filter(array_map('trim', array_map('strval', $placas)), 'strlen')));
 
     $condiciones = ["p.placa IS NOT NULL", "p.placa <> ''"];

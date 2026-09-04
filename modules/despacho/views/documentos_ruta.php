@@ -39,7 +39,7 @@ if (in_array($tabActiva, ['rutero', 'planilla', 'informe'], true)) {
     $prioridades = obtenerPrioridadesCargue($pdo);
 } elseif ($tabActiva === 'trazabilidad') {
     $placasTraza  = array_values(array_filter((array) ($_GET['placas'] ?? []), 'strlen'));
-    $trazabilidad = obtenerTrazabilidad($pdo, $placasTraza);
+    $trazabilidad = obtenerTrazabilidadDeDespacho($pdo, $placasTraza);
 }
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';

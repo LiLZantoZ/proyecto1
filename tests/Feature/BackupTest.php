@@ -71,15 +71,27 @@ final class BackupTest extends TestCase {
              WHERE TABLE_SCHEMA = DATABASE()"
         )->fetchColumn();
 
-        $antes = memory_get_usage(true);
+        // SE MIDE EL PICO, no la diferencia entre antes y después. Lo que se quiere detectar
+        // —el volcado entero juntado en una variable— es una variable local de generarBackupBD:
+        // cuando la función devuelve ya se liberó, y un antes/después da cero. Medido así, esta
+        // prueba pasaba con el respaldo roto.
+        //
+        // Tampoco vale memory_get_usage(true): informa lo que PHP ya le pidió al sistema, y
+        // PHPUnit arranca con bastante reservado, así que el búfer entra adentro sin que la
+        // cifra se mueva.
+        $antes = memory_get_usage();
+        memory_reset_peak_usage();
         $this->archivoGenerado = generarBackupBD($this->pdo);
-        $usada = memory_get_usage(true) - $antes;
+        $usada = memory_get_peak_usage() - $antes;
 
         $this->assertGreaterThan(0, filesize($this->archivoGenerado), 'El respaldo salió vacío');
 
-        // Margen amplio a propósito: lo que se descarta es el orden de magnitud del método viejo,
-        // que necesitaba varias veces el tamaño de los datos. Acá no debería crecer casi nada.
-        $this->assertLessThan(max(4 * 1024 * 1024, $pesoDatos),
+        // El límite es FIJO y no depende de $pesoDatos a propósito: lo que se vigila es
+        // justamente que el consumo no acompañe al tamaño de la base. Escribiendo a medida que
+        // se lee, el pico real ronda los 0,3 MB con una base de 6 MB; los 4 MB de acá son puro
+        // margen. Antes el límite era max(4 MB, tamaño de los datos), que crecía con la base y
+        // por lo tanto dejaba pasar exactamente lo que tenía que atajar.
+        $this->assertLessThan(4 * 1024 * 1024,
             $usada,
             'El respaldo está acumulando los datos en memoria en vez de escribirlos a medida '
             . 'que los lee. Con una base grande eso lo mata por falta de memoria.');

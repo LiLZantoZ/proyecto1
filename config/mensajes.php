@@ -61,9 +61,13 @@ function catalogoMensajesSistema() {
             'demasiados_intentos'       => 'Demasiados intentos fallidos. Espera unos minutos antes de volver a intentar.',
             'inactividad'               => 'Se cerró la sesión por inactividad.',
             'no_session'                => 'Inicia sesión para continuar.',
+            'archivo_mes_no_existe'     => 'Todavía no hay un archivo guardado de ese mes.',
+            'archivo_mes_fallo'         => 'No se pudo generar el archivo de ese mes. Inténtalo de nuevo; si sigue igual, avisa al administrador.',
+            'mes_en_curso'              => 'Ese mes todavía no terminó, así que no se puede archivar: le siguen entrando acciones.',
         ],
         'exito' => [
             'creado'                 => 'Registro creado correctamente.',
+            'mes_archivado'          => 'El mes quedó archivado. Ya se puede descargar desde la lista de meses guardados.',
             'creada'                 => 'Creada correctamente.',
             'editado'                => 'Cambios guardados.',
             'actualizado'            => 'Cambios guardados.',
