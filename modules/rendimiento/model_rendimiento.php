@@ -132,6 +132,10 @@ function obtenerReporteNotificador($pdo, $idUsuario, $dias = 1) {
                     DATE(ha.fecha_hora) AS dia,
                     MIN(CASE WHEN ha.modulo = 'Login' THEN ha.fecha_hora END) AS primer_login,
                     MAX(CASE WHEN ha.modulo = 'Login' THEN ha.fecha_hora END) AS ultimo_login,
+                    MIN(ha.fecha_hora) AS inicio_jornada,
+                    MAX(ha.fecha_hora) AS fin_jornada,
+                    TIMESTAMPDIFF(MINUTE, MIN(ha.fecha_hora), MAX(ha.fecha_hora)) AS minutos_jornada,
+                    COUNT(*) AS acciones_dia,
                     COALESCE(MAX(fc.registros), 0) AS registros_agregados
                 FROM historial_actividades ha
                 LEFT JOIN (
@@ -155,6 +159,16 @@ function obtenerReporteNotificador($pdo, $idUsuario, $dias = 1) {
     }
 }
 
+// LA JORNADA NO ES "PRIMER LOGIN -> ÚLTIMO LOGIN", y por eso van las dos cosas.
+//
+// Las columnas de login dicen a qué hora llegó y cuándo fue la última vez que volvió a entrar,
+// que es un dato útil por sí mismo. Pero leídas como si fueran el turno mienten: hay un día
+// real en la base con "07:36 -> 07:46" de login en el que la persona registró 111 acciones y
+// siguió trabajando hasta las 08:02 — no volvió a loguearse porque nunca se fue.
+//
+// Por eso se agregan inicio/fin de jornada (primera y última acción DE CUALQUIER TIPO) y el
+// total de acciones del día: así un día con 0 estibas se lee como lo que es —estuvo haciendo
+// otra cosa— y no como un día perdido.
 // Reporte especializado para el rol Control De Almacenamiento (Elevador, id_rol=3): por cada
 // día dentro del rango, primera y última hora de inicio de sesión (modulo='Login', ver
 // UsuarioController.php) y cantidad de estibas agregadas/sacadas (modulo='Posiciones'). El
@@ -168,6 +182,10 @@ function obtenerReporteElevador($pdo, $idUsuario, $dias = 1) {
                     DATE(fecha_hora) AS dia,
                     MIN(CASE WHEN modulo = 'Login' THEN fecha_hora END) AS primer_login,
                     MAX(CASE WHEN modulo = 'Login' THEN fecha_hora END) AS ultimo_login,
+                    MIN(fecha_hora) AS inicio_jornada,
+                    MAX(fecha_hora) AS fin_jornada,
+                    TIMESTAMPDIFF(MINUTE, MIN(fecha_hora), MAX(fecha_hora)) AS minutos_jornada,
+                    COUNT(*) AS acciones_dia,
                     SUM(CASE WHEN modulo = 'Posiciones' AND (accion LIKE '%agregar_detalle%' OR accion LIKE 'Agreg%estiba%') THEN 1 ELSE 0 END) AS estibas_agregadas,
                     SUM(CASE WHEN modulo = 'Posiciones' AND (accion LIKE '%eliminar_detalle%' OR accion LIKE 'Sac%estiba%') THEN 1 ELSE 0 END) AS estibas_sacadas
                 FROM historial_actividades
@@ -491,5 +509,245 @@ function obtenerAnalisisDetallado($pdo, $dias) {
         'por_rol'           => obtenerAccionesPorRol($pdo, $dias),
         'usuarios_por_dia'  => obtenerUsuariosActivosPorDia($pdo, $dias),
         'top_acciones'      => obtenerTopAcciones($pdo, $dias, 10),
+    ];
+}
+
+// =====================================================================================
+// ANÁLISIS DETALLADO DE UN USUARIO
+//
+// Lo que había respondía "cuántas acciones hizo y en qué módulos". Lo de acá abajo responde
+// las preguntas que quedaban afuera y que son las que uno se hace mirando a una persona:
+// a qué hora trabaja, qué días, cuánto dura su jornada, qué hace exactamente y cómo se
+// compara con los demás de su mismo rol.
+//
+// Igual que el panel general, mira una VENTANA de días para no recorrer la tabla entera.
+// =====================================================================================
+
+// Días con actividad, jornada y ritmo. Una sola consulta agrupada por día, de la que después
+// se sacan los promedios en PHP: son cinco números sobre las mismas filas.
+function obtenerResumenJornadaUsuario($pdo, $idUsuario, $dias) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT DATE(fecha_hora) AS dia,
+                    MIN(fecha_hora) AS inicio,
+                    MAX(fecha_hora) AS fin,
+                    TIMESTAMPDIFF(MINUTE, MIN(fecha_hora), MAX(fecha_hora)) AS minutos,
+                    COUNT(*) AS acciones
+             FROM historial_actividades
+             WHERE id_usuario = :id_usuario
+               AND fecha_hora >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)
+             GROUP BY dia
+             ORDER BY dia DESC"
+        );
+        $stmt->bindValue(':id_usuario', $idUsuario);
+        $stmt->bindValue(':dias', (int) $dias, PDO::PARAM_INT);
+        $stmt->execute();
+        $porDia = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $diasActivos   = count($porDia);
+        $totalAcciones = array_sum(array_column($porDia, 'acciones'));
+
+        // La jornada promedio solo cuenta los días en que la persona estuvo más de un rato.
+        // Un día en que entró, miró una pantalla y se fue da 0 minutos, y meterlo al promedio
+        // hunde la cifra sin que eso signifique que trabajó menos: significa que ese día no
+        // usó el sistema.
+        $jornadas = array_filter(array_column($porDia, 'minutos'), fn($m) => (int) $m > 0);
+
+        return [
+            'dias_activos'         => $diasActivos,
+            'total_acciones'       => (int) $totalAcciones,
+            'promedio_por_dia'     => $diasActivos > 0 ? (int) round($totalAcciones / $diasActivos) : 0,
+            'jornada_promedio_min' => $jornadas ? (int) round(array_sum($jornadas) / count($jornadas)) : 0,
+            'dias_con_jornada'     => count($jornadas),
+            'dia_mas_movido'       => $porDia ? maximoPorCampo($porDia, 'acciones') : null,
+        ];
+    } catch (PDOException $e) {
+        error_log("Error en obtenerResumenJornadaUsuario: " . $e->getMessage());
+        return ['dias_activos' => 0, 'total_acciones' => 0, 'promedio_por_dia' => 0,
+                'jornada_promedio_min' => 0, 'dias_con_jornada' => 0, 'dia_mas_movido' => null];
+    }
+}
+
+// Devuelve la fila con el valor más alto en $campo (o null si no hay filas).
+function maximoPorCampo(array $filas, $campo) {
+    $mejor = null;
+    foreach ($filas as $fila) {
+        if ($mejor === null || (int) $fila[$campo] > (int) $mejor[$campo]) {
+            $mejor = $fila;
+        }
+    }
+    return $mejor;
+}
+
+// Acciones del usuario por hora del día (0..23), con las horas vacías en cero. Es lo que
+// muestra su turno real, que puede no ser el del resto.
+function obtenerActividadPorHoraUsuario($pdo, $idUsuario, $dias) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT HOUR(fecha_hora) AS hora, COUNT(*) AS total
+             FROM historial_actividades
+             WHERE id_usuario = :id_usuario
+               AND fecha_hora >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)
+             GROUP BY hora"
+        );
+        $stmt->bindValue(':id_usuario', $idUsuario);
+        $stmt->bindValue(':dias', (int) $dias, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $totales = array_fill(0, 24, 0);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $totales[(int) $fila['hora']] = (int) $fila['total'];
+        }
+
+        $salida = [];
+        for ($hora = 0; $hora < 24; $hora++) {
+            $salida[] = ['hora' => $hora, 'etiqueta' => sprintf('%02d:00', $hora), 'total' => $totales[$hora]];
+        }
+        return $salida;
+    } catch (PDOException $e) {
+        error_log("Error en obtenerActividadPorHoraUsuario: " . $e->getMessage());
+        return [];
+    }
+}
+
+// Acciones del usuario por día de la semana, de lunes a domingo.
+function obtenerActividadPorDiaSemanaUsuario($pdo, $idUsuario, $dias) {
+    $nombres = [1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves',
+                5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT WEEKDAY(fecha_hora) + 1 AS dia_semana, COUNT(*) AS total,
+                    COUNT(DISTINCT DATE(fecha_hora)) AS fechas
+             FROM historial_actividades
+             WHERE id_usuario = :id_usuario
+               AND fecha_hora >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)
+             GROUP BY dia_semana"
+        );
+        $stmt->bindValue(':id_usuario', $idUsuario);
+        $stmt->bindValue(':dias', (int) $dias, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $porDia = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $porDia[(int) $fila['dia_semana']] = $fila;
+        }
+
+        $salida = [];
+        foreach ($nombres as $numero => $nombre) {
+            $salida[] = [
+                'dia_semana' => $numero,
+                'etiqueta'   => $nombre,
+                'total'      => (int) ($porDia[$numero]['total'] ?? 0),
+                'fechas'     => (int) ($porDia[$numero]['fechas'] ?? 0),
+            ];
+        }
+        return $salida;
+    } catch (PDOException $e) {
+        error_log("Error en obtenerActividadPorDiaSemanaUsuario: " . $e->getMessage());
+        return [];
+    }
+}
+
+// Lo que esta persona hace en concreto. Es la respuesta a la pregunta que deja la tabla de
+// jornada cuando un día aparece con 0 estibas: no estuvo sin hacer nada, estuvo haciendo
+// otra cosa, y acá se ve cuál.
+function obtenerTopAccionesUsuario($pdo, $idUsuario, $dias, $limite = 8) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT accion, modulo, COUNT(*) AS total, MAX(fecha_hora) AS ultima_vez
+             FROM historial_actividades
+             WHERE id_usuario = :id_usuario
+               AND fecha_hora >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)
+             GROUP BY accion, modulo
+             ORDER BY total DESC
+             LIMIT " . max(1, (int) $limite)
+        );
+        $stmt->bindValue(':id_usuario', $idUsuario);
+        $stmt->bindValue(':dias', (int) $dias, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($filas as &$fila) {
+            $fila['total'] = (int) $fila['total'];
+        }
+        return $filas;
+    } catch (PDOException $e) {
+        error_log("Error en obtenerTopAccionesUsuario: " . $e->getMessage());
+        return [];
+    }
+}
+
+// Cómo se compara con los demás de su MISMO rol. Comparar contra el promedio de todo el
+// sistema no sirve: un Administrador y un Control De Almacenamiento no hacen el mismo
+// trabajo ni tienen por qué generar la misma cantidad de registros.
+//
+// Se compara acciones por día activo, no acciones totales: quien estuvo de vacaciones media
+// ventana no es menos productivo, es que trabajó menos días.
+function obtenerComparativaConSuRol($pdo, $idUsuario, $dias) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT u.id_usuario,
+                    COUNT(*) AS acciones,
+                    COUNT(DISTINCT DATE(ha.fecha_hora)) AS dias_activos
+             FROM historial_actividades ha
+             JOIN usuarios u ON u.id_usuario = ha.id_usuario
+             WHERE ha.fecha_hora >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)
+               AND u.id_rol = (SELECT id_rol FROM usuarios WHERE id_usuario = :id_usuario)
+             GROUP BY u.id_usuario"
+        );
+        $stmt->bindValue(':id_usuario', $idUsuario);
+        $stmt->bindValue(':dias', (int) $dias, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $ritmoPropio = null;
+        $ritmosAjenos = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $dias_ = max(1, (int) $fila['dias_activos']);
+            $ritmo = (int) $fila['acciones'] / $dias_;
+            if ((string) $fila['id_usuario'] === (string) $idUsuario) {
+                $ritmoPropio = $ritmo;
+            } else {
+                $ritmosAjenos[] = $ritmo;
+            }
+        }
+
+        // Con una sola persona activa en el rol no hay con quién comparar, y decir "0%" o
+        // "igual al promedio" sería inventar una referencia que no existe.
+        if ($ritmoPropio === null || empty($ritmosAjenos)) {
+            return [
+                'companeros_activos'   => count($ritmosAjenos),
+                'ritmo_propio'         => $ritmoPropio !== null ? (int) round($ritmoPropio) : 0,
+                'ritmo_companeros'     => null,
+                'diferencia_pct'       => null,
+            ];
+        }
+
+        $promedioAjeno = array_sum($ritmosAjenos) / count($ritmosAjenos);
+
+        return [
+            'companeros_activos' => count($ritmosAjenos),
+            'ritmo_propio'       => (int) round($ritmoPropio),
+            'ritmo_companeros'   => (int) round($promedioAjeno),
+            'diferencia_pct'     => $promedioAjeno > 0
+                ? (int) round((($ritmoPropio - $promedioAjeno) / $promedioAjeno) * 100)
+                : null,
+        ];
+    } catch (PDOException $e) {
+        error_log("Error en obtenerComparativaConSuRol: " . $e->getMessage());
+        return ['companeros_activos' => 0, 'ritmo_propio' => 0, 'ritmo_companeros' => null, 'diferencia_pct' => null];
+    }
+}
+
+// Todo el panel de un usuario, de una sola llamada.
+function obtenerAnalisisUsuario($pdo, $idUsuario, $dias) {
+    $dias = ventanaRendimientoValida($dias);
+
+    return [
+        'dias'            => $dias,
+        'jornada'         => obtenerResumenJornadaUsuario($pdo, $idUsuario, $dias),
+        'por_hora'        => obtenerActividadPorHoraUsuario($pdo, $idUsuario, $dias),
+        'por_dia_semana'  => obtenerActividadPorDiaSemanaUsuario($pdo, $idUsuario, $dias),
+        'top_acciones'    => obtenerTopAccionesUsuario($pdo, $idUsuario, $dias, 8),
+        'comparativa_rol' => obtenerComparativaConSuRol($pdo, $idUsuario, $dias),
     ];
 }

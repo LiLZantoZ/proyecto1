@@ -267,6 +267,11 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                                 <th>Día</th>
                                 <th>Primera Hora Login</th>
                                 <th>Última Hora Login</th>
+                                <!-- La jornada NO es "primer login -> último login": hay días con
+                                     10 minutos entre logins y 111 acciones registradas después.
+                                     Estas dos columnas son las que dicen si el día fue de trabajo. -->
+                                <th class="text-center">Jornada</th>
+                                <th class="text-center">Acciones del Día</th>
                                 <th class="text-center" id="th-estibas-agregadas">Estibas Agregadas</th>
                                 <th class="text-center" id="th-estibas-sacadas">Estibas Sacadas</th>
                                 <th class="text-center" id="th-registros-agregados" style="display: none;">Registros Agregados</th>
@@ -287,6 +292,87 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                     </div>
                 </div>
             </div>
+
+            <!-- 4b. DETALLE DEL USUARIO
+                 Va DENTRO de #vista-usuario-rendimiento y fuera de las dos vistas por rol, así
+                 que lo ve cualquier usuario que se busque: el de jornada y el genérico. Tiene
+                 su propia ventana de días, independiente del Día/Semana/Mes de la jornada,
+                 porque responde otra pregunta (cómo trabaja esta persona, no qué hizo hoy). -->
+            <section class="analisis-detallado" id="analisis-usuario">
+
+                <div class="analisis-cabecera">
+                    <h3>Cómo Trabaja <span id="analisis-usuario-nombre">Esta Persona</span></h3>
+                    <div class="selector-ventana-analisis" id="selector-ventana-usuario">
+                        <button type="button" class="btn-rango-rendimiento" data-dias="30">30 días</button>
+                        <button type="button" class="btn-rango-rendimiento activo" data-dias="90">90 días</button>
+                        <button type="button" class="btn-rango-rendimiento" data-dias="365">1 año</button>
+                    </div>
+                </div>
+
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Días con actividad</span>
+                        <span class="kpi-valor" id="kpiu-dias">&mdash;</span>
+                        <span class="kpi-nota" id="kpiu-dias-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Jornada promedio</span>
+                        <span class="kpi-valor" id="kpiu-jornada">&mdash;</span>
+                        <span class="kpi-nota" id="kpiu-jornada-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Acciones por día</span>
+                        <span class="kpi-valor" id="kpiu-ritmo">&mdash;</span>
+                        <span class="kpi-nota" id="kpiu-ritmo-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Hora en que más trabaja</span>
+                        <span class="kpi-valor" id="kpiu-hora">&mdash;</span>
+                        <span class="kpi-nota" id="kpiu-hora-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Su día más movido</span>
+                        <span class="kpi-valor" id="kpiu-dia-pico">&mdash;</span>
+                        <span class="kpi-nota" id="kpiu-dia-pico-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Frente a su mismo rol</span>
+                        <span class="kpi-valor" id="kpiu-vs-rol">&mdash;</span>
+                        <span class="kpi-nota" id="kpiu-vs-rol-nota">&nbsp;</span>
+                    </div>
+                </div>
+
+                <div class="grid-graficos-rendimiento">
+                    <div class="grafico-container">
+                        <h3>Su Actividad por Hora del Día</h3>
+                        <canvas id="canvas-hora-usuario"></canvas>
+                    </div>
+                    <div class="grafico-container">
+                        <h3>Su Actividad por Día de la Semana</h3>
+                        <canvas id="canvas-semana-usuario"></canvas>
+                    </div>
+                </div>
+
+                <h3 style="margin: 26px 0 14px;">Qué Hace Exactamente</h3>
+                <div class="table-container">
+                    <table class="styled-table" id="tabla-acciones-usuario">
+                        <thead>
+                            <tr>
+                                <th class="text-center">#</th>
+                                <th>Acción</th>
+                                <th>Módulo</th>
+                                <th class="text-center">Veces</th>
+                                <th>Peso sobre su actividad</th>
+                                <th>Última vez</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-acciones-usuario">
+                            <tr><td colspan="6" class="sin-registros">Cargando&hellip;</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
         </section>
 
     </div>
