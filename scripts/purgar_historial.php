@@ -34,6 +34,12 @@
 //
 // OJO: correrlo DESPUÉS del respaldo diario, nunca antes. Así lo que se borra queda igual
 // guardado en el último backup por si alguna vez hace falta consultarlo.
+//
+// Y NUNCA BORRA UN MES SIN ARCHIVAR. Antes de tocar historial_actividades, este script se
+// asegura de que cada mes que va a perder filas tenga ya su Excel en backups/trazabilidad/;
+// si falta alguno, lo genera en el momento, y si no puede generarlo NO BORRA NADA de esa
+// tabla. El respaldo .sql cubre la base entera, pero para consultar «qué hizo Fulano en
+// marzo» hay que restaurarlo: el Excel del mes es lo que hace que eso sea un clic.
 
 if (php_sapi_name() !== 'cli') {
     http_response_code(403);
@@ -41,6 +47,7 @@ if (php_sapi_name() !== 'cli') {
 }
 
 require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/archivo_trazabilidad.php';
 
 $simular = in_array('--simular', $argv, true);
 
@@ -80,6 +87,12 @@ foreach ($tablas as $tabla => $config) {
         $tabla, $aBorrar, $total, $diasConservados, $descripcion);
 
     if ($aBorrar === 0 || $simular) {
+        continue;
+    }
+
+    if ($tabla === 'historial_actividades' && !aseguraMesesArchivadosTrazabilidad($pdo, $diasConservados)) {
+        echo "  -> NO se borró nada: hay meses sin archivar (ver arriba)
+";
         continue;
     }
 

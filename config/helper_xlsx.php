@@ -23,50 +23,69 @@ function columnaExcel($indice) {
     return $letra;
 }
 
-// Arma el XML de una sola hoja (worksheets/sheetN.xml). $conLogo indica si esta hoja debe
-// llevar la referencia al dibujo del logo (solo la primera hoja del archivo lo lleva).
-function construirHojaXml($titulo, $encabezados, $filas, $anchosColumnas, $conLogo) {
+// Escribe el XML de UNA hoja (worksheets/sheetN.xml) directamente en $rutaSheet.
+//
+// ESCRIBE A DISCO EN VEZ DE DEVOLVER UNA CADENA, y no es un capricho.
+//
+// $filas acepta cualquier iterable, incluido un Generator que vaya leyendo de la base fila
+// por fila. El archivo mensual de trazabilidad puede tener 175.000 acciones y el XML de una
+// hoja así pesa unos 60 MB; juntarlo en una variable —más el arreglo de filas que lo
+// alimenta— se lleva varios cientos de megas y choca contra el memory_limit de cualquier
+// hosting compartido. Y choca de madrugada, en el cron, sin nadie mirando.
+//
+// Se escribe en dos pasadas porque el atributo <dimension> del encabezado necesita saber
+// cuál fue la ÚLTIMA fila, y eso recién se sabe al terminar: primero las filas van a un
+// archivo aparte, después se arma el definitivo copiando ese pedazo en el medio.
+function escribirHojaXmlEnArchivo($rutaSheet, $titulo, $encabezados, $filas, $anchosColumnas, $conLogo) {
     $numColumnas = count($encabezados);
     $colLetras = [];
     for ($i = 0; $i < $numColumnas; $i++) {
         $colLetras[] = columnaExcel($i);
     }
 
-    $filasXml = '';
-
-    // Fila 1: título (combinado) + celda del logo en la última columna
     $colTituloFin = $numColumnas > 1 ? $colLetras[$numColumnas - 2] : $colLetras[0];
     $colLogo = $colLetras[$numColumnas - 1];
 
-    $filasXml .= '<row r="1" ht="40" customHeight="1">';
-    $filasXml .= '<c r="A1" t="inlineStr" s="1"><is><t xml:space="preserve">' . xmlEscape($titulo) . '</t></is></c>';
-    if ($conLogo) {
-        $filasXml .= '<c r="' . $colLogo . '1" s="4"/>';
+    $rutaFilas = $rutaSheet . '.filas';
+    $fFilas = fopen($rutaFilas, 'w');
+    if ($fFilas === false) {
+        throw new RuntimeException("No se pudo escribir la hoja en {$rutaFilas}");
     }
-    $filasXml .= '</row>';
 
-    // Fila 2: encabezados de columna
-    $filasXml .= '<row r="2">';
-    foreach ($encabezados as $i => $texto) {
-        $filasXml .= '<c r="' . $colLetras[$i] . '2" t="inlineStr" s="2"><is><t xml:space="preserve">' . xmlEscape($texto) . '</t></is></c>';
-    }
-    $filasXml .= '</row>';
+    try {
+        // Fila 1: título (combinado) + celda del logo en la última columna
+        $cabecera = '<row r="1" ht="40" customHeight="1">'
+            . '<c r="A1" t="inlineStr" s="1"><is><t xml:space="preserve">' . xmlEscape($titulo) . '</t></is></c>'
+            . ($conLogo ? '<c r="' . $colLogo . '1" s="4"/>' : '')
+            . '</row>';
 
-    // Filas de datos
-    $numFila = 3;
-    if (!empty($filas)) {
+        // Fila 2: encabezados de columna
+        $cabecera .= '<row r="2">';
+        foreach ($encabezados as $i => $texto) {
+            $cabecera .= '<c r="' . $colLetras[$i] . '2" t="inlineStr" s="2"><is><t xml:space="preserve">' . xmlEscape($texto) . '</t></is></c>';
+        }
+        $cabecera .= '</row>';
+        fwrite($fFilas, $cabecera);
+
+        // Filas de datos
+        $numFila = 3;
         foreach ($filas as $fila) {
-            $filasXml .= '<row r="' . $numFila . '">';
+            $xml = '<row r="' . $numFila . '">';
             foreach (array_values($fila) as $i => $valor) {
                 if (!isset($colLetras[$i])) continue;
-                $filasXml .= '<c r="' . $colLetras[$i] . $numFila . '" t="inlineStr" s="3"><is><t xml:space="preserve">' . xmlEscape($valor) . '</t></is></c>';
+                $xml .= '<c r="' . $colLetras[$i] . $numFila . '" t="inlineStr" s="3"><is><t xml:space="preserve">' . xmlEscape($valor) . '</t></is></c>';
             }
-            $filasXml .= '</row>';
+            $xml .= '</row>';
+            fwrite($fFilas, $xml);
             $numFila++;
         }
-    } else {
-        $filasXml .= '<row r="3"><c r="A3" t="inlineStr" s="3"><is><t xml:space="preserve">No hay datos para exportar.</t></is></c></row>';
-        $numFila++;
+
+        if ($numFila === 3) {
+            fwrite($fFilas, '<row r="3"><c r="A3" t="inlineStr" s="3"><is><t xml:space="preserve">No hay datos para exportar.</t></is></c></row>');
+            $numFila++;
+        }
+    } finally {
+        fclose($fFilas);
     }
 
     $ultimaFila = $numFila - 1;
@@ -85,31 +104,50 @@ function construirHojaXml($titulo, $encabezados, $filas, $anchosColumnas, $conLo
 
     $drawingRef = $conLogo ? '<drawing r:id="rId1"/>' : '';
 
-    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        . '<dimension ref="A1:' . $ultimaColumna . $ultimaFila . '"/>'
-        . $colsXml
-        . '<sheetData>' . $filasXml . '</sheetData>'
-        . $mergeXml
-        . $drawingRef
-        . '</worksheet>';
+    $fHoja = fopen($rutaSheet, 'w');
+    if ($fHoja === false) {
+        @unlink($rutaFilas);
+        throw new RuntimeException("No se pudo escribir la hoja en {$rutaSheet}");
+    }
+
+    try {
+        fwrite($fHoja, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<dimension ref="A1:' . $ultimaColumna . $ultimaFila . '"/>'
+            . $colsXml
+            . '<sheetData>');
+
+        // stream_copy_to_stream copia de a pedazos: nunca tiene el XML entero en memoria
+        $fLectura = fopen($rutaFilas, 'r');
+        stream_copy_to_stream($fLectura, $fHoja);
+        fclose($fLectura);
+
+        fwrite($fHoja, '</sheetData>' . $mergeXml . $drawingRef . '</worksheet>');
+    } finally {
+        fclose($fHoja);
+        @unlink($rutaFilas);
+    }
+
+    return $ultimaFila;
 }
 
-// Genera y envía al navegador un .xlsx descargable con UNA O VARIAS hojas.
+// Arma un .xlsx con UNA O VARIAS hojas y lo ESCRIBE EN $rutaDestino.
 // $hojas: array de ['nombreHoja'=>, 'titulo'=>, 'encabezados'=>, 'filas'=>, 'anchosColumnas'=>(opcional)].
 // $logoPath: ruta a una imagen (opcional), se incrusta solo en la PRIMERA hoja.
-function generarXlsxMultiHojaDescargable($nombreArchivo, array $hojas, $logoPath = null) {
+//
+// Acá vive todo el armado. La versión descargable de más abajo es una envoltura que llama a
+// esta con un archivo temporal y después lo manda al navegador. La separación existe porque
+// el archivador mensual de Trazabilidad corre en un cron, sin navegador ni petición HTTP: no
+// puede mandar cabeceras ni hacer exit(), necesita el archivo quieto en una carpeta.
+// Por lo mismo acá se lanzan excepciones en vez de responder un HTTP 500: quien la llame
+// decide si eso es una pantalla de error o una línea en el log del cron.
+function escribirXlsxEnArchivo($rutaDestino, array $hojas, $logoPath = null) {
     if (!class_exists('ZipArchive')) {
-        http_response_code(500);
-        echo "No se pudo generar el Excel: la extensión 'zip' de PHP no está habilitada en el servidor.";
-        exit();
+        throw new RuntimeException("No se pudo generar el Excel: la extensión 'zip' de PHP no está habilitada en el servidor.");
     }
     if (empty($hojas)) {
-        http_response_code(500);
-        echo "No hay hojas para generar el Excel.";
-        exit();
+        throw new InvalidArgumentException('No hay hojas para generar el Excel.');
     }
-
     $tieneLogo = !empty($logoPath) && file_exists($logoPath);
 
     // ---------- xl/styles.xml (compartido entre todas las hojas) ----------
@@ -213,9 +251,10 @@ function generarXlsxMultiHojaDescargable($nombreArchivo, array $hojas, $logoPath
         . '</Relationships>';
 
     // ---------- armar el .xlsx (zip) ----------
-    $rutaTemporal = tempnam(sys_get_temp_dir(), 'xlsx');
     $zip = new ZipArchive();
-    $zip->open($rutaTemporal, ZipArchive::OVERWRITE);
+    if ($zip->open($rutaDestino, ZipArchive::OVERWRITE | ZipArchive::CREATE) !== true) {
+        throw new RuntimeException("No se pudo crear el archivo Excel en {$rutaDestino}");
+    }
 
     $zip->addFromString('[Content_Types].xml', $contentTypes);
     $zip->addFromString('_rels/.rels', $rootRels);
@@ -223,17 +262,26 @@ function generarXlsxMultiHojaDescargable($nombreArchivo, array $hojas, $logoPath
     $zip->addFromString('xl/_rels/workbook.xml.rels', $workbookRels);
     $zip->addFromString('xl/styles.xml', $stylesXml);
 
+    // Cada hoja se escribe primero como archivo suelto y se mete al zip con addFile(), no con
+    // addFromString(): así el XML de la hoja —que en un mes cargado de trazabilidad son unos
+    // 60 MB— nunca pasa entero por memoria. ZipArchive lee esos archivos recién en close(),
+    // por eso se borran después y no acá.
+    $sheetsTemporales = [];
     foreach ($hojas as $i => $hoja) {
         $numHoja = $i + 1;
         $conLogoEstaHoja = $tieneLogo && $i === 0;
-        $sheetXml = construirHojaXml(
+
+        $rutaSheet = $rutaDestino . '.sheet' . $numHoja;
+        escribirHojaXmlEnArchivo(
+            $rutaSheet,
             $hoja['titulo'],
             $hoja['encabezados'],
             $hoja['filas'],
             $hoja['anchosColumnas'] ?? [],
             $conLogoEstaHoja
         );
-        $zip->addFromString('xl/worksheets/sheet' . $numHoja . '.xml', $sheetXml);
+        $sheetsTemporales[] = $rutaSheet;
+        $zip->addFile($rutaSheet, 'xl/worksheets/sheet' . $numHoja . '.xml');
 
         if ($conLogoEstaHoja) {
             $zip->addFromString('xl/worksheets/_rels/sheet' . $numHoja . '.xml.rels', $sheetRels);
@@ -247,6 +295,29 @@ function generarXlsxMultiHojaDescargable($nombreArchivo, array $hojas, $logoPath
     }
 
     $zip->close();
+
+    foreach ($sheetsTemporales as $temporal) {
+        @unlink($temporal);
+    }
+
+    return $rutaDestino;
+}
+
+// Genera y envía al navegador un .xlsx descargable con UNA O VARIAS hojas.
+// Mismos parámetros que escribirXlsxEnArchivo, más el nombre con el que se descarga.
+function generarXlsxMultiHojaDescargable($nombreArchivo, array $hojas, $logoPath = null) {
+    $rutaTemporal = tempnam(sys_get_temp_dir(), 'xlsx');
+
+    try {
+        escribirXlsxEnArchivo($rutaTemporal, $hojas, $logoPath);
+    } catch (Exception $e) {
+        // Se mantiene el comportamiento de antes para las pantallas: un 500 con el motivo
+        // en texto plano, en vez de una excepción sin manejar delante del usuario.
+        @unlink($rutaTemporal);
+        http_response_code(500);
+        echo $e->getMessage();
+        exit();
+    }
 
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');

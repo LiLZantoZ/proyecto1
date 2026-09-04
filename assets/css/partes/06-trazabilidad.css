@@ -41,3 +41,157 @@
     color: #1b4d1f;
 }
 
+
+/* =========================================
+   ARCHIVO MENSUAL
+   Filtro de mes + panel de meses ya guardados en el servidor.
+   ========================================= */
+.traza-barra-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.traza-barra-filtros .search-container {
+    flex: 1 1 320px;
+    margin-bottom: 0;
+}
+
+.traza-filtro-mes {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+.traza-filtro-mes label {
+    font-weight: 600;
+    color: #374151;
+}
+
+.traza-filtro-mes select {
+    padding: 10px 14px;
+    border: 1px solid var(--gris-borde);
+    border-radius: var(--radio-chico);
+    background-color: var(--blanco);
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--gris-texto);
+    cursor: pointer;
+}
+
+.traza-filtro-mes select:focus {
+    outline: none;
+    border-color: var(--verde-primario);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+.traza-archivo {
+    margin-top: 28px;
+    border: 1px solid var(--verde-borde);
+    border-radius: var(--radio-medio);
+    background-color: var(--gris-fondo);
+    padding: 20px 24px;
+}
+
+.traza-archivo-titulo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 6px;
+    font-size: 17px;
+    color: var(--verde-oscuro);
+}
+
+.traza-archivo-ayuda {
+    margin: 0 0 16px;
+    font-size: 13px;
+    color: var(--gris-suave);
+    line-height: 1.6;
+}
+
+.traza-archivo-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.traza-archivo-mes {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background-color: var(--blanco);
+    border: 1px solid var(--gris-borde);
+    border-radius: var(--radio-chico);
+    padding: 12px 16px;
+    min-width: 250px;
+}
+
+.traza-archivo-mes i {
+    font-size: 22px;
+    color: var(--verde-primario);
+}
+
+.traza-archivo-mes-datos {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.4;
+}
+
+.traza-archivo-mes-nombre {
+    font-weight: 600;
+    color: var(--gris-texto);
+}
+
+.traza-archivo-mes-detalle {
+    font-size: 12px;
+    color: var(--gris-suave);
+}
+
+.traza-archivo-mes a.traza-archivo-bajar {
+    margin-left: auto;
+    color: var(--verde-primario);
+    font-size: 18px;
+    text-decoration: none;
+}
+
+.traza-archivo-mes a.traza-archivo-bajar:hover {
+    color: var(--verde-hover);
+}
+
+/* Mes cerrado que todavía no tiene archivo: se marca en ámbar para que se note que falta,
+   sin gritar como un error — la tarea programada lo va a hacer sola de todas formas. */
+.traza-archivo-mes.pendiente {
+    border-color: #f0c36d;
+    background-color: #fffaf0;
+}
+
+.traza-archivo-mes.pendiente i {
+    color: #b7791f;
+}
+
+.traza-archivo-mes.pendiente button {
+    margin-left: auto;
+    padding: 7px 14px;
+    border: none;
+    border-radius: var(--radio-chico);
+    background-color: var(--verde-primario);
+    color: var(--blanco);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.traza-archivo-mes.pendiente button:hover {
+    background-color: var(--verde-hover);
+}
+
+.traza-archivo-vacio {
+    margin: 0;
+    font-size: 14px;
+    color: var(--gris-suave);
+    font-style: italic;
+}

@@ -55,7 +55,7 @@ pantalla. Mientras tanto, quedan documentadas acá.
 | `03-perfil.css` | Pantalla de perfil (la única sin sidebar) |
 | `04-crud-y-tablas.css` | Contenedor del CRUD, buscador, tablas, botones de acción |
 | `05-modales.css` | Overlay genérico, modal de rendimiento, scrollbar, responsive |
-| `06-trazabilidad.css` | |
+| `06-trazabilidad.css` | Trazabilidad, filtro por mes y panel de meses archivados |
 | `07-posiciones.css` | Posiciones y sus dos modales (el más grande después de despacho) |
 | `08-productos.css` | Productos, semáforo de vencimiento y su modal |
 | `09-tienda.css` | |
