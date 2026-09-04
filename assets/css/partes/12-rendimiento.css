@@ -142,3 +142,128 @@
     color: #ffffff;
     border-color: #2e7d32;
 }
+
+/* =========================================
+   PANEL DE ANÁLISIS DETALLADO
+   Tarjetas de cifras + los cuatro gráficos nuevos + "Lo que más se hace".
+   ========================================= */
+.analisis-detallado {
+    margin-top: 34px;
+    padding-top: 28px;
+    border-top: 1px solid #e6e6e6;
+}
+
+.analisis-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.analisis-cabecera h3 {
+    margin: 0;
+    font-size: 17px;
+}
+
+.selector-ventana-analisis {
+    display: flex;
+    gap: 10px;
+}
+
+/* Mientras llegan los datos, el panel se atenúa en vez de saltar de vacío a lleno */
+.analisis-detallado.cargando {
+    opacity: 0.55;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+/* Columnas fijas por tramo en vez de auto-fit: son SEIS tarjetas, y con auto-fit el ancho
+   disponible daba cinco en la primera fila y una suelta en la segunda. Con 3 y 2 siempre
+   quedan filas completas. */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-bottom: 24px;
+}
+
+@media (min-width: 560px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (min-width: 1100px) {
+    .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+.kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: #ffffff;
+    border: 1px solid #e6e6e6;
+    border-left: 4px solid #2e7d32;
+    border-radius: 12px;
+    padding: 16px 18px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.kpi-etiqueta {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.kpi-valor {
+    font-size: 27px;
+    font-weight: 700;
+    color: #1a1a1a;
+    line-height: 1.15;
+}
+
+.kpi-valor.kpi-sube { color: #2e7d32; }
+.kpi-valor.kpi-baja { color: #d32f2f; }
+
+.kpi-nota {
+    font-size: 12.5px;
+    color: #9ca3af;
+    line-height: 1.4;
+}
+
+/* Píldora del módulo en "Lo que más se hace", con el mismo lenguaje que la de Trazabilidad */
+.pastilla-modulo {
+    display: inline-block;
+    background-color: #e8f5e9;
+    color: #1b4d1f;
+    padding: 4px 9px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+/* Barra proporcional de la última columna: la longitud es relativa a la acción más repetida,
+   no al total (ver el comentario en pintarTopAcciones). El porcentaje va escrito al lado
+   porque la barra sola no permite comparar contra el total del periodo. */
+.barra-proporcion {
+    background: #f3f4f6;
+    border-radius: 999px;
+    height: 8px;
+    min-width: 90px;
+    overflow: hidden;
+}
+
+.barra-proporcion span {
+    display: block;
+    height: 100%;
+    background: #2e7d32;
+    border-radius: 999px;
+}
+
+#tabla-top-acciones small {
+    color: #6b7280;
+    font-size: 12px;
+}
