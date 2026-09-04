@@ -183,6 +183,224 @@ function mostrarSinDatos(canvasId, mensaje) {
     }
 }
 
+
+// =====================================================================================
+// PANEL DE ANÁLISIS DETALLADO (vista general)
+// =====================================================================================
+
+function numeroConMiles(n) {
+    return Number(n || 0).toLocaleString('es-CO');
+}
+
+// Gráfico de barras genérico. Lo comparten los cuatro paneles nuevos porque las cuatro
+// preguntas tienen la misma forma (una etiqueta, uno o dos números), y tener un solo lugar
+// donde se decide el aspecto evita que se vayan pareciendo cada vez menos entre ellos.
+function crearGraficoBarras(canvasId, etiquetas, series, opciones = {}) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return null;
+
+    if (canvas._chartInstance) {
+        canvas._chartInstance.destroy();
+    }
+
+    canvas._chartInstance = new Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels: etiquetas,
+            datasets: series.map(s => ({
+                label: s.etiqueta,
+                data: s.datos,
+                backgroundColor: s.color,
+            }))
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: opciones.horizontal ? 'y' : 'x',
+            plugins: {
+                legend: { display: series.length > 1, position: 'bottom', labels: { padding: 16, boxWidth: 14 } },
+                tooltip: opciones.tooltip || {},
+            },
+            scales: {
+                x: { beginAtZero: true, ticks: { precision: 0 } },
+                y: { beginAtZero: true, ticks: { precision: 0 } },
+            }
+        }
+    });
+
+    return canvas._chartInstance;
+}
+
+function pintarKpis(datos) {
+    const r = datos.resumen;
+    const c = datos.comparativa;
+    const texto = (id, valor) => { const el = document.getElementById(id); if (el) el.textContent = valor; };
+
+    texto('kpi-total', numeroConMiles(r.total_acciones));
+    texto('kpi-total-nota', `en ${datos.dias} días · ${r.dias_con_actividad} con movimiento`);
+
+    texto('kpi-hoy', numeroConMiles(r.acciones_hoy));
+    texto('kpi-hoy-nota', r.usuarios_hoy === 1
+        ? '1 persona trabajando hoy'
+        : `${r.usuarios_hoy} personas trabajando hoy`);
+
+    texto('kpi-usuarios', `${r.usuarios_activos} de ${r.total_usuarios}`);
+    texto('kpi-usuarios-nota', 'cuentas que usaron el sistema');
+
+    texto('kpi-promedio', numeroConMiles(r.promedio_por_dia));
+    texto('kpi-promedio-nota', 'acciones por día con movimiento');
+
+    // La hora pico sale del propio gráfico de horas en vez de pedirla aparte: es el máximo de
+    // una lista de 24 números que ya está en la respuesta.
+    const horas = datos.por_hora || [];
+    const pico = horas.reduce((mejor, h) => (h.total > (mejor?.total ?? -1) ? h : mejor), null);
+    texto('kpi-hora-pico', pico && pico.total > 0 ? pico.etiqueta : '—');
+    texto('kpi-hora-pico-nota', pico && pico.total > 0
+        ? `${numeroConMiles(pico.total)} acciones a esa hora`
+        : 'sin actividad en el periodo');
+
+    const elVariacion = document.getElementById('kpi-variacion');
+    if (elVariacion) {
+        elVariacion.classList.remove('kpi-sube', 'kpi-baja');
+        if (c.variacion_pct === null) {
+            elVariacion.textContent = '—';
+            texto('kpi-variacion-nota', 'el mes anterior no tuvo actividad');
+        } else {
+            const signo = c.variacion_pct > 0 ? '+' : '';
+            elVariacion.textContent = `${signo}${c.variacion_pct}%`;
+            elVariacion.classList.add(c.variacion_pct >= 0 ? 'kpi-sube' : 'kpi-baja');
+            // Se aclara que la comparación está cortada en el mismo día del mes: si no, un
+            // "-94%" el día 4 parece una caída del sistema y es solo que el mes recién empieza.
+            texto('kpi-variacion-nota',
+                `${numeroConMiles(c.mes_actual)} vs ${numeroConMiles(c.mes_anterior)}, ambos hasta el día ${c.dia_del_mes}`);
+        }
+    }
+}
+
+function pintarTopAcciones(filas, totalPeriodo) {
+    const tbody = document.getElementById('tbody-top-acciones');
+    if (!tbody) return;
+
+    if (!filas.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="sin-registros">No hay actividad en el periodo.</td></tr>';
+        return;
+    }
+
+    const mayor = Number(filas[0].total) || 1;
+
+    tbody.innerHTML = filas.map((f, i) => {
+        const porcentaje = totalPeriodo > 0 ? (f.total / totalPeriodo) * 100 : 0;
+        // La barra se dibuja proporcional a la acción MÁS repetida, no al total: si la primera
+        // se lleva el 30% del total, todas las barras quedarían pegadas al margen izquierdo y
+        // no se distinguiría la segunda de la décima.
+        const anchoBarra = (f.total / mayor) * 100;
+        return `
+            <tr>
+                <td class="text-center">${i + 1}</td>
+                <td>${escaparHtmlRendimiento(f.accion)}</td>
+                <td><span class="pastilla-modulo">${escaparHtmlRendimiento(f.modulo)}</span></td>
+                <td class="text-center dato-destacado">${numeroConMiles(f.total)}</td>
+                <td class="text-center">${f.usuarios}</td>
+                <td>
+                    <div class="barra-proporcion" title="${porcentaje.toFixed(1)}% de las acciones del periodo">
+                        <span style="width: ${anchoBarra.toFixed(1)}%"></span>
+                    </div>
+                    <small>${porcentaje.toFixed(1)}%</small>
+                </td>
+            </tr>`;
+    }).join('');
+}
+
+function escaparHtmlRendimiento(texto) {
+    const div = document.createElement('div');
+    div.textContent = texto ?? '';
+    return div.innerHTML;
+}
+
+function pintarAnalisisDetallado(datos) {
+    pintarKpis(datos);
+
+    crearGraficoBarras('canvas-por-hora',
+        datos.por_hora.map(h => h.etiqueta),
+        [{ etiqueta: 'Acciones', datos: datos.por_hora.map(h => h.total), color: '#2e7d32' }]);
+
+    crearGraficoBarras('canvas-dia-semana',
+        datos.por_dia_semana.map(d => d.etiqueta),
+        [
+            { etiqueta: 'Total', datos: datos.por_dia_semana.map(d => d.total), color: '#1976d2' },
+            { etiqueta: 'Promedio por vez que cayó ese día', datos: datos.por_dia_semana.map(d => d.promedio), color: '#f9a825' },
+        ]);
+
+    crearGraficoBarras('canvas-por-rol',
+        datos.por_rol.map(r => r.rol),
+        [
+            { etiqueta: 'Acciones', datos: datos.por_rol.map(r => r.total), color: '#8e24aa' },
+            { etiqueta: 'Promedio por persona', datos: datos.por_rol.map(r => r.promedio_por_usuario), color: '#00897b' },
+        ],
+        { horizontal: true });
+
+    // Los días van sin rellenar los huecos: un día sin ninguna acción es un día que nadie
+    // trabajó, y verlo como un salto en la línea dice más que un cero dibujado.
+    const canvasUsuarios = document.getElementById('canvas-usuarios-dia');
+    if (canvasUsuarios) {
+        if (canvasUsuarios._chartInstance) canvasUsuarios._chartInstance.destroy();
+        canvasUsuarios._chartInstance = new Chart(canvasUsuarios, {
+            type: 'line',
+            data: {
+                labels: datos.usuarios_por_dia.map(d => formatearDia(d.dia)),
+                datasets: [{
+                    label: 'Personas distintas',
+                    data: datos.usuarios_por_dia.map(d => d.usuarios),
+                    borderColor: '#1976d2',
+                    backgroundColor: 'rgba(25, 118, 210, 0.15)',
+                    fill: true,
+                    tension: 0.25,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            // El dato interesante es el cruce: cuánta gente y cuántas acciones.
+                            // Un pico de acciones con una sola persona es una importación, no
+                            // un día movido.
+                            afterLabel: (ctx) => `${numeroConMiles(datos.usuarios_por_dia[ctx.dataIndex].acciones)} acciones`,
+                        }
+                    }
+                },
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+    }
+
+    pintarTopAcciones(datos.top_acciones, datos.resumen.total_acciones);
+}
+
+function cargarAnalisisDetallado(dias) {
+    const panel = document.getElementById('analisis-detallado');
+    if (!panel) return;
+
+    panel.classList.add('cargando');
+
+    fetch(`${BASE_URL}/modules/rendimiento/controller_rendimiento.php?accion=analisis_detallado&dias=${encodeURIComponent(dias)}`)
+        .then(r => r.json())
+        .then(datos => {
+            panel.classList.remove('cargando');
+            pintarAnalisisDetallado(datos);
+        })
+        .catch(error => {
+            panel.classList.remove('cargando');
+            console.error('Error al cargar el análisis detallado:', error);
+            const tbody = document.getElementById('tbody-top-acciones');
+            if (tbody) {
+                tbody.innerHTML = '<tr><td colspan="6" class="sin-registros">No se pudo cargar el análisis.</td></tr>';
+            }
+        });
+}
+
 document.addEventListener('DOMContentLoaded', function () {
 
     // --- GRÁFICOS GLOBALES (renderizados una sola vez, con los datos ya embebidos en la página) ---
@@ -197,6 +415,19 @@ document.addEventListener('DOMContentLoaded', function () {
     } else {
         mostrarSinDatos('canvas-dia-global', 'Todavía no hay actividad registrada.');
     }
+
+    // --- PANEL DE ANÁLISIS DETALLADO ---
+    // Arranca en 90 días, que es el botón que viene marcado en el HTML.
+    cargarAnalisisDetallado(90);
+
+    document.querySelectorAll('.selector-ventana-analisis .btn-rango-rendimiento').forEach(function (boton) {
+        boton.addEventListener('click', function () {
+            document.querySelectorAll('.selector-ventana-analisis .btn-rango-rendimiento')
+                .forEach(b => b.classList.remove('activo'));
+            boton.classList.add('activo');
+            cargarAnalisisDetallado(boton.dataset.dias);
+        });
+    });
 
     // --- BUSCADOR CON SUGERENCIAS ---
     const buscador = document.getElementById('buscador-rendimiento');

@@ -105,6 +105,94 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                     <canvas id="canvas-dia-global"></canvas>
                 </div>
             </div>
+
+            <!-- 3b. ANÁLISIS DETALLADO
+                 Se carga por AJAX (accion=analisis_detallado) y no embebido como los dos
+                 gráficos de arriba: son seis agrupaciones más sobre historial_actividades, y
+                 así la pantalla sigue apareciendo igual de rápido. -->
+            <section class="analisis-detallado" id="analisis-detallado">
+
+                <div class="analisis-cabecera">
+                    <h3>Análisis Detallado</h3>
+                    <div class="selector-ventana-analisis">
+                        <button type="button" class="btn-rango-rendimiento" data-dias="30">30 días</button>
+                        <button type="button" class="btn-rango-rendimiento activo" data-dias="90">90 días</button>
+                        <button type="button" class="btn-rango-rendimiento" data-dias="365">1 año</button>
+                    </div>
+                </div>
+
+                <div class="kpi-grid" id="kpi-analisis">
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Acciones en el periodo</span>
+                        <span class="kpi-valor" id="kpi-total">&mdash;</span>
+                        <span class="kpi-nota" id="kpi-total-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Actividad de hoy</span>
+                        <span class="kpi-valor" id="kpi-hoy">&mdash;</span>
+                        <span class="kpi-nota" id="kpi-hoy-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Usuarios activos</span>
+                        <span class="kpi-valor" id="kpi-usuarios">&mdash;</span>
+                        <span class="kpi-nota" id="kpi-usuarios-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Promedio por día trabajado</span>
+                        <span class="kpi-valor" id="kpi-promedio">&mdash;</span>
+                        <span class="kpi-nota" id="kpi-promedio-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Hora pico</span>
+                        <span class="kpi-valor" id="kpi-hora-pico">&mdash;</span>
+                        <span class="kpi-nota" id="kpi-hora-pico-nota">&nbsp;</span>
+                    </div>
+                    <div class="kpi-card">
+                        <span class="kpi-etiqueta">Este mes vs. el anterior</span>
+                        <span class="kpi-valor" id="kpi-variacion">&mdash;</span>
+                        <span class="kpi-nota" id="kpi-variacion-nota">&nbsp;</span>
+                    </div>
+                </div>
+
+                <div class="grid-graficos-rendimiento">
+                    <div class="grafico-container">
+                        <h3>Actividad por Hora del Día</h3>
+                        <canvas id="canvas-por-hora"></canvas>
+                    </div>
+                    <div class="grafico-container">
+                        <h3>Actividad por Día de la Semana</h3>
+                        <canvas id="canvas-dia-semana"></canvas>
+                    </div>
+                    <div class="grafico-container">
+                        <h3>Acciones por Rol</h3>
+                        <canvas id="canvas-por-rol"></canvas>
+                    </div>
+                    <div class="grafico-container">
+                        <h3>Usuarios Activos por Día</h3>
+                        <canvas id="canvas-usuarios-dia"></canvas>
+                    </div>
+                </div>
+
+                <h3 style="margin: 26px 0 14px;">Lo Que Más Se Hace</h3>
+                <div class="table-container">
+                    <table class="styled-table" id="tabla-top-acciones">
+                        <thead>
+                            <tr>
+                                <th class="text-center">#</th>
+                                <th>Acción</th>
+                                <th>Módulo</th>
+                                <th class="text-center">Veces</th>
+                                <th class="text-center">Personas</th>
+                                <th>Peso sobre el total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-top-acciones">
+                            <tr><td colspan="6" class="sin-registros">Cargando&hellip;</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
         </section>
 
         <!-- 4. VISTA DE UN USUARIO (oculta hasta que se elige uno en el buscador) -->

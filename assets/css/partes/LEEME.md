@@ -61,7 +61,7 @@ pantalla. Mientras tanto, quedan documentadas acá.
 | `09-tienda.css` | |
 | `10-inventario.css` | Confirmación de inventario |
 | `11-notificaciones.css` | Incluye la campana flotante, que se ve en todos los módulos |
-| `12-rendimiento.css` | |
+| `12-rendimiento.css` | Rendimiento: ranking, gráficos, panel de análisis detallado y tarjetas de cifras |
 | `13-conciliador-y-rotulo.css` | Formato Conciliador y el rótulo imprimible |
 | `14-despacho.css` | El módulo más grande: 48 KB de los 147 |
 | `15-chatbot.css` | Burbuja y panel de NutriBot |

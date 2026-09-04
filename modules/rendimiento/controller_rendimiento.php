@@ -23,6 +23,21 @@ function diasPorRangoRendimiento($rango) {
 switch ($accion) {
 
     // -------------------------------------------------------------
+    // AJAX: panel de análisis detallado de la vista general
+    //
+    // Va por AJAX y no embebido en la página como los otros dos gráficos porque son seis
+    // agrupaciones más: así la pantalla aparece igual de rápido que antes y el panel se
+    // completa un instante después, además de poder cambiarle la ventana sin recargar.
+    // -------------------------------------------------------------
+    case 'analisis_detallado':
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(
+            obtenerAnalisisDetallado($pdo, $_GET['dias'] ?? RENDIMIENTO_VENTANA_POR_DEFECTO),
+            JSON_UNESCAPED_UNICODE
+        );
+        exit;
+
+    // -------------------------------------------------------------
     // AJAX: estadísticas de un usuario puntual (buscador)
     // -------------------------------------------------------------
     case 'estadisticas_usuario':
