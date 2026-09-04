@@ -401,6 +401,173 @@ function cargarAnalisisDetallado(dias) {
         });
 }
 
+
+// =====================================================================================
+// PANEL "CÓMO TRABAJA" (detalle de un usuario)
+// =====================================================================================
+
+// Minutos a "3h 26m". Debajo de una hora se dice solo en minutos, y cero se escribe como
+// tal en vez de "0h 00m", que se lee como un dato faltante y no como lo que es: entró,
+// hizo una cosa y se fue.
+function duracionLegible(minutos) {
+    const m = Number(minutos) || 0;
+    if (m <= 0) return 'menos de 1 min';
+    if (m < 60) return `${m} min`;
+    return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
+
+// "2026-08-26 07:36:11" -> "07:36". Se corta la cadena en vez de construir un Date porque el
+// valor viene de MySQL sin zona horaria: pasarlo por Date lo interpreta como hora local y en
+// algunos navegadores lo corre una hora.
+function horaCorta(fechaHora) {
+    return fechaHora ? String(fechaHora).substring(11, 16) : '—';
+}
+
+// "2026-08-26" o "2026-08-26 07:36:11" -> "26/8/2026".
+//
+// El 'T00:00:00' NO es decorativo. new Date('2026-08-26') interpreta la cadena como medianoche
+// UTC, y al mostrarla en la hora local de Colombia (UTC-5) retrocede al día 25. Pasó de verdad
+// acá: la tarjeta "su día más movido" mostraba el 25/8 con las acciones del 26/8. Con la hora
+// escrita, la cadena se lee como hora local y la fecha no se mueve.
+// "1 día" / "9 días", sin el "(s)" que queda de relleno cuando el número es 1.
+function plural(cantidad, singular, pluralForma) {
+    return `${cantidad} ${Number(cantidad) === 1 ? singular : pluralForma}`;
+}
+
+function fechaLegible(fechaIso) {
+    if (!fechaIso) return '—';
+    return new Date(String(fechaIso).substring(0, 10) + 'T00:00:00').toLocaleDateString('es-CO');
+}
+
+function pintarKpisUsuario(datos) {
+    const j = datos.jornada;
+    const c = datos.comparativa_rol;
+    const texto = (id, valor) => { const el = document.getElementById(id); if (el) el.textContent = valor; };
+
+    texto('kpiu-dias', j.dias_activos);
+    texto('kpiu-dias-nota', `de los últimos ${datos.dias} días`);
+
+    texto('kpiu-jornada', j.dias_con_jornada > 0 ? duracionLegible(j.jornada_promedio_min) : '—');
+    // Se aclara sobre cuántos días se promedió: los días de un solo clic quedan fuera del
+    // promedio a propósito (ver obtenerResumenJornadaUsuario), y sin esta nota la cifra
+    // parecería calculada sobre todos los días activos.
+    texto('kpiu-jornada-nota', j.dias_con_jornada > 0
+        ? `promedio de ${plural(j.dias_con_jornada, 'día', 'días')} de trabajo`
+        : 'no hubo días con jornada medible');
+
+    texto('kpiu-ritmo', numeroConMiles(j.promedio_por_dia));
+    texto('kpiu-ritmo-nota', `${numeroConMiles(j.total_acciones)} acciones en total`);
+
+    const pico = (datos.por_hora || []).reduce((mejor, h) => (h.total > (mejor?.total ?? -1) ? h : mejor), null);
+    texto('kpiu-hora', pico && pico.total > 0 ? pico.etiqueta : '—');
+    texto('kpiu-hora-nota', pico && pico.total > 0
+        ? `${numeroConMiles(pico.total)} acciones a esa hora`
+        : 'sin actividad en el periodo');
+
+    texto('kpiu-dia-pico', j.dia_mas_movido ? fechaLegible(j.dia_mas_movido.dia) : '—');
+    texto('kpiu-dia-pico-nota', j.dia_mas_movido
+        ? `${numeroConMiles(j.dia_mas_movido.acciones)} acciones ese día`
+        : 'sin actividad en el periodo');
+
+    const elVs = document.getElementById('kpiu-vs-rol');
+    if (elVs) {
+        elVs.classList.remove('kpi-sube', 'kpi-baja');
+        if (c.diferencia_pct === null) {
+            // Con una sola persona activa en el rol no hay con quién comparar. Poner "0%" o
+            // "igual al promedio" sería inventar una referencia que no existe.
+            elVs.textContent = 'Único';
+            texto('kpiu-vs-rol-nota', 'no hay nadie más activo en su rol');
+        } else {
+            const signo = c.diferencia_pct > 0 ? '+' : '';
+            elVs.textContent = `${signo}${c.diferencia_pct}%`;
+            elVs.classList.add(c.diferencia_pct >= 0 ? 'kpi-sube' : 'kpi-baja');
+            texto('kpiu-vs-rol-nota',
+                `${c.ritmo_propio} vs ${c.ritmo_companeros} acciones/día de ${c.companeros_activos === 1 ? 'su compañero' : `sus ${c.companeros_activos} compañeros`}`);
+        }
+    }
+}
+
+function pintarAccionesUsuario(filas, totalUsuario) {
+    const tbody = document.getElementById('tbody-acciones-usuario');
+    if (!tbody) return;
+
+    if (!filas.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="sin-registros">Esta persona no registró actividad en el periodo.</td></tr>';
+        return;
+    }
+
+    const mayor = Number(filas[0].total) || 1;
+
+    tbody.innerHTML = filas.map((f, i) => {
+        const porcentaje = totalUsuario > 0 ? (f.total / totalUsuario) * 100 : 0;
+        return `
+            <tr>
+                <td class="text-center">${i + 1}</td>
+                <td>${escaparHtmlRendimiento(f.accion)}</td>
+                <td><span class="pastilla-modulo">${escaparHtmlRendimiento(f.modulo)}</span></td>
+                <td class="text-center dato-destacado">${numeroConMiles(f.total)}</td>
+                <td>
+                    <div class="barra-proporcion" title="${porcentaje.toFixed(1)}% de lo que hizo en el periodo">
+                        <span style="width: ${((f.total / mayor) * 100).toFixed(1)}%"></span>
+                    </div>
+                    <small>${porcentaje.toFixed(1)}%</small>
+                </td>
+                <td>${fechaLegible(f.ultima_vez)}</td>
+            </tr>`;
+    }).join('');
+}
+
+function pintarAnalisisUsuario(datos) {
+    pintarKpisUsuario(datos);
+
+    crearGraficoBarras('canvas-hora-usuario',
+        datos.por_hora.map(h => h.etiqueta),
+        [{ etiqueta: 'Acciones', datos: datos.por_hora.map(h => h.total), color: '#2e7d32' }]);
+
+    crearGraficoBarras('canvas-semana-usuario',
+        datos.por_dia_semana.map(d => d.etiqueta),
+        [{ etiqueta: 'Acciones', datos: datos.por_dia_semana.map(d => d.total), color: '#1976d2' }]);
+
+    pintarAccionesUsuario(datos.top_acciones, datos.jornada.total_acciones);
+}
+
+function cargarAnalisisUsuario(idUsuario, dias) {
+    const panel = document.getElementById('analisis-usuario');
+    if (!panel || !idUsuario) return;
+
+    panel.classList.add('cargando');
+
+    const params = new URLSearchParams({ accion: 'analisis_usuario', id_usuario: idUsuario, dias: dias });
+
+    fetch(`${BASE_URL}/modules/rendimiento/controller_rendimiento.php?${params.toString()}`)
+        .then(r => r.json())
+        .then(datos => {
+            panel.classList.remove('cargando');
+            if (datos.error) {
+                console.error('Análisis del usuario:', datos.error);
+                return;
+            }
+            pintarAnalisisUsuario(datos);
+        })
+        .catch(error => {
+            panel.classList.remove('cargando');
+            console.error('Error al cargar el análisis del usuario:', error);
+            const tbody = document.getElementById('tbody-acciones-usuario');
+            if (tbody) {
+                tbody.innerHTML = '<tr><td colspan="6" class="sin-registros">No se pudo cargar el detalle.</td></tr>';
+            }
+        });
+}
+
+// Al elegir otra persona, la ventana vuelve a 90 días: si quedara en la que se dejó puesta
+// para el usuario anterior, dos personas se estarían comparando sin querer contra periodos
+// distintos.
+function reiniciarVentanaUsuario() {
+    const botones = document.querySelectorAll('#selector-ventana-usuario .btn-rango-rendimiento');
+    botones.forEach(b => b.classList.toggle('activo', b.dataset.dias === '90'));
+    return 90;
+}
+
 document.addEventListener('DOMContentLoaded', function () {
 
     // --- GRÁFICOS GLOBALES (renderizados una sola vez, con los datos ya embebidos en la página) ---
@@ -420,9 +587,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // Arranca en 90 días, que es el botón que viene marcado en el HTML.
     cargarAnalisisDetallado(90);
 
-    document.querySelectorAll('.selector-ventana-analisis .btn-rango-rendimiento').forEach(function (boton) {
+    document.querySelectorAll('#analisis-detallado .selector-ventana-analisis .btn-rango-rendimiento').forEach(function (boton) {
         boton.addEventListener('click', function () {
-            document.querySelectorAll('.selector-ventana-analisis .btn-rango-rendimiento')
+            document.querySelectorAll('#analisis-detallado .selector-ventana-analisis .btn-rango-rendimiento')
                 .forEach(b => b.classList.remove('activo'));
             boton.classList.add('activo');
             cargarAnalisisDetallado(boton.dataset.dias);
@@ -437,7 +604,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const vistaGenerico = document.getElementById('vista-usuario-generico');
     const vistaElevador = document.getElementById('vista-usuario-elevador');
     const btnVolver = document.getElementById('btn-volver-general');
-    const botonesRango = document.querySelectorAll('.btn-rango-rendimiento');
+    // Acotado al selector de la jornada: los paneles de análisis usan la misma clase de
+    // botón (para verse igual) pero tienen su propio manejador y su propio parámetro.
+    const botonesRango = document.querySelectorAll('.selector-rango-rendimiento .btn-rango-rendimiento');
 
     // Usuario actualmente mostrado, para que los botones de rango (Día/Semana/Mes)
     // sepan a quién volver a consultar sin tener que pasar por el buscador de nuevo.
@@ -493,7 +662,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const tbody = document.getElementById('tbody-reporte-elevador');
         if (!reporte || reporte.length === 0) {
-            const columnas = 3 + config.columnas.length;
+            const columnas = 5 + config.columnas.length; // día, 2 de login, jornada, acciones
             tbody.innerHTML = `<tr><td colspan="${columnas}" class="sin-registros">No hay actividad registrada en este periodo.</td></tr>`;
             return;
         }
@@ -510,10 +679,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 .map(campo => `<td class="text-center dato-destacado">${fila[campo] ?? 0}</td>`)
                 .join('');
 
+            // La jornada real: de la primera a la última acción del día, sea del tipo que sea.
+            // Es distinta del tramo entre logins y a veces mucho más larga — quien no se
+            // desconecta no vuelve a loguearse, y su último login queda a primera hora.
+            const jornada = fila.inicio_jornada
+                ? `${duracionLegible(fila.minutos_jornada)}<br><small>${horaCorta(fila.inicio_jornada)} a ${horaCorta(fila.fin_jornada)}</small>`
+                : '—';
+
             return `<tr>
                 <td>${dia}</td>
                 <td>${primerLogin}</td>
                 <td>${ultimoLogin}</td>
+                <td class="text-center">${jornada}</td>
+                <td class="text-center dato-destacado">${numeroConMiles(fila.acciones_dia ?? 0)}</td>
                 ${celdasMetricas}
             </tr>`;
         }).join('');
@@ -634,6 +812,10 @@ document.addEventListener('DOMContentLoaded', function () {
             buscador.value = item.textContent;
             ocultarSugerencias();
             mostrarUsuario(item.dataset.id);
+
+            const nombrePanel = document.getElementById('analisis-usuario-nombre');
+            if (nombrePanel) nombrePanel.textContent = item.textContent.trim();
+            cargarAnalisisUsuario(item.dataset.id, reiniciarVentanaUsuario());
         });
 
         document.addEventListener('click', function (evento) {
@@ -651,6 +833,20 @@ document.addEventListener('DOMContentLoaded', function () {
             usuarioActualId = null;
         });
     }
+
+    // Ventana del panel "Cómo trabaja". No pasa por mostrarUsuario() a propósito: el rango
+    // Día/Semana/Mes de la jornada y esta ventana son dos preguntas distintas, y recargar todo
+    // haría que tocar una le cambiara la respuesta a la otra.
+    document.querySelectorAll('#selector-ventana-usuario .btn-rango-rendimiento').forEach(function (boton) {
+        boton.addEventListener('click', function () {
+            document.querySelectorAll('#selector-ventana-usuario .btn-rango-rendimiento')
+                .forEach(b => b.classList.remove('activo'));
+            boton.classList.add('activo');
+            if (usuarioActualId) {
+                cargarAnalisisUsuario(usuarioActualId, boton.dataset.dias);
+            }
+        });
+    });
 
     // Botones de rango (Día/Semana/Mes) del reporte especializado de Control De Almacenamiento
     botonesRango.forEach(function (btn) {

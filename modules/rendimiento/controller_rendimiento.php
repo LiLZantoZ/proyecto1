@@ -38,6 +38,29 @@ switch ($accion) {
         exit;
 
     // -------------------------------------------------------------
+    // AJAX: panel de detalle de un usuario (hora, día de la semana, qué hace,
+    // jornada y comparación con su propio rol)
+    //
+    // Endpoint aparte del de arriba y con su propia ventana de días: así el selector del
+    // panel vuelve a pedir solo esto, sin rearmar la tabla de jornada ni los gráficos que
+    // dependen del rango Día/Semana/Mes, que es otra pregunta.
+    // -------------------------------------------------------------
+    case 'analisis_usuario':
+        header('Content-Type: application/json; charset=utf-8');
+        $idUsuario = $_GET['id_usuario'] ?? '';
+
+        if (empty($idUsuario)) {
+            echo json_encode(['error' => 'ID de usuario no especificado']);
+            exit;
+        }
+
+        echo json_encode(
+            obtenerAnalisisUsuario($pdo, $idUsuario, $_GET['dias'] ?? RENDIMIENTO_VENTANA_POR_DEFECTO),
+            JSON_UNESCAPED_UNICODE
+        );
+        exit;
+
+    // -------------------------------------------------------------
     // AJAX: estadísticas de un usuario puntual (buscador)
     // -------------------------------------------------------------
     case 'estadisticas_usuario':
