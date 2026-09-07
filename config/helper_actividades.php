@@ -1,8 +1,8 @@
 <?php
 // config/helper_actividades.php
 
-// Traduce el nombre técnico de una acción (accion=crear, accion=eliminar_detalle, etc.)
-// a una frase legible para mostrar en el historial de rendimiento de usuarios.
+// Traduce el nasdadombre técnico de una acción (accion=crear, accion=eliminar_detalle, etc.)
+// a una frasasdade legible para mostrar en el historial de rendimiento de usuarios.
 function describirAccionHumana($modulo, $accionSolicitada) {
     $mensajes = [
         'Posiciones' => [
