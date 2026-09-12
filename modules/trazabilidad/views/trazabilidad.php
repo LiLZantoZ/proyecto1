@@ -139,53 +139,15 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
             </button>
         </div>
 
-        <!-- Meses ya guardados en el servidor -->
-        <section class="traza-archivo">
-            <h3 class="traza-archivo-titulo">
-                <i class="fa-solid fa-box-archive"></i> Meses guardados
-            </h3>
-            <p class="traza-archivo-ayuda">
-                Apenas termina un mes, el servidor genera solo su Excel y lo deja acá listo para bajar.
-                Las acciones no se borran de la pantalla: se pueden seguir buscando desde el filtro de arriba.
-            </p>
-
-            <?php if (empty($archivosGuardados) && empty($mesesPendientes)): ?>
-                <p class="traza-archivo-vacio">
-                    Todavía no cerró ningún mes, así que no hay nada guardado. El primer archivo aparece cuando termine el mes en curso.
-                </p>
-            <?php else: ?>
-                <div class="traza-archivo-lista">
-                    <?php foreach ($archivosGuardados as $archivo): ?>
-                        <div class="traza-archivo-mes">
-                            <i class="fa-solid fa-file-excel"></i>
-                            <span class="traza-archivo-mes-datos">
-                                <span class="traza-archivo-mes-nombre"><?php echo htmlspecialchars($archivo['etiqueta']); ?></span>
-                                <span class="traza-archivo-mes-detalle"><?php echo htmlspecialchars($archivo['peso']); ?> &middot; guardado el <?php echo htmlspecialchars($archivo['generado']); ?></span>
-                            </span>
-                            <a class="traza-archivo-bajar"
-                               title="Descargar <?php echo htmlspecialchars($archivo['etiqueta']); ?>"
-                               href="<?php echo BASE_URL; ?>/modules/trazabilidad/controller_trazabilidad.php?accion=descargar_archivo_mes&mes=<?php echo urlencode($archivo['mes']); ?>">
-                                <i class="fa-solid fa-download"></i>
-                            </a>
-                        </div>
-                    <?php endforeach; ?>
-
-                    <?php foreach ($mesesPendientes as $pendiente): ?>
-                        <form class="traza-archivo-mes pendiente" method="POST"
-                              action="<?php echo BASE_URL; ?>/modules/trazabilidad/controller_trazabilidad.php?accion=archivar_mes">
-                            <?php campoCSRF(); ?>
-                            <input type="hidden" name="mes" value="<?php echo htmlspecialchars($pendiente['mes']); ?>">
-                            <i class="fa-solid fa-clock-rotate-left"></i>
-                            <span class="traza-archivo-mes-datos">
-                                <span class="traza-archivo-mes-nombre"><?php echo htmlspecialchars($pendiente['etiqueta']); ?></span>
-                                <span class="traza-archivo-mes-detalle"><?php echo number_format($pendiente['total']); ?> acciones, sin archivar</span>
-                            </span>
-                            <button type="submit">Archivar</button>
-                        </form>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-        </section>
+        <!-- Meses ya guardados en el servidor.
+             Esta sección se renderiza con Blade (recursos/vistas/trazabilidad/meses-guardados.blade.php):
+             es el primer trozo de vista migrado, y el resto del archivo sigue como estaba. -->
+        <?php echo vista('trazabilidad.meses-guardados', [
+            'archivos'   => $archivosGuardados,
+            'pendientes' => $mesesPendientes,
+            'baseUrl'    => BASE_URL,
+            'csrf'       => generarTokenCSRF(),
+        ]); ?>
 
     </div>
 

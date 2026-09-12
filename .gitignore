@@ -45,6 +45,11 @@ logs/*
 !logs/.htaccess
 !logs/.gitkeep
 
+# Plantillas Blade ya compiladas. Se regeneran solas en el primer render, así que no van
+# al repositorio; la carpeta sí tiene que existir y ser escribible en el servidor.
+almacen/vistas/*
+!almacen/vistas/.gitkeep
+
 # Caché de PHPUnit: dice qué prueba tardó más en TU máquina, no le sirve a nadie más
 .phpunit.result.cache
 .phpunit.cache/

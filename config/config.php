@@ -1,4 +1,15 @@
 <?php
+// Autoloader de Composer, cargado para TODA la aplicación.
+//
+// Antes se pedía suelto en los 10 archivos que necesitaban PhpSpreadsheet o dompdf. Ahora hace
+// falta desde el arranque, porque Eloquent y Blade se usan en cualquier módulo. Al ser
+// require_once, los pedidos sueltos que quedan en esos archivos son inofensivos.
+//
+// Se comprobó que ninguna de las 326 funciones globales del proyecto choca con los 34 helpers
+// globales de Illuminate (collect, env, value, tap...). Si alguna vez se agrega una función con
+// uno de esos nombres, PHP corta con "Cannot redeclare" en el arranque.
+require_once __DIR__ . '/../vendor/autoload.php';
+
 // Entorno de la aplicación: en el servidor de producción, definir la variable de entorno
 // APP_ENV=production (Apache SetEnv, panel de hosting, o Docker), sin tocar este archivo.
 // Si no está definida, cae de vuelta a 'development' para no romper el entorno local (XAMPP).
@@ -110,6 +121,11 @@ try {
     // Crear la instancia de conexión PDO
     $conexion = new PDO($dsn, DB_USER, DB_PASS, $opciones);
     $pdo = $conexion; 
+
+    // Eloquent (el ORM de Laravel) montado SOBRE ESTA MISMA conexión, para no abrir una
+    // segunda. Ver la explicación completa en config/eloquent.php.
+    require_once __DIR__ . '/eloquent.php';
+    arrancarEloquent($pdo);
     
 } catch (PDOException $e) {
     // No exponer el detalle de la excepción (puede incluir host/usuario/nombre de BD) al usuario final
