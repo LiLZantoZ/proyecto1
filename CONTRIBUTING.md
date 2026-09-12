@@ -93,6 +93,10 @@ Repaso corto, porque el proyecto tiene un par de trampas conocidas:
 
 - `composer install --no-dev --optimize-autoloader` — sin eso viajan ~10 MB de
   librerías de pruebas.
+- `almacen/vistas/` tiene que ser escribible por el usuario de Apache: ahí Blade
+  guarda las plantillas compiladas. La carpeta se crea sola si su padre es
+  escribible, pero en algunos hostings compartidos no lo es, y ahí la primera
+  plantilla que se renderice falla.
 - `APP_ENV=production` en el panel del hosting. Si no, los errores de PHP se
   muestran en pantalla al usuario.
 - Revisar `BASE_URL` en `config/config.php`: está fijo en `/proyecto_bogeda`. Si
