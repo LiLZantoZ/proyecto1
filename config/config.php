@@ -38,7 +38,20 @@ if (session_status() === PHP_SESSION_NONE) {
     // En producción, forzar la cookie segura sin depender de la heurística de arriba
     // (que confía en X-Forwarded-Proto, un header que un cliente podría falsear si el
     // servidor PHP fuera alcanzable directamente sin pasar por el proxy/balanceador de confianza).
-    if (APP_ENV === 'production') {
+    //
+    // SALVO que el servidor declare que no tiene HTTPS, con APP_PERMITIR_HTTP=1.
+    //
+    // Hace falta para el servidor en la red local de la bodega, que corre por http:// y
+    // necesita el modo producción para no mostrarle errores de PHP a los usuarios. Sin esta
+    // excepción, producción marca la cookie como `secure`, el navegador no la devuelve por HTTP,
+    // y NADIE puede iniciar sesión: cada clic vuelve al login. No se nota en desarrollo, porque
+    // ahí el modo es otro.
+    //
+    // El valor por defecto sigue siendo el seguro: un despliegue en internet que olvide la
+    // variable fuerza la cookie como antes. La excepción hay que pedirla de forma explícita, y
+    // tiene ese nombre para que quien la lea sepa lo que está aceptando — las contraseñas y la
+    // sesión viajan sin cifrar por la red.
+    if (APP_ENV === 'production' && getenv('APP_PERMITIR_HTTP') !== '1') {
         $conexionEsSegura = true;
     }
 
