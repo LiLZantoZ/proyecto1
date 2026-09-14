@@ -229,6 +229,15 @@
 
         .sidebar.sidebar-abierto { left: 16px; }
 
+        /* El contenedor del menú, sin relleno. sidebar.php abre <main class="body-bg"> SOLO
+           alrededor del menú, y cada pantalla pone su contenido AL LADO, no adentro. En
+           computador ese relleno es el aire alrededor de la barra; acá la barra pasa a
+           position:fixed y sale del flujo, así que body-bg queda vacío pero sigue ocupando
+           su relleno como una columna muerta: 80 px con la tablet acostada (40 por lado) y
+           20 parada. Además empujaba todo el contenido hacia la derecha y pintaba ahí su
+           degradé como una franja oscura. Sin relleno mide 0 y desaparece. */
+        .body-bg { padding: 0; }
+
         /* El contenido ocupa todo: al pasar el menú a position:fixed sale del flujo y deja de
            restarle ancho. */
         .content-area,
@@ -240,12 +249,15 @@
             width: 100%;
         }
 
-        /* Deja lugar para el botón flotante, que si no tapa el título de la pantalla */
+        /* Deja lugar para el botón flotante, que si no tapa el título de la pantalla.
+           72 = el botón termina en 72 px (20 de posición + 52 de ancho). Con 60 alcanzaba
+           mientras body-bg dejaba su columna vacía de 20 px a la izquierda; al quitarla,
+           el título quedaba a 3 px del botón. */
         .productos-header,
         .posiciones-header,
         .content-area-crud > h2:first-child {
             padding-top: 8px;
-            padding-left: 60px;
+            padding-left: 72px;
         }
 
         .btn-menu-tablet {
@@ -280,6 +292,16 @@
         }
 
         .fondo-menu-tablet.activo { display: block; }
+
+        /* La tarjeta de bienvenida del panel. En computador lleva translateX(-4cm)
+           (02-inicio-y-marca.css) para que se vea centrada con la barra lateral ocupando la
+           izquierda. Acá la barra está plegada y el contenido usa todo el ancho, así que ese
+           corrimiento ya no compensa nada: solo empuja la tarjeta 151 px hacia afuera. En la
+           Tab A9 parada la sacaba del borde izquierdo y se leía "enido Control De
+           Almacenamiento" en vez de "Bienvenido". */
+        .welcome-box {
+            transform: none;
+        }
     }
 
     /* =================================================================================
@@ -292,7 +314,9 @@
        ================================================================================= */
     @media (max-width: 640px) {
 
-        .body-bg { padding: 10px; }
+        /* (Acá había .body-bg { padding: 10px }. Con el menú flotante ese relleno no rodea
+           nada: solo reabría una columna vacía de 20 px a la izquierda del contenido. Ver
+           el bloque de 900 px.) */
         .sidebar { height: calc(100vh - 20px); }
 
         .content-area,
@@ -345,5 +369,27 @@
 
         /* Los buscadores pasan a una caja por renglón: en este ancho, dos no entran */
         .search-input-posiciones-wrap { min-width: 100%; flex: 1 1 100%; }
+
+        /* Tarjeta de bienvenida en la Tab A9 parada.
+           El 90% de ancho de computador desperdiciaba casi 50 px en una pantalla de 457, y los
+           50 px de relleno lateral dejaban el saludo en tres renglones apretados. */
+        .welcome-box {
+            width: 100%;
+            max-width: 480px;
+            padding: 28px 24px;
+        }
+
+        .welcome-box h1 { font-size: 20px; }
+
+        /* La foto va de borde a borde con márgenes negativos que cancelan el relleno de la
+           tarjeta, así que tienen que valer EXACTAMENTE lo mismo que ese relleno. La regla de
+           pantallas angostas de 02-inicio-y-marca.css descuenta 30 px, pero la tarjeta nunca
+           bajaba de 50: la foto quedaba con 20 px en blanco a cada lado. Acá van juntos, en el
+           mismo bloque, para que no se vuelvan a separar. */
+        .welcome-hero {
+            width: calc(100% + 48px);
+            margin: -28px -24px 20px;
+            height: 240px;
+        }
     }
 }
