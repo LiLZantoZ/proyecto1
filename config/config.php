@@ -80,7 +80,17 @@ require_once __DIR__ . '/csrf.php';
 // Configuración de la base de datos. En producción, definir las variables de entorno
 // DB_HOST/DB_USER/DB_PASS para no dejar credenciales reales en el repositorio; si no
 // están definidas, cae de vuelta a los valores de desarrollo local (XAMPP).
-define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
+// 127.0.0.1 y NO 'localhost', aunque parezcan lo mismo.
+//
+// Windows resuelve 'localhost' primero a la dirección IPv6 (::1). En el servidor de la bodega
+// MySQL escucha solo en 127.0.0.1 (bind-address en my.ini, para cerrarlo a la red), así que el
+// intento por ::1 es rechazado — y Windows reintenta durante unos 2 segundos antes de rendirse y
+// probar IPv4. Medido: 2,06 s por 'localhost' contra 0,001 s por '127.0.0.1', y eso se pagaba en
+// CADA página, porque cada petición abre su conexión.
+//
+// Un servidor en internet define DB_HOST por variable de entorno, así que este valor por defecto
+// no le afecta.
+define('DB_HOST', getenv('DB_HOST') ?: '127.0.0.1');
 // DB_NAME también sale del entorno: en un hosting compartido (Hostinger) el nombre de la base
 // no lo elige uno, viene con el prefijo de la cuenta (u123456_bodega). Sin esto habría que
 // editar este archivo en el servidor después de cada despliegue, que es justo lo que la
