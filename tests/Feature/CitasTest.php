@@ -1,0 +1,373 @@
+<?php
+// tests/Feature/CitasTest.php
+//
+// Módulo de citas de cargue y descargue. Tiene una particularidad que no tiene ningún otro:
+// UNA PANTALLA PÚBLICA, sin inicio de sesión, que cualquiera puede alcanzar. Eso cambia qué hay
+// que probar — acá no alcanza con que el camino feliz funcione:
+//
+//   · que la pantalla pública no publique los datos de quien ya reservó;
+//   · que dos personas no puedan quedarse con la misma franja (la base lo impide, no el PHP);
+//   · que una cita rechazada libere la franja y una confirmada no;
+//   · que sin token CSRF no se cree nada;
+//   · que una sola dirección de internet no pueda llenar la agenda;
+//   · y que la agenda interna siga exigiendo el permiso, pantalla pública o no.
+
+use PHPUnit\Framework\TestCase;
+
+final class CitasTest extends TestCase {
+    private const ROL_ADMINISTRADOR = 1;
+    private const MARCA = 'test_auto_citas';
+
+    private PDO $pdo;
+    private array $admin;
+    private HttpClient $interno;
+    private array $usuariosCreados = [];
+
+    protected function setUp(): void {
+        global $pdo;
+        $this->pdo = $pdo;
+        require_once dirname(__DIR__, 2) . '/modules/citas/model_citas.php';
+
+        $this->admin = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_ADMINISTRADOR, 'Citas Test Admin');
+        $this->usuariosCreados[] = $this->admin['id_usuario'];
+
+        $this->interno = new HttpClient();
+        $csrf = $this->interno->get('/modules/login/auth.php')->extraerCampoOculto('csrf_token');
+        $this->interno->post('/modules/login/controller/UsuarioController.php', [
+            'cedula_usuario'     => $this->admin['cedula'],
+            'contrasena_usuario' => $this->admin['contrasena'],
+            'csrf_token'         => $csrf,
+        ]);
+    }
+
+    protected function tearDown(): void {
+        $this->pdo->exec("DELETE FROM citas WHERE empresa LIKE '%" . self::MARCA . "%'");
+        $this->pdo->exec("DELETE FROM notificaciones WHERE mensaje LIKE '%" . self::MARCA . "%'");
+        foreach ($this->usuariosCreados as $id) {
+            TestDataFactory::borrarUsuario($this->pdo, $id);
+        }
+    }
+
+    // Un día hábil futuro distinto por prueba: el índice único hace que dos pruebas que usen la
+    // misma franja choquen entre sí, y entonces fallaría la segunda por un motivo que no es suyo.
+    private function diaHabilEn(int $dias): string {
+        $fecha = date('Y-m-d', strtotime("+{$dias} days"));
+        while (!esDiaHabilDeCitas($fecha)) {
+            $fecha = date('Y-m-d', strtotime($fecha . ' +1 day'));
+        }
+        return $fecha;
+    }
+
+    private function datosDeCita(string $fecha, string $hora, array $cambios = []): array {
+        return array_merge([
+            'fecha'              => $fecha,
+            'hora'               => $hora,
+            'tipo'               => 'Descargar',
+            'producto'           => '20 estibas de atún',
+            'nombre_solicitante' => 'Carlos Ruiz',
+            'empresa'            => self::MARCA . ' Transportes',
+            'telefono'           => '3001234567',
+            'placa'              => 'ABC123',
+        ], $cambios);
+    }
+
+    // ---------------------------------------------------------------------
+    // La pantalla pública
+    // ---------------------------------------------------------------------
+
+    public function test_la_pantalla_de_agendar_se_ve_sin_iniciar_sesion(): void {
+        $externo = new HttpClient();
+        $r = $externo->get('/public/agendar_cita.php');
+
+        $this->assertSame(200, $r->status);
+        $this->assertStringContainsString('Agenda tu cita', $r->body);
+        $this->assertStringContainsString('name="csrf_token"', $r->body,
+            'El formulario público tiene que llevar token CSRF igual que el resto del sistema');
+    }
+
+    // Lo que ve alguien de afuera al consultar un día es si la franja está libre, y nada más.
+    // Quién reservó, de qué empresa y con qué producto es información de la bodega.
+    public function test_las_franjas_publicas_no_revelan_quien_reservo(): void {
+        $fecha = $this->diaHabilEn(20);
+        crearCita($this->pdo, $this->datosDeCita($fecha, '08:00'), '10.0.0.1');
+
+        $externo = new HttpClient();
+        $r = $externo->get('/public/agendar_cita.php?accion=franjas&fecha=' . $fecha);
+        $datos = json_decode($r->body, true);
+
+        $this->assertIsArray($datos);
+        $this->assertCount(9, $datos['franjas'], 'De 07:00 a 16:00 son nueve franjas de una hora');
+        $this->assertStringNotContainsString(self::MARCA, $r->body,
+            'La consulta pública está publicando los datos de quien reservó');
+
+        foreach ($datos['franjas'] as $franja) {
+            $this->assertArrayNotHasKey('cita', $franja);
+            $this->assertArrayHasKey('ocupada', $franja);
+        }
+    }
+
+    public function test_agendar_desde_la_pantalla_publica_crea_la_cita(): void {
+        $fecha = $this->diaHabilEn(21);
+
+        $externo = new HttpClient();
+        $csrf = $externo->get('/public/agendar_cita.php')->extraerCampoOculto('csrf_token');
+        $r = $externo->post('/public/agendar_cita.php',
+            $this->datosDeCita($fecha, '09:00') + ['csrf_token' => $csrf]);
+
+        $this->assertSame(200, $r->status);
+        $this->assertMatchesRegularExpression('/class="cita-codigo">C-[A-Z0-9]{6}</', $r->body,
+            'Al terminar hay que mostrarle el código de su cita');
+
+        $cita = $this->pdo->query(
+            "SELECT * FROM citas WHERE empresa LIKE '%" . self::MARCA . "%' AND fecha = '{$fecha}'"
+        )->fetch(PDO::FETCH_ASSOC);
+
+        $this->assertNotFalse($cita);
+        $this->assertSame('Pendiente', $cita['estado'], 'Una cita nueva nace pendiente de respuesta');
+        $this->assertSame('09:00:00', $cita['hora']);
+    }
+
+    public function test_sin_token_csrf_no_se_crea_ninguna_cita(): void {
+        $fecha = $this->diaHabilEn(22);
+
+        $externo = new HttpClient();
+        $externo->get('/public/agendar_cita.php');
+        $externo->post('/public/agendar_cita.php', $this->datosDeCita($fecha, '09:00'));
+
+        $cuantas = (int) $this->pdo->query(
+            "SELECT COUNT(*) FROM citas WHERE empresa LIKE '%" . self::MARCA . "%' AND fecha = '{$fecha}'"
+        )->fetchColumn();
+
+        $this->assertSame(0, $cuantas, 'Se creó una cita sin token CSRF');
+    }
+
+    // ---------------------------------------------------------------------
+    // Una franja, una cita
+    // ---------------------------------------------------------------------
+
+    // La comprobación la hace el índice único de la base, no el PHP: entre consultar si está
+    // libre e insertar hay una ventana en la que otra persona puede quedarse con la franja.
+    public function test_dos_personas_no_pueden_quedarse_con_la_misma_franja(): void {
+        $fecha = $this->diaHabilEn(23);
+
+        $primera = crearCita($this->pdo, $this->datosDeCita($fecha, '10:00'), '10.0.0.1');
+        $segunda = crearCita($this->pdo, $this->datosDeCita($fecha, '10:00', [
+            'nombre_solicitante' => 'Otra Persona',
+        ]), '10.0.0.2');
+
+        $this->assertTrue($primera['exito']);
+        $this->assertFalse($segunda['exito'], 'La segunda cita en la misma franja tiene que rechazarse');
+        $this->assertArrayHasKey('hora', $segunda['errores']);
+
+        $this->assertSame(1, (int) $this->pdo->query(
+            "SELECT COUNT(*) FROM citas WHERE fecha = '{$fecha}' AND hora = '10:00:00' AND activo = 1"
+        )->fetchColumn());
+    }
+
+    public function test_rechazar_libera_la_franja_y_confirmar_no(): void {
+        $fecha = $this->diaHabilEn(24);
+
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '11:00'), '10.0.0.1');
+        $idCita = (int) $cita['cita']['id_cita'];
+
+        // Confirmada: la franja sigue ocupada
+        $this->assertTrue(gestionarCita($this->pdo, $idCita, 'Confirmada', $this->admin['id_usuario']));
+        $this->assertTrue($this->franjaOcupada($fecha, '11:00:00'),
+            'Una cita confirmada tiene que seguir ocupando su franja');
+
+        // Rechazada: vuelve a quedar libre y otra persona puede tomarla
+        $this->pdo->exec("UPDATE citas SET estado = 'Pendiente', activo = 1 WHERE id_cita = {$idCita}");
+        $this->assertTrue(gestionarCita($this->pdo, $idCita, 'Rechazada', $this->admin['id_usuario'], 'Sin muelle'));
+        $this->assertFalse($this->franjaOcupada($fecha, '11:00:00'),
+            'Al rechazar, la franja tiene que quedar libre para otro vehículo');
+
+        $otra = crearCita($this->pdo, $this->datosDeCita($fecha, '11:00', [
+            'nombre_solicitante' => 'Quien Aprovecha',
+        ]), '10.0.0.3');
+        $this->assertTrue($otra['exito'], 'La franja liberada tiene que poder reservarse de nuevo');
+
+        // Y la rechazada no se borra: queda en el historial
+        $rechazada = $this->pdo->query("SELECT estado, motivo_gestion FROM citas WHERE id_cita = {$idCita}")
+                               ->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame('Rechazada', $rechazada['estado']);
+        $this->assertSame('Sin muelle', $rechazada['motivo_gestion']);
+    }
+
+    private function franjaOcupada(string $fecha, string $hora): bool {
+        foreach (franjasDelDia($this->pdo, $fecha, false) as $franja) {
+            if ($franja['hora'] === $hora) {
+                return $franja['ocupada'];
+            }
+        }
+        return false;
+    }
+
+    // Si dos personas de la bodega abren la agenda a la vez, la segunda en responder no puede
+    // pisar lo que ya decidió la primera.
+    public function test_una_cita_ya_respondida_no_se_puede_volver_a_responder(): void {
+        $fecha = $this->diaHabilEn(25);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '12:00'), '10.0.0.1');
+        $idCita = (int) $cita['cita']['id_cita'];
+
+        $this->assertTrue(gestionarCita($this->pdo, $idCita, 'Confirmada', $this->admin['id_usuario']));
+        $this->assertFalse(gestionarCita($this->pdo, $idCita, 'Rechazada', $this->admin['id_usuario']),
+            'La segunda respuesta tiene que avisar que ya no se pudo, no cambiar la decisión');
+
+        $this->assertSame('Confirmada', $this->pdo->query(
+            "SELECT estado FROM citas WHERE id_cita = {$idCita}")->fetchColumn());
+    }
+
+    // ---------------------------------------------------------------------
+    // Validación (la pantalla es pública: nada de lo que llega es de fiar)
+    // ---------------------------------------------------------------------
+
+    public function test_se_rechazan_las_fechas_y_horas_imposibles(): void {
+        $casos = [
+            'ayer'                 => ['fecha' => date('Y-m-d', strtotime('-1 day')), 'hora' => '09:00', 'campo' => 'fecha'],
+            'dentro de un año'     => ['fecha' => date('Y-m-d', strtotime('+400 days')), 'hora' => '09:00', 'campo' => 'fecha'],
+            '31 de febrero'        => ['fecha' => date('Y') + 1 . '-02-31', 'hora' => '09:00', 'campo' => 'fecha'],
+            'antes de abrir'       => ['fecha' => $this->diaHabilEn(30), 'hora' => '05:00', 'campo' => 'hora'],
+            'después de cerrar'    => ['fecha' => $this->diaHabilEn(30), 'hora' => '20:00', 'campo' => 'hora'],
+            'media hora partida'   => ['fecha' => $this->diaHabilEn(30), 'hora' => '09:30', 'campo' => 'hora'],
+        ];
+
+        foreach ($casos as $nombre => $caso) {
+            [, $errores] = validarDatosDeCita($this->datosDeCita($caso['fecha'], $caso['hora']));
+            $this->assertArrayHasKey($caso['campo'], $errores, "Se aceptó una cita «{$nombre}»");
+        }
+    }
+
+    public function test_el_domingo_no_se_atiende(): void {
+        $domingo = date('Y-m-d', strtotime('next sunday'));
+        $this->assertFalse(esDiaHabilDeCitas($domingo));
+
+        [, $errores] = validarDatosDeCita($this->datosDeCita($domingo, '09:00'));
+        $this->assertArrayHasKey('fecha', $errores);
+
+        // El sábado sí: la bodega recibe, aunque con menos movimiento
+        $this->assertTrue(esDiaHabilDeCitas(date('Y-m-d', strtotime('next saturday'))));
+    }
+
+    public function test_se_exigen_los_datos_de_contacto(): void {
+        $fecha = $this->diaHabilEn(31);
+
+        foreach (['producto', 'nombre_solicitante', 'empresa', 'telefono'] as $campo) {
+            [, $errores] = validarDatosDeCita($this->datosDeCita($fecha, '09:00', [$campo => '']));
+            $this->assertArrayHasKey($campo, $errores, "Se aceptó una cita sin «{$campo}»");
+        }
+
+        // El teléfono tiene que parecer un teléfono
+        [, $errores] = validarDatosDeCita($this->datosDeCita($fecha, '09:00', ['telefono' => 'llámame']));
+        $this->assertArrayHasKey('telefono', $errores);
+    }
+
+    // Sin tope, una sola persona puede reservar todas las franjas de los próximos dos meses.
+    public function test_una_misma_direccion_no_puede_llenar_la_agenda(): void {
+        $fecha = $this->diaHabilEn(32);
+        $ip = '203.0.113.77';
+        $horas = ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00'];
+
+        $creadas = 0;
+        $ultima = null;
+        foreach ($horas as $hora) {
+            $ultima = crearCita($this->pdo, $this->datosDeCita($fecha, $hora), $ip);
+            if ($ultima['exito']) {
+                $creadas++;
+            }
+        }
+
+        $this->assertSame(CITAS_MAX_POR_IP_DIA, $creadas,
+            'El tope por dirección de internet no se está aplicando');
+        $this->assertFalse($ultima['exito']);
+        $this->assertArrayHasKey('general', $ultima['errores']);
+    }
+
+    // ---------------------------------------------------------------------
+    // El aviso al personal interno
+    // ---------------------------------------------------------------------
+
+    public function test_al_agendar_le_llega_el_aviso_a_quien_recibe_vehiculos(): void {
+        $fecha = $this->diaHabilEn(33);
+
+        $conPermiso = (int) $this->pdo->query(
+            "SELECT COUNT(*) FROM usuarios u
+             JOIN rolespermisos rp ON rp.id_rol = u.id_rol
+             JOIN permisos p ON p.id_permiso = rp.id_permiso
+             WHERE p.nombre_permiso = 'modulo_citas' AND u.estado = 'Activo'"
+        )->fetchColumn();
+        $this->assertGreaterThan(0, $conPermiso);
+
+        crearCita($this->pdo, $this->datosDeCita($fecha, '13:00'), '10.0.0.1');
+
+        $avisos = $this->pdo->query(
+            "SELECT COUNT(*) FROM notificaciones
+             WHERE tipo_notificacion = 'cita' AND mensaje LIKE '%" . self::MARCA . "%'"
+        )->fetchColumn();
+
+        $this->assertSame($conPermiso, (int) $avisos,
+            'Tiene que llegarle el aviso a cada usuario activo con el permiso del módulo');
+
+        // Y el aviso dice lo que hace falta para decidir sin abrir nada más
+        $mensaje = $this->pdo->query(
+            "SELECT mensaje FROM notificaciones WHERE tipo_notificacion = 'cita'
+             AND mensaje LIKE '%" . self::MARCA . "%' LIMIT 1"
+        )->fetchColumn();
+        $this->assertStringContainsString('13:00', $mensaje);
+        $this->assertStringContainsString('descargar', $mensaje);
+    }
+
+    // ---------------------------------------------------------------------
+    // La agenda interna sigue siendo interna
+    // ---------------------------------------------------------------------
+
+    public function test_la_agenda_interna_exige_permiso(): void {
+        $rolSinPermiso = $this->pdo->query(
+            "SELECT r.id_rol FROM roles r
+             WHERE r.id_rol NOT IN (
+                 SELECT rp.id_rol FROM rolespermisos rp
+                 JOIN permisos p ON p.id_permiso = rp.id_permiso
+                 WHERE p.nombre_permiso = 'modulo_citas'
+             ) LIMIT 1"
+        )->fetchColumn();
+
+        if ($rolSinPermiso === false) {
+            $this->markTestSkipped('Todos los roles tienen acceso a la agenda de citas.');
+        }
+
+        $ajeno = TestDataFactory::crearUsuarioPrueba($this->pdo, (int) $rolSinPermiso, 'Citas Sin Permiso');
+        $this->usuariosCreados[] = $ajeno['id_usuario'];
+
+        $otro = new HttpClient();
+        $csrf = $otro->get('/modules/login/auth.php')->extraerCampoOculto('csrf_token');
+        $otro->post('/modules/login/controller/UsuarioController.php', [
+            'cedula_usuario'     => $ajeno['cedula'],
+            'contrasena_usuario' => $ajeno['contrasena'],
+            'csrf_token'         => $csrf,
+        ]);
+
+        $r = $otro->get('/modules/citas/views/citas.php');
+        $this->assertStringNotContainsString('Agenda de Citas', $r->body,
+            'Un rol sin el permiso entró a la agenda interna');
+    }
+
+    public function test_la_agenda_interna_muestra_la_cita_del_dia(): void {
+        $fecha = $this->diaHabilEn(34);
+        crearCita($this->pdo, $this->datosDeCita($fecha, '14:00'), '10.0.0.1');
+
+        $r = $this->interno->get('/modules/citas/views/citas.php?fecha=' . $fecha);
+
+        $this->assertSame(200, $r->status);
+        $this->assertStringContainsString(self::MARCA, $r->body);
+        $this->assertStringContainsString('14:00', $r->body);
+        $this->assertStringContainsString('Confirmar', $r->body,
+            'Una cita pendiente tiene que traer el botón para responderla');
+    }
+
+    public function test_una_fecha_inventada_en_la_url_no_rompe_la_agenda(): void {
+        foreach (['no-es-fecha', '2026-13-45', '../../config/config.php', ''] as $basura) {
+            $r = $this->interno->get('/modules/citas/views/citas.php?fecha=' . urlencode($basura));
+            $this->assertSame(200, $r->status, "La agenda se rompió con «{$basura}»");
+            $this->assertStringContainsString('Agenda de Citas', $r->body);
+        }
+    }
+}

@@ -582,6 +582,10 @@ require __DIR__ . '/crear_tablas_despacho.php';
 echo "\n== Chatbot ==\n";
 require __DIR__ . '/crear_tabla_chatbot.php';
 
+// Tabla del módulo de Citas (agendamiento de cargue y descargue) y su permiso
+define('EJECUTADO_DESDE_INSTALADOR', true);
+require __DIR__ . '/crear_tabla_citas.php';
+
 echo "\n== Base de datos lista ==\n";
 
 // La base queda completa pero SIN usuarios, y no hay pantalla de registro: los usuarios los

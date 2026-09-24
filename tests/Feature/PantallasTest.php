@@ -47,10 +47,14 @@ final class PantallasTest extends TestCase {
         '/modules/despacho/views/documentos_ruta.php',
         '/modules/despacho/views/historial.php',
         '/modules/despacho/views/clientes.php',
+        '/modules/citas/views/citas.php',
+        // La pantalla pública de agendamiento no exige sesión, pero es una pantalla más:
+        // tiene que cargar y enlazar las mismas hojas de estilo que el resto.
+        '/public/agendar_cita.php',
     ];
 
     // Cuántas hojas de estilo emite modules/inicio/layout/estilos.php
-    private const HOJAS_DE_ESTILO = 15;
+    private const HOJAS_DE_ESTILO = 16;
 
     protected function setUp(): void {
         global $pdo;
