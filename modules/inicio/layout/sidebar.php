@@ -133,6 +133,13 @@ if ($esElevador) {
             <?php endif; ?>
 
             <!-- Opción oculta para los roles Control De Almacenamiento, Despacho y Empleado (solo Administrador) -->
+            <?php if (tienePermiso('modulo_citas')): ?>
+                <a href="<?php echo BASE_URL; ?>/modules/citas/views/citas.php" class="nav-link">
+                    <i class="fa-solid fa-calendar-check"></i>
+                    <span>Agenda de Citas</span>
+                </a>
+            <?php endif; ?>
+
             <?php if (tienePermiso('modulo_trazabilidad')): ?>
                 <a href="<?php echo BASE_URL; ?>/modules/trazabilidad/views/trazabilidad.php" class="nav-link">
                     <i class="fa-solid fa-clock-rotate-left"></i>

@@ -1,0 +1,543 @@
+/* =========================================================================================
+   MÓDULO DE CITAS — agendamiento de cargue y descargue
+   =========================================================================================
+   Dos pantallas muy distintas en el mismo archivo:
+
+   · La PÚBLICA (public/agendar_cita.php), que usan proveedores desde su propio celular o
+     computador. No tiene menú ni nada del sistema: es un formulario y nada más.
+   · La INTERNA (modules/citas/views/citas.php), la agenda del día dentro del sistema.
+
+   El body ya trae la foto de la bodega con su velo verde (01-base.css); acá solo se apoya la
+   tarjeta encima.
+   ========================================================================================= */
+
+/* =========================================
+   PANTALLA PÚBLICA
+   ========================================= */
+.cita-publica-body {
+    /* La pantalla pública no usa el layout de flex del sistema (no hay menú lateral que
+       acomodar), así que se centra a mano. */
+    display: block;
+    padding: 24px 16px 40px;
+    overflow-y: auto;
+}
+
+.cita-publica {
+    max-width: 620px;
+    margin: 0 auto;
+    background: var(--blanco, #ffffff);
+    border-radius: var(--radio-medio, 16px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    padding: 28px 28px 20px;
+    box-sizing: border-box;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--gris-texto, #333);
+}
+
+.cita-publica-cabecera {
+    text-align: center;
+    border-bottom: 1px solid var(--gris-borde, #dcdcdc);
+    padding-bottom: 18px;
+    margin-bottom: 22px;
+}
+
+.cita-logo {
+    width: 150px;
+    max-width: 60%;
+    height: auto;
+    margin-bottom: 10px;
+}
+
+.cita-publica-cabecera h1 {
+    margin: 0 0 4px;
+    font-size: 24px;
+    color: var(--verde-oscuro, #1b4332);
+}
+
+.cita-publica-cabecera p {
+    margin: 0;
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 14.5px;
+}
+
+.cita-bloque {
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    padding: 16px 18px 6px;
+    margin: 0 0 18px;
+}
+
+.cita-bloque legend {
+    padding: 0 8px;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--verde-primario, #2e7d32);
+}
+
+.cita-campo { margin-bottom: 14px; }
+
+.cita-campo label {
+    display: block;
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 6px;
+}
+
+.cita-opcional {
+    font-weight: 400;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.cita-campo input[type="text"],
+.cita-campo input[type="tel"],
+.cita-campo input[type="date"],
+.cita-campo textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 13px;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    font-family: inherit;
+    font-size: 15px;      /* 15 y no menos: por debajo de 16 algunos móviles hacen zoom al tocar */
+    color: var(--gris-texto, #333);
+}
+
+.cita-campo input:focus,
+.cita-campo textarea:focus {
+    outline: none;
+    border-color: var(--verde-primario, #2e7d32);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+.cita-campo small {
+    display: block;
+    margin-top: 6px;
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 12.5px;
+}
+
+/* Dos campos por renglón en pantalla ancha, uno debajo del otro en el celular */
+.cita-fila {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0 14px;
+}
+
+@media (min-width: 520px) {
+    .cita-fila { grid-template-columns: 1fr 1fr; }
+}
+
+/* --- Franjas horarias --- */
+.cita-franjas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.cita-franjas-vacio {
+    margin: 0;
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 14px;
+    font-style: italic;
+}
+
+/* 48 px de alto mínimo: es el objetivo táctil de la guía de Material, y esta pantalla se va a
+   usar sobre todo desde un celular. */
+.cita-franja {
+    min-width: 84px;
+    min-height: 48px;
+    padding: 6px 12px;
+    border: 1px solid var(--verde-borde, #cfe8d2);
+    border-radius: var(--radio-chico, 8px);
+    background: var(--verde-claro, #eaf6ec);
+    color: var(--verde-oscuro, #1b4332);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.2;
+}
+
+.cita-franja small {
+    font-weight: 400;
+    font-size: 11px;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.cita-franja:hover:not([disabled]) { border-color: var(--verde-primario, #2e7d32); }
+
+.cita-franja-elegida {
+    background: var(--verde-primario, #2e7d32);
+    border-color: var(--verde-primario, #2e7d32);
+    color: var(--blanco, #fff);
+}
+
+.cita-franja-elegida small { color: rgba(255, 255, 255, 0.85); }
+
+/* Las ocupadas se muestran apagadas en vez de desaparecer: ver que las 8 y las 9 están tomadas
+   explica por qué hay que elegir las 10. */
+.cita-franja-ocupada,
+.cita-franja[disabled] {
+    background: #f3f4f6;
+    border-color: var(--gris-borde, #dcdcdc);
+    color: #9ca3af;
+    cursor: not-allowed;
+}
+
+/* --- Opciones cargar / descargar --- */
+.cita-opciones { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.cita-opcion {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14.5px;
+    margin-bottom: 0;
+}
+
+.cita-opcion:has(input:checked) {
+    border-color: var(--verde-primario, #2e7d32);
+    background: var(--verde-claro, #eaf6ec);
+    color: var(--verde-oscuro, #1b4332);
+}
+
+.cita-opcion input { accent-color: var(--verde-primario, #2e7d32); }
+
+/* --- Errores --- */
+.cita-error {
+    display: block;
+    margin-top: 6px;
+    color: var(--rojo-eliminar, #e53935);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cita-error-general {
+    background: #fdecea;
+    border: 1px solid #f5c2c0;
+    color: #a12b25;
+    border-radius: var(--radio-chico, 8px);
+    padding: 12px 14px;
+    margin: 0 0 18px;
+    font-size: 14px;
+}
+
+/* --- Botones --- */
+.cita-boton {
+    width: 100%;
+    min-height: 52px;
+    border: none;
+    border-radius: var(--radio-chico, 8px);
+    background: var(--verde-primario, #2e7d32);
+    color: var(--blanco, #fff);
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.cita-boton:hover { background: var(--verde-hover, #256428); }
+
+.cita-boton-secundario {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 12px 22px;
+    border: 1px solid var(--verde-primario, #2e7d32);
+    border-radius: var(--radio-chico, 8px);
+    color: var(--verde-primario, #2e7d32);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.cita-publica-pie {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--gris-borde, #dcdcdc);
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* --- Confirmación --- */
+.cita-confirmada { text-align: center; padding: 10px 0 20px; }
+
+.cita-confirmada-icono {
+    font-size: 54px;
+    color: var(--verde-primario, #2e7d32);
+    margin-bottom: 10px;
+}
+
+.cita-confirmada h2 {
+    margin: 0 0 14px;
+    color: var(--verde-oscuro, #1b4332);
+    font-size: 22px;
+}
+
+/* El código va grande y solo: es lo único que la persona necesita anotar. */
+.cita-codigo {
+    font-size: 34px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: var(--verde-oscuro, #1b4332);
+    background: var(--verde-claro, #eaf6ec);
+    border: 2px dashed var(--verde-borde, #cfe8d2);
+    border-radius: var(--radio-chico, 8px);
+    padding: 14px;
+    margin: 0 0 16px;
+}
+
+.cita-confirmada-detalle { font-size: 16px; margin: 0 0 16px; line-height: 1.6; }
+
+.cita-aviso-pendiente {
+    background: #fff8e6;
+    border: 1px solid #f0c36d;
+    color: #7a5b13;
+    border-radius: var(--radio-chico, 8px);
+    padding: 12px 14px;
+    margin: 0 0 18px;
+    font-size: 14px;
+}
+
+/* =========================================
+   AGENDA INTERNA
+   ========================================= */
+.content-area-citas {
+    flex-grow: 1;
+    align-self: flex-start;
+    margin: 15px 25px 25px 10px;
+    padding: 30px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    max-height: calc(100vh - 40px);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-radius: 16px;
+    border: 3.5px solid var(--verde-primario, #2e7d32);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.citas-pendientes-aviso {
+    background: #fff8e6;
+    border: 1px solid #f0c36d;
+    color: #7a5b13;
+    border-radius: var(--radio-chico, 8px);
+    padding: 12px 16px;
+    margin: 0 0 18px;
+    font-size: 14.5px;
+}
+
+.citas-barra-dia {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.citas-flecha {
+    width: 42px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    color: var(--gris-texto, #333);
+    text-decoration: none;
+    background: var(--blanco, #fff);
+}
+
+.citas-flecha:hover { border-color: var(--verde-primario, #2e7d32); color: var(--verde-primario, #2e7d32); }
+
+.citas-dia-titulo { font-size: 17px; color: var(--verde-oscuro, #1b4332); }
+
+.citas-hoy {
+    margin-left: 8px;
+    background: var(--verde-primario, #2e7d32);
+    color: #fff;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.citas-ir-a { margin-left: auto; }
+
+.citas-ir-a input {
+    padding: 9px 12px;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.citas-boton-hoy {
+    padding: 10px 18px;
+    border: 1px solid var(--verde-primario, #2e7d32);
+    border-radius: var(--radio-chico, 8px);
+    color: var(--verde-primario, #2e7d32);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.citas-hay-cambios {
+    background: var(--verde-claro, #eaf6ec);
+    border: 1px solid var(--verde-borde, #cfe8d2);
+    color: var(--verde-oscuro, #1b4332);
+    border-radius: var(--radio-chico, 8px);
+    padding: 10px 14px;
+    margin: 0 0 16px;
+    font-size: 14px;
+}
+
+/* El atributo hidden lo pisa cualquier display declarado en la hoja; hay que devolvérselo.
+   Es la misma trampa que ya apareció con el aviso de mayúsculas del login. */
+.citas-hay-cambios[hidden] { display: none; }
+
+.citas-dia-cerrado {
+    background: #f3f4f6;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    color: var(--gris-suave, #6b6b6b);
+    border-radius: var(--radio-chico, 8px);
+    padding: 12px 16px;
+    margin: 0 0 16px;
+    font-size: 14.5px;
+}
+
+.citas-agenda { display: flex; flex-direction: column; gap: 10px; }
+
+.citas-franja {
+    display: grid;
+    grid-template-columns: 86px 1fr;
+    align-items: stretch;
+    gap: 14px;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    background: var(--blanco, #fff);
+    padding: 12px 14px;
+}
+
+.citas-franja-ocupada { border-left: 4px solid var(--verde-primario, #2e7d32); }
+
+.citas-hora {
+    font-weight: 700;
+    font-size: 17px;
+    color: var(--verde-oscuro, #1b4332);
+    display: flex;
+    align-items: center;
+}
+
+.citas-libre {
+    display: flex;
+    align-items: center;
+    color: #9ca3af;
+    font-style: italic;
+}
+
+.citas-tarjeta-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.citas-empresa { font-weight: 700; font-size: 16px; color: var(--gris-texto, #333); }
+
+.citas-etiqueta-estado {
+    border-radius: 999px;
+    padding: 3px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: #f3f4f6;
+    color: #4b5563;
+}
+
+.citas-estado-pendiente  .citas-etiqueta-estado { background: #fff3cd; color: #7a5b13; }
+.citas-estado-confirmada .citas-etiqueta-estado { background: var(--verde-claro, #eaf6ec); color: #1b4d1f; }
+.citas-estado-rechazada  .citas-etiqueta-estado { background: #fdecea; color: #a12b25; }
+.citas-estado-cancelada  .citas-etiqueta-estado { background: #f3f4f6; color: #6b7280; }
+
+.citas-que, .citas-quien, .citas-observaciones, .citas-gestion {
+    margin: 0 0 6px;
+    font-size: 14px;
+    color: var(--gris-texto, #333);
+}
+
+.citas-quien { color: var(--gris-suave, #6b6b6b); }
+.citas-quien a { color: var(--verde-primario, #2e7d32); }
+
+.citas-codigo { font-family: 'Consolas', monospace; font-weight: 700; }
+
+.citas-observaciones {
+    background: var(--gris-fondo, #fafafa);
+    border-left: 3px solid var(--gris-borde, #dcdcdc);
+    padding: 8px 10px;
+    font-style: italic;
+}
+
+.citas-gestion { color: var(--gris-suave, #6b6b6b); font-size: 13px; }
+
+.citas-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.citas-form-rechazo { display: flex; gap: 8px; flex: 1 1 320px; }
+
+.citas-form-rechazo input {
+    flex: 1;
+    min-width: 120px;
+    padding: 9px 12px;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.citas-btn-confirmar,
+.citas-btn-rechazar {
+    min-height: 42px;
+    padding: 9px 18px;
+    border: none;
+    border-radius: var(--radio-chico, 8px);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.citas-btn-confirmar { background: var(--verde-primario, #2e7d32); color: #fff; }
+.citas-btn-confirmar:hover { background: var(--verde-hover, #256428); }
+
+.citas-btn-rechazar { background: #fff; color: var(--rojo-eliminar, #e53935); border: 1px solid #f5c2c0; }
+.citas-btn-rechazar:hover { background: #fdecea; }
+
+/* En pantalla angosta la hora pasa arriba de la tarjeta en vez de a un lado: con 86 px de
+   columna fija, la tarjeta quedaba sin ancho para el nombre y el teléfono. */
+@media (max-width: 640px) {
+    .content-area-citas { margin: 10px; padding: 16px; }
+    .citas-franja { grid-template-columns: 1fr; gap: 6px; }
+    .citas-ir-a { margin-left: 0; }
+}

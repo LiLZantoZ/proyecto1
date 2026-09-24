@@ -45,6 +45,7 @@ $hojasDeEstiloApp = [
     '13-conciliador-y-rotulo.css',
     '14-despacho.css',             // el módulo más grande: 48 KB de los 147
     '15-chatbot.css',
+    '16-citas.css',              // agenda interna y pantalla pública de agendamiento
 ];
 
 foreach ($hojasDeEstiloApp as $hoja) {

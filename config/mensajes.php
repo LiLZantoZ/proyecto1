@@ -64,10 +64,13 @@ function catalogoMensajesSistema() {
             'archivo_mes_no_existe'     => 'Todavía no hay un archivo guardado de ese mes.',
             'archivo_mes_fallo'         => 'No se pudo generar el archivo de ese mes. Inténtalo de nuevo; si sigue igual, avisa al administrador.',
             'mes_en_curso'              => 'Ese mes todavía no terminó, así que no se puede archivar: le siguen entrando acciones.',
+            'cita_ya_gestionada'        => 'Esa cita ya fue respondida por otra persona. Actualiza la agenda para ver cómo quedó.',
         ],
         'exito' => [
             'creado'                 => 'Registro creado correctamente.',
             'mes_archivado'          => 'El mes quedó archivado. Ya se puede descargar desde la lista de meses guardados.',
+            'cita_confirmada'        => 'Cita confirmada. El vehículo queda agendado para esa franja.',
+            'cita_rechazada'         => 'Cita rechazada. La franja vuelve a quedar libre para otro vehículo.',
             'creada'                 => 'Creada correctamente.',
             'editado'                => 'Cambios guardados.',
             'actualizado'            => 'Cambios guardados.',
