@@ -3,9 +3,9 @@
    =========================================================================================
    Dos pantallas muy distintas en el mismo archivo:
 
-   · La PÚBLICA (public/agendar_cita.php), que usan proveedores desde su propio celular o
-     computador. No tiene menú ni nada del sistema: es un formulario y nada más.
-   · La INTERNA (modules/citas/views/citas.php), la agenda del día dentro del sistema.
+   · La PÚBLICA (public/agendar_cita.php), que usan proveedores y conductores desde su propio
+     celular o computador. No tiene menú ni nada del sistema: es una tarjeta y nada más.
+   · La INTERNA (modules/citas/views/citas.php), el calendario semanal dentro del sistema.
 
    El body ya trae la foto de la bodega con su velo verde (01-base.css); acá solo se apoya la
    tarjeta encima.
@@ -13,143 +13,325 @@
 
 /* =========================================
    PANTALLA PÚBLICA
-   ========================================= */
+   =========================================
+   Dos columnas, igual que el formulario de acceso: a la izquierda un panel con la foto vertical
+   de la estantería, a la derecha el formulario. Es el mismo recurso a propósito — pasar del
+   sistema a esta pantalla no tiene que sentirse como cambiar de empresa.
+
+   Antes era una sola columna angosta con tres recuadros grises apilados: se leía como un
+   formulario de trámite y dejaba media pantalla vacía a los lados. */
+
 .cita-publica-body {
-    /* La pantalla pública no usa el layout de flex del sistema (no hay menú lateral que
-       acomodar), así que se centra a mano. */
+    /* Esta pantalla no usa el layout flex del sistema (no hay menú lateral que acomodar) */
     display: block;
-    padding: 24px 16px 40px;
+    padding: 28px 16px 44px;
     overflow-y: auto;
 }
 
-.cita-publica {
-    max-width: 620px;
+.cita-caja {
+    width: 100%;
+    max-width: 1000px;
     margin: 0 auto;
     background: var(--blanco, #ffffff);
-    border-radius: var(--radio-medio, 16px);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
-    padding: 28px 28px 20px;
-    box-sizing: border-box;
+    border-radius: 18px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    align-items: stretch;
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     color: var(--gris-texto, #333);
 }
 
-.cita-publica-cabecera {
-    text-align: center;
-    border-bottom: 1px solid var(--gris-borde, #dcdcdc);
-    padding-bottom: 18px;
+/* ── Panel de marca (columna izquierda) ─────────────────────────────────── */
+
+/* La foto de la estantería es VERTICAL (1200x1600): en una columna alta se recorta poco, a
+   diferencia de las apaisadas, que perderían la mitad. El degradado verde no es decorativo —
+   sin él, el texto blanco no tiene contraste contra los amarillos del racking. */
+/* El contenido va ARRIBA y pegajoso, no abajo. En el formulario de acceso la caja es corta y
+   alinear al fondo se ve bien; acá el formulario es largo, la columna de la foto mide más de
+   1.300 px y la marca quedaba al final de todo, fuera de la pantalla al llegar. */
+.cita-panel {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    padding: 34px 28px;
+    background-image:
+        linear-gradient(rgba(20, 48, 19, 0.58), rgba(20, 48, 19, 0.92)),
+        url('../../img/bodega_estanteria.jpg');
+    background-size: cover;
+    background-position: center;
+}
+
+.cita-panel-contenido {
+    color: #ffffff;
+    width: 100%;
+    position: sticky;
+    top: 34px;
+}
+
+/* El wordmark viene con fondo blanco, así que va en su propia pastilla en vez de suelto sobre
+   la foto, donde quedaría un rectángulo blanco flotando. */
+.cita-panel-marca {
+    display: block;
+    width: 140px;
+    height: auto;
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 7px 10px;
     margin-bottom: 22px;
 }
 
-.cita-logo {
-    width: 150px;
-    max-width: 60%;
-    height: auto;
-    margin-bottom: 10px;
+.cita-panel-titulo {
+    margin: 0 0 8px;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
 }
 
-.cita-publica-cabecera h1 {
-    margin: 0 0 4px;
-    font-size: 24px;
+.cita-panel-texto {
+    margin: 0 0 24px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.82);
+}
+
+/* Los tres pasos, para que quien llega sepa cuánto le va a tomar antes de empezar */
+.cita-pasos-resumen {
+    list-style: none;
+    margin: 0 0 24px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.cita-pasos-resumen li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.cita-pasos-resumen li span {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.cita-panel-horario {
+    margin: 0;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.82);
+}
+
+.cita-panel-horario i { margin-right: 6px; }
+
+/* ── Cuerpo (columna derecha) ───────────────────────────────────────────── */
+.cita-cuerpo { padding: 32px 34px 28px; }
+
+/* ── Avisos de operación ────────────────────────────────────────────────── */
+
+/* Van ARRIBA DEL TODO y en ámbar, no al pie en letra chica. Son las dos reglas que hacen que un
+   viaje se pierda: llegar con producto de Bello sin descargar, o con la carga bloqueada por
+   otra cosa dentro del camión. Se repiten en la pantalla de confirmación, que es la que el
+   conductor guarda o fotografía para el día del viaje. */
+.cita-avisos {
+    background: #fff8e6;
+    border: 1px solid #f0c36d;
+    border-left: 4px solid #e8a33d;
+    border-radius: var(--radio-chico, 8px);
+    padding: 16px 18px;
+    margin: 0 0 26px;
+}
+
+.cita-avisos h2 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #7a5b13;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cita-aviso {
+    display: flex;
+    gap: 12px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #6b4f12;
+}
+
+.cita-aviso + .cita-aviso {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #f0c36d;
+}
+
+.cita-aviso > i {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #f5dfae;
+    color: #7a5b13;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    margin-top: 1px;
+}
+
+/* Solo el PRIMERO va en bloque: es el titular del aviso. Con `display: block` en todos, un
+   <strong> en medio de la frase —"pendiente en Bello"— partía el renglón en tres. */
+.cita-aviso strong { color: #5c4310; }
+.cita-aviso > div > strong:first-child { display: block; }
+
+/* ── Pasos del formulario ───────────────────────────────────────────────── */
+
+/* Sin recuadro alrededor: el borde gris de los recuadros anteriores competía con el de cada
+   campo y la pantalla parecía una reja. Basta una línea separadora y el número del paso. */
+.cita-paso { margin-bottom: 26px; }
+
+.cita-paso + .cita-paso {
+    border-top: 1px solid #eef0f2;
+    padding-top: 22px;
+}
+
+.cita-paso h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 16px;
+    font-size: 16px;
+    font-weight: 700;
     color: var(--verde-oscuro, #1b4332);
 }
 
-.cita-publica-cabecera p {
-    margin: 0;
-    color: var(--gris-suave, #6b6b6b);
-    font-size: 14.5px;
-}
-
-.cita-bloque {
-    border: 1px solid var(--gris-borde, #dcdcdc);
-    border-radius: var(--radio-chico, 8px);
-    padding: 16px 18px 6px;
-    margin: 0 0 18px;
-}
-
-.cita-bloque legend {
-    padding: 0 8px;
+.cita-paso-numero {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--verde-primario, #2e7d32);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
     font-weight: 700;
-    font-size: 14px;
-    color: var(--verde-primario, #2e7d32);
 }
 
-.cita-campo { margin-bottom: 14px; }
+/* ── Campos ─────────────────────────────────────────────────────────────── */
+.cita-campo { margin-bottom: 16px; }
 
 .cita-campo label {
     display: block;
     font-weight: 600;
+    font-size: 13.5px;
+    margin-bottom: 7px;
+    color: #445;
+}
+
+.cita-opcional { font-weight: 400; color: var(--gris-suave, #6b6b6b); }
+
+/* El ícono va dentro del campo, como en el formulario de acceso */
+.cita-campo-icono { position: relative; }
+
+.cita-campo-icono > i {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9aa2ab;
     font-size: 14px;
-    margin-bottom: 6px;
+    pointer-events: none;
 }
 
-.cita-opcional {
-    font-weight: 400;
-    color: var(--gris-suave, #6b6b6b);
-}
-
-.cita-campo input[type="text"],
-.cita-campo input[type="tel"],
-.cita-campo input[type="date"],
-.cita-campo textarea {
+.cita-campo-icono input {
     width: 100%;
     box-sizing: border-box;
-    padding: 11px 13px;
+    padding: 12px 14px 12px 40px;
     border: 1px solid var(--gris-borde, #dcdcdc);
     border-radius: var(--radio-chico, 8px);
     font-family: inherit;
     font-size: 15px;      /* 15 y no menos: por debajo de 16 algunos móviles hacen zoom al tocar */
     color: var(--gris-texto, #333);
+    background: #fff;
 }
 
-.cita-campo input:focus,
+.cita-campo textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    font-family: inherit;
+    font-size: 15px;
+    color: var(--gris-texto, #333);
+    resize: vertical;
+}
+
+.cita-campo-icono input:focus,
 .cita-campo textarea:focus {
     outline: none;
     border-color: var(--verde-primario, #2e7d32);
     box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
 }
 
-.cita-campo small {
-    display: block;
-    margin-top: 6px;
-    color: var(--gris-suave, #6b6b6b);
-    font-size: 12.5px;
-}
+.cita-campo-icono input:focus + i,
+.cita-campo-icono:focus-within > i { color: var(--verde-primario, #2e7d32); }
 
-/* Dos campos por renglón en pantalla ancha, uno debajo del otro en el celular */
 .cita-fila {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 0 14px;
+    gap: 0 16px;
 }
 
-@media (min-width: 520px) {
+@media (min-width: 560px) {
     .cita-fila { grid-template-columns: 1fr 1fr; }
 }
 
-/* --- Franjas horarias --- */
+/* ── Franjas horarias ───────────────────────────────────────────────────── */
 .cita-franjas {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
     gap: 8px;
 }
 
 .cita-franjas-vacio {
+    grid-column: 1 / -1;
     margin: 0;
+    padding: 14px;
+    border: 1px dashed var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    text-align: center;
     color: var(--gris-suave, #6b6b6b);
-    font-size: 14px;
-    font-style: italic;
+    font-size: 13.5px;
 }
 
-/* 48 px de alto mínimo: es el objetivo táctil de la guía de Material, y esta pantalla se va a
-   usar sobre todo desde un celular. */
+.cita-franjas-vacio i { margin-right: 6px; }
+
+/* 48 px de alto mínimo: es el objetivo táctil de la guía de Material, y esta pantalla se usa
+   sobre todo desde un celular. */
 .cita-franja {
-    min-width: 84px;
     min-height: 48px;
-    padding: 6px 12px;
+    padding: 6px 10px;
     border: 1px solid var(--verde-borde, #cfe8d2);
     border-radius: var(--radio-chico, 8px);
-    background: var(--verde-claro, #eaf6ec);
+    background: #f4fbf5;
     color: var(--verde-oscuro, #1b4332);
     font-family: inherit;
     font-size: 15px;
@@ -160,20 +342,25 @@
     align-items: center;
     justify-content: center;
     line-height: 1.2;
+    transition: transform 0.08s ease, box-shadow 0.15s ease;
 }
 
 .cita-franja small {
     font-weight: 400;
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--gris-suave, #6b6b6b);
 }
 
-.cita-franja:hover:not([disabled]) { border-color: var(--verde-primario, #2e7d32); }
+.cita-franja:hover:not([disabled]) {
+    border-color: var(--verde-primario, #2e7d32);
+    box-shadow: 0 2px 8px rgba(46, 125, 50, 0.18);
+}
 
 .cita-franja-elegida {
     background: var(--verde-primario, #2e7d32);
     border-color: var(--verde-primario, #2e7d32);
-    color: var(--blanco, #fff);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(46, 125, 50, 0.3);
 }
 
 .cita-franja-elegida small { color: rgba(255, 255, 255, 0.85); }
@@ -188,31 +375,62 @@
     cursor: not-allowed;
 }
 
-/* --- Opciones cargar / descargar --- */
-.cita-opciones { display: flex; flex-wrap: wrap; gap: 10px; }
+/* ── Cargar / descargar ─────────────────────────────────────────────────── */
 
-.cita-opcion {
+/* Tarjetas grandes en vez de dos botones de radio sueltos: es la decisión más importante del
+   formulario y se toca con el dedo. */
+.cita-opciones {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+/* El selector lleva .cita-opciones adelante a propósito: estas tarjetas son <label> y están
+   dentro de .cita-campo, así que `.cita-campo label { display: block }` les gana por
+   especificidad y las dejaba como un bloque, con el ícono y los textos en una sola línea.
+   Hay que copiar la FORMA del selector que se quiere vencer, no solo el nombre de la clase. */
+.cita-opciones .cita-opcion {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 12px 16px;
+    gap: 4px;
+    padding: 16px 12px;
     border: 1px solid var(--gris-borde, #dcdcdc);
     border-radius: var(--radio-chico, 8px);
     cursor: pointer;
-    font-weight: 600;
-    font-size: 14.5px;
+    text-align: center;
     margin-bottom: 0;
+    transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.cita-opcion:has(input:checked) {
+.cita-opcion input {
+    /* El radio se esconde pero sigue existiendo: el teclado y los lectores de pantalla lo
+       necesitan, y es lo que viaja en el formulario. */
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.cita-opcion > i { font-size: 20px; color: #9aa2ab; }
+.cita-opcion-titulo { font-weight: 700; font-size: 14.5px; color: var(--gris-texto, #333); }
+.cita-opcion-ayuda { font-size: 12px; color: var(--gris-suave, #6b6b6b); }
+
+.cita-opciones .cita-opcion:hover { border-color: #b9c2ca; }
+
+.cita-opciones .cita-opcion:has(input:checked) {
     border-color: var(--verde-primario, #2e7d32);
-    background: var(--verde-claro, #eaf6ec);
-    color: var(--verde-oscuro, #1b4332);
+    background: #f4fbf5;
+    box-shadow: 0 0 0 1px var(--verde-primario, #2e7d32) inset;
 }
 
-.cita-opcion input { accent-color: var(--verde-primario, #2e7d32); }
+.cita-opciones .cita-opcion:has(input:checked) > i,
+.cita-opciones .cita-opcion:has(input:checked) .cita-opcion-titulo { color: var(--verde-primario, #2e7d32); }
 
-/* --- Errores --- */
+/* Respaldo para navegadores sin :has — el foco del teclado igual se ve */
+.cita-opciones .cita-opcion:focus-within { border-color: var(--verde-primario, #2e7d32); }
+
+/* ── Errores ────────────────────────────────────────────────────────────── */
 .cita-error {
     display: block;
     margin-top: 6px;
@@ -224,21 +442,22 @@
 .cita-error-general {
     background: #fdecea;
     border: 1px solid #f5c2c0;
+    border-left: 4px solid var(--rojo-eliminar, #e53935);
     color: #a12b25;
     border-radius: var(--radio-chico, 8px);
     padding: 12px 14px;
-    margin: 0 0 18px;
+    margin: 0 0 20px;
     font-size: 14px;
 }
 
-/* --- Botones --- */
+/* ── Botones ────────────────────────────────────────────────────────────── */
 .cita-boton {
     width: 100%;
-    min-height: 52px;
+    min-height: 54px;
     border: none;
     border-radius: var(--radio-chico, 8px);
     background: var(--verde-primario, #2e7d32);
-    color: var(--blanco, #fff);
+    color: #fff;
     font-family: inherit;
     font-size: 16px;
     font-weight: 700;
@@ -247,70 +466,142 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
+    box-shadow: 0 4px 14px rgba(46, 125, 50, 0.28);
+    transition: background 0.15s ease, transform 0.08s ease;
 }
 
 .cita-boton:hover { background: var(--verde-hover, #256428); }
+.cita-boton:active { transform: translateY(1px); }
 
 .cita-boton-secundario {
-    display: inline-block;
-    margin-top: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
     padding: 12px 22px;
     border: 1px solid var(--verde-primario, #2e7d32);
     border-radius: var(--radio-chico, 8px);
     color: var(--verde-primario, #2e7d32);
     text-decoration: none;
     font-weight: 600;
+    font-size: 14.5px;
 }
 
-.cita-publica-pie {
-    margin-top: 18px;
-    padding-top: 14px;
-    border-top: 1px solid var(--gris-borde, #dcdcdc);
-    color: var(--gris-suave, #6b6b6b);
-    font-size: 13px;
+.cita-boton-secundario:hover { background: #f4fbf5; }
+
+.cita-pie-nota {
+    margin: 14px 0 0;
     text-align: center;
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 12.5px;
 }
 
-/* --- Confirmación --- */
-.cita-confirmada { text-align: center; padding: 10px 0 20px; }
+/* ── Confirmación ───────────────────────────────────────────────────────── */
+.cita-confirmada { text-align: center; }
 
 .cita-confirmada-icono {
-    font-size: 54px;
-    color: var(--verde-primario, #2e7d32);
-    margin-bottom: 10px;
+    width: 62px;
+    height: 62px;
+    margin: 4px auto 14px;
+    border-radius: 50%;
+    background: var(--verde-primario, #2e7d32);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    box-shadow: 0 6px 18px rgba(46, 125, 50, 0.3);
 }
 
 .cita-confirmada h2 {
-    margin: 0 0 14px;
+    margin: 0 0 4px;
     color: var(--verde-oscuro, #1b4332);
-    font-size: 22px;
+    font-size: 23px;
 }
 
-/* El código va grande y solo: es lo único que la persona necesita anotar. */
-.cita-codigo {
-    font-size: 34px;
-    font-weight: 800;
-    letter-spacing: 3px;
-    color: var(--verde-oscuro, #1b4332);
-    background: var(--verde-claro, #eaf6ec);
-    border: 2px dashed var(--verde-borde, #cfe8d2);
-    border-radius: var(--radio-chico, 8px);
-    padding: 14px;
+.cita-confirmada-ayuda {
     margin: 0 0 16px;
-}
-
-.cita-confirmada-detalle { font-size: 16px; margin: 0 0 16px; line-height: 1.6; }
-
-.cita-aviso-pendiente {
-    background: #fff8e6;
-    border: 1px solid #f0c36d;
-    color: #7a5b13;
-    border-radius: var(--radio-chico, 8px);
-    padding: 12px 14px;
-    margin: 0 0 18px;
+    color: var(--gris-suave, #6b6b6b);
     font-size: 14px;
 }
 
+/* El código va grande y solo: es lo único que la persona necesita anotar o fotografiar. */
+.cita-codigo {
+    font-size: 36px;
+    font-weight: 800;
+    letter-spacing: 4px;
+    color: var(--verde-oscuro, #1b4332);
+    background: #f4fbf5;
+    border: 2px dashed var(--verde-borde, #cfe8d2);
+    border-radius: 10px;
+    padding: 16px;
+    margin: 0 0 20px;
+}
+
+.cita-resumen {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 8px 14px;
+    margin: 0 0 18px;
+    text-align: left;
+    font-size: 14px;
+    border: 1px solid #eef0f2;
+    border-radius: var(--radio-chico, 8px);
+    padding: 14px 16px;
+}
+
+.cita-resumen dt { color: var(--gris-suave, #6b6b6b); }
+.cita-resumen dd { margin: 0; font-weight: 600; }
+
+.cita-aviso-pendiente {
+    background: #eef6ff;
+    border: 1px solid #bcd9f5;
+    color: #1c4f82;
+    border-radius: var(--radio-chico, 8px);
+    padding: 12px 14px;
+    margin: 0 0 22px;
+    font-size: 13.5px;
+    text-align: left;
+}
+
+.cita-aviso-pendiente i { margin-right: 6px; }
+
+/* En la confirmación los avisos van alineados a la izquierda como el resto del bloque */
+.cita-confirmada .cita-avisos { text-align: left; margin-bottom: 22px; }
+
+/* ── Pantallas angostas ─────────────────────────────────────────────────── */
+
+/* Por debajo de 820 px el panel de la foto pasa arriba como una banda: a una columna de 320 px
+   al lado del formulario no le queda ancho utilizable, y apretarla deja el texto ilegible. */
+@media (max-width: 820px) {
+    .cita-caja { grid-template-columns: 1fr; }
+
+    .cita-panel {
+        align-items: flex-start;
+        padding: 24px 22px;
+    }
+
+    /* En la banda horizontal los tres pasos se acuestan y el horario pasa al lado */
+    .cita-pasos-resumen {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        margin-bottom: 18px;
+    }
+
+    .cita-panel-titulo { font-size: 23px; }
+    .cita-cuerpo { padding: 24px 20px 22px; }
+}
+
+@media (max-width: 480px) {
+    .cita-publica-body { padding: 14px 10px 26px; }
+    .cita-opciones { grid-template-columns: 1fr; }
+    .cita-opciones .cita-opcion { flex-direction: row; justify-content: flex-start; gap: 12px; text-align: left; }
+    .cita-opcion-ayuda { display: none; }
+    .cita-codigo { font-size: 28px; letter-spacing: 3px; }
+    .cita-resumen { grid-template-columns: 1fr; gap: 2px; }
+    .cita-resumen dt { margin-top: 8px; }
+}
 /* =========================================
    AGENDA INTERNA — CALENDARIO SEMANAL
    =========================================

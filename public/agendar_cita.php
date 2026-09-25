@@ -27,6 +27,22 @@ require_once __DIR__ . '/../config/csrf.php';
 require_once __DIR__ . '/../config/login_rate_limit.php';
 require_once __DIR__ . '/../modules/citas/model_citas.php';
 
+// LA SESIÓN SE ARRANCA ACÁ, antes de imprimir una sola línea.
+//
+// Si no, la primera llamada a session_start() la hace generarTokenCSRF() al pintar el campo
+// oculto del formulario — y para entonces las cabeceras ya salieron, PHP la rechaza y no se
+// emite la cookie: el token viaja en el formulario pero no queda guardado en ninguna sesión, así
+// que al enviarlo NUNCA coincide y no se puede agendar.
+//
+// Esto antes "funcionaba" por casualidad. PHP tiene un búfer de salida de 4.096 bytes: mientras
+// lo impreso no lo llene, las cabeceras todavía no se mandaron y session_start() alcanza a
+// pasar. La versión anterior de esta pantalla imprimía ~1.700 bytes antes del token y entraba
+// justo; al rediseñarla pasó a ~4.200 y dejó de entrar. Agregar un párrafo la rompía.
+//
+// public/login.php, la otra pantalla pública, ya lo hacía así.
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 // ---------------------------------------------------------------------------------
 // Consulta de franjas libres (la pide el JavaScript al elegir una fecha)
 // ---------------------------------------------------------------------------------
@@ -85,172 +101,267 @@ function valorCampo($datos, $campo) {
 </head>
 <body class="cita-publica-body">
 
-<main class="cita-publica">
+<main class="cita-caja">
 
-    <header class="cita-publica-cabecera">
-        <img src="<?php echo BASE_URL; ?>/assets/img/logonutrium.png" alt="Nutrium" class="cita-logo">
-        <h1>Agenda tu cita</h1>
-        <p>Cargue y descargue de productos</p>
-    </header>
+    <!-- ===================== Panel de marca (columna izquierda) =====================
+         Mismo recurso visual que el formulario de acceso: la foto vertical de la estantería con
+         un degradado verde encima. Pasar del sistema a esta pantalla no tiene que sentirse como
+         cambiar de empresa. -->
+    <aside class="cita-panel">
+        <div class="cita-panel-contenido">
+            <img src="<?php echo BASE_URL; ?>/assets/img/nutrium_wordmark.png"
+                 alt="Nutrium" class="cita-panel-marca">
 
-    <?php if ($citaCreada): ?>
-
-        <!-- Confirmación. El código va grande y solo: es lo único que la persona necesita
-             recordar o anotar para preguntar por su cita después. -->
-        <section class="cita-confirmada">
-            <i class="fa-solid fa-circle-check cita-confirmada-icono"></i>
-            <h2>Tu cita quedó registrada</h2>
-            <p class="cita-codigo"><?php echo htmlspecialchars($citaCreada['codigo']); ?></p>
-            <p class="cita-confirmada-detalle">
-                <strong><?php echo htmlspecialchars($citaCreada['fecha_legible']); ?></strong>
-                a las <strong><?php echo htmlspecialchars($citaCreada['hora_corta']); ?></strong><br>
-                Para <?php echo mb_strtolower(htmlspecialchars($citaCreada['tipo'])); ?>:
-                <?php echo htmlspecialchars($citaCreada['producto']); ?>
+            <h1 class="cita-panel-titulo">Agenda tu cita</h1>
+            <p class="cita-panel-texto">
+                Reserva tu hora para cargar o descargar producto en la bodega de Nutrium.
             </p>
-            <p class="cita-aviso-pendiente">
-                <i class="fa-solid fa-hourglass-half"></i>
-                La bodega ya recibió el aviso y va a confirmarla. Anota el código por si necesitas
-                preguntar por ella.
+
+            <ol class="cita-pasos-resumen">
+                <li><span>1</span> Eliges el día y la hora libre</li>
+                <li><span>2</span> Nos dices qué traes y quién viene</li>
+                <li><span>3</span> Te damos un código y la bodega confirma</li>
+            </ol>
+
+            <p class="cita-panel-horario">
+                <i class="fa-regular fa-clock"></i>
+                Lunes a sábado, de
+                <?php echo sprintf('%02d:00', CITAS_HORA_INICIO); ?> a
+                <?php echo sprintf('%02d:00', CITAS_HORA_FIN); ?>
             </p>
-            <a href="<?php echo BASE_URL; ?>/public/agendar_cita.php" class="cita-boton-secundario">
-                Agendar otra cita
-            </a>
-        </section>
+        </div>
+    </aside>
 
-    <?php else: ?>
+    <!-- ===================== Cuerpo (columna derecha) ===================== -->
+    <div class="cita-cuerpo">
 
-        <form method="POST" class="cita-formulario" id="formulario-cita" novalidate>
-            <?php campoCSRF(); ?>
+        <?php
+        // Las dos reglas de operación. Se arman una sola vez y se muestran en los DOS momentos
+        // que importan: antes de agendar, para que nadie reserve sin saberlas, y en la pantalla
+        // de confirmación, que es la que el conductor guarda o fotografía para el día del viaje.
+        $avisosOperacion = function () { ?>
+            <section class="cita-avisos" role="alert">
+                <h2><i class="fa-solid fa-triangle-exclamation"></i> Antes de venir, dos cosas importantes</h2>
 
-            <?php if (!empty($errores['general'])): ?>
-                <p class="cita-error-general">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                    <?php echo htmlspecialchars($errores['general']); ?>
+                <div class="cita-aviso">
+                    <i class="fa-solid fa-route"></i>
+                    <div>
+                        <strong>Primero Bello, después Nutrium.</strong>
+                        Si también tienes descargue pendiente en <strong>Bello</strong>, descarga allá
+                        primero y luego ven acá. Un vehículo que todavía trae producto para Bello no se
+                        recibe en Nutrium.
+                    </div>
+                </div>
+
+                <div class="cita-aviso">
+                    <i class="fa-solid fa-ban"></i>
+                    <div>
+                        <strong>El producto tiene que estar libre para descargar.</strong>
+                        No se recibe la carga si dentro del vehículo hay producto —u otra cosa— que
+                        estorbe el descargue de lo que traes para Nutrium.
+                    </div>
+                </div>
+            </section>
+        <?php }; ?>
+
+        <?php if ($citaCreada): ?>
+
+            <!-- ===================== Confirmación ===================== -->
+            <section class="cita-confirmada">
+                <div class="cita-confirmada-icono"><i class="fa-solid fa-check"></i></div>
+                <h2>Tu cita quedó registrada</h2>
+                <p class="cita-confirmada-ayuda">Guarda este código: con él preguntas por tu cita.</p>
+
+                <p class="cita-codigo"><?php echo htmlspecialchars($citaCreada['codigo']); ?></p>
+
+                <dl class="cita-resumen">
+                    <dt>Día</dt>
+                    <dd><?php echo htmlspecialchars($citaCreada['fecha_legible']); ?></dd>
+                    <dt>Hora</dt>
+                    <dd><?php echo htmlspecialchars($citaCreada['hora_corta']); ?></dd>
+                    <dt>Vienes a</dt>
+                    <dd><?php echo mb_strtolower(htmlspecialchars($citaCreada['tipo'])); ?>
+                        <?php echo htmlspecialchars($citaCreada['producto']); ?></dd>
+                    <dt>Empresa</dt>
+                    <dd><?php echo htmlspecialchars($citaCreada['empresa']); ?></dd>
+                </dl>
+
+                <p class="cita-aviso-pendiente">
+                    <i class="fa-solid fa-hourglass-half"></i>
+                    La bodega ya recibió el aviso y va a confirmar tu cita.
                 </p>
-            <?php endif; ?>
 
-            <fieldset class="cita-bloque">
-                <legend>1. ¿Cuándo vienes?</legend>
+                <?php $avisosOperacion(); ?>
 
-                <div class="cita-campo">
-                    <label for="fecha">Fecha</label>
-                    <input type="date" id="fecha" name="fecha"
-                           value="<?php echo valorCampo($datos, 'fecha'); ?>"
-                           min="<?php echo $rango['desde']; ?>" max="<?php echo $rango['hasta']; ?>" required>
-                    <?php if (!empty($errores['fecha'])): ?>
-                        <span class="cita-error"><?php echo htmlspecialchars($errores['fecha']); ?></span>
-                    <?php endif; ?>
-                    <small>Se atiende de lunes a sábado, de 07:00 a 16:00.</small>
-                </div>
+                <a href="<?php echo BASE_URL; ?>/public/agendar_cita.php" class="cita-boton-secundario">
+                    <i class="fa-solid fa-plus"></i> Agendar otra cita
+                </a>
+            </section>
 
-                <div class="cita-campo">
-                    <label>Hora</label>
-                    <!-- Las franjas las pinta el JavaScript al elegir la fecha, porque hay que
-                         preguntarle al servidor cuáles siguen libres. El campo oculto es el que
-                         viaja en el formulario. -->
-                    <div class="cita-franjas" id="franjas-disponibles">
-                        <p class="cita-franjas-vacio">Elige primero una fecha.</p>
-                    </div>
-                    <input type="hidden" name="hora" id="hora" value="<?php echo valorCampo($datos, 'hora'); ?>">
-                    <?php if (!empty($errores['hora'])): ?>
-                        <span class="cita-error"><?php echo htmlspecialchars($errores['hora']); ?></span>
-                    <?php endif; ?>
-                </div>
-            </fieldset>
+        <?php else: ?>
 
-            <fieldset class="cita-bloque">
-                <legend>2. ¿A qué vienes?</legend>
+            <?php $avisosOperacion(); ?>
 
-                <div class="cita-campo">
-                    <label>Vengo a</label>
-                    <div class="cita-opciones">
-                        <?php foreach (['Descargar' => 'Descargar producto', 'Cargar' => 'Cargar producto'] as $valor => $texto): ?>
-                            <label class="cita-opcion">
-                                <input type="radio" name="tipo" value="<?php echo $valor; ?>"
-                                    <?php echo ($datos['tipo'] ?? '') === $valor ? 'checked' : ''; ?>>
-                                <span><?php echo $texto; ?></span>
-                            </label>
-                        <?php endforeach; ?>
-                    </div>
-                    <?php if (!empty($errores['tipo'])): ?>
-                        <span class="cita-error"><?php echo htmlspecialchars($errores['tipo']); ?></span>
-                    <?php endif; ?>
-                </div>
+            <form method="POST" class="cita-formulario" id="formulario-cita" novalidate>
+                <?php campoCSRF(); ?>
 
-                <div class="cita-campo">
-                    <label for="producto">¿Qué producto?</label>
-                    <input type="text" id="producto" name="producto" maxlength="255"
-                           placeholder="Ejemplo: 20 estibas de atún Bary"
-                           value="<?php echo valorCampo($datos, 'producto'); ?>" required>
-                    <?php if (!empty($errores['producto'])): ?>
-                        <span class="cita-error"><?php echo htmlspecialchars($errores['producto']); ?></span>
-                    <?php endif; ?>
-                </div>
-            </fieldset>
+                <?php if (!empty($errores['general'])): ?>
+                    <p class="cita-error-general">
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        <?php echo htmlspecialchars($errores['general']); ?>
+                    </p>
+                <?php endif; ?>
 
-            <fieldset class="cita-bloque">
-                <legend>3. ¿Quién viene?</legend>
+                <!-- ---------- Paso 1 ---------- -->
+                <section class="cita-paso">
+                    <h2><span class="cita-paso-numero">1</span> ¿Cuándo vienes?</h2>
 
-                <div class="cita-fila">
                     <div class="cita-campo">
-                        <label for="nombre_solicitante">Tu nombre</label>
-                        <input type="text" id="nombre_solicitante" name="nombre_solicitante" maxlength="150"
-                               value="<?php echo valorCampo($datos, 'nombre_solicitante'); ?>" required>
-                        <?php if (!empty($errores['nombre_solicitante'])): ?>
-                            <span class="cita-error"><?php echo htmlspecialchars($errores['nombre_solicitante']); ?></span>
+                        <label for="fecha">Fecha</label>
+                        <div class="cita-campo-icono">
+                            <i class="fa-regular fa-calendar"></i>
+                            <input type="date" id="fecha" name="fecha"
+                                   value="<?php echo valorCampo($datos, 'fecha'); ?>"
+                                   min="<?php echo $rango['desde']; ?>" max="<?php echo $rango['hasta']; ?>" required>
+                        </div>
+                        <?php if (!empty($errores['fecha'])): ?>
+                            <span class="cita-error"><?php echo htmlspecialchars($errores['fecha']); ?></span>
                         <?php endif; ?>
                     </div>
 
                     <div class="cita-campo">
-                        <label for="empresa">Empresa</label>
-                        <input type="text" id="empresa" name="empresa" maxlength="150"
-                               value="<?php echo valorCampo($datos, 'empresa'); ?>" required>
-                        <?php if (!empty($errores['empresa'])): ?>
-                            <span class="cita-error"><?php echo htmlspecialchars($errores['empresa']); ?></span>
+                        <label>Hora disponible</label>
+                        <!-- Las franjas las pinta el JavaScript al elegir la fecha, porque hay que
+                             preguntarle al servidor cuáles siguen libres. El campo oculto es el
+                             que viaja en el formulario. -->
+                        <div class="cita-franjas" id="franjas-disponibles">
+                            <p class="cita-franjas-vacio">
+                                <i class="fa-regular fa-hand-point-up"></i> Elige primero una fecha
+                            </p>
+                        </div>
+                        <input type="hidden" name="hora" id="hora" value="<?php echo valorCampo($datos, 'hora'); ?>">
+                        <?php if (!empty($errores['hora'])): ?>
+                            <span class="cita-error"><?php echo htmlspecialchars($errores['hora']); ?></span>
                         <?php endif; ?>
                     </div>
-                </div>
+                </section>
 
-                <div class="cita-fila">
+                <!-- ---------- Paso 2 ---------- -->
+                <section class="cita-paso">
+                    <h2><span class="cita-paso-numero">2</span> ¿A qué vienes?</h2>
+
                     <div class="cita-campo">
-                        <label for="telefono">Teléfono</label>
-                        <input type="tel" id="telefono" name="telefono" maxlength="30"
-                               value="<?php echo valorCampo($datos, 'telefono'); ?>" required>
-                        <?php if (!empty($errores['telefono'])): ?>
-                            <span class="cita-error"><?php echo htmlspecialchars($errores['telefono']); ?></span>
+                        <div class="cita-opciones">
+                            <?php foreach ([
+                                'Descargar' => ['fa-download', 'Descargar', 'Traigo producto'],
+                                'Cargar'    => ['fa-upload', 'Cargar', 'Vengo a recoger'],
+                            ] as $valor => [$icono, $titulo, $ayuda]): ?>
+                                <label class="cita-opcion">
+                                    <input type="radio" name="tipo" value="<?php echo $valor; ?>"
+                                        <?php echo ($datos['tipo'] ?? '') === $valor ? 'checked' : ''; ?>>
+                                    <i class="fa-solid <?php echo $icono; ?>"></i>
+                                    <span class="cita-opcion-titulo"><?php echo $titulo; ?></span>
+                                    <span class="cita-opcion-ayuda"><?php echo $ayuda; ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php if (!empty($errores['tipo'])): ?>
+                            <span class="cita-error"><?php echo htmlspecialchars($errores['tipo']); ?></span>
                         <?php endif; ?>
                     </div>
 
                     <div class="cita-campo">
-                        <label for="placa">Placa del vehículo <span class="cita-opcional">(opcional)</span></label>
-                        <input type="text" id="placa" name="placa" maxlength="15"
-                               value="<?php echo valorCampo($datos, 'placa'); ?>">
-                        <?php if (!empty($errores['placa'])): ?>
-                            <span class="cita-error"><?php echo htmlspecialchars($errores['placa']); ?></span>
+                        <label for="producto">¿Qué producto?</label>
+                        <div class="cita-campo-icono">
+                            <i class="fa-solid fa-boxes-stacked"></i>
+                            <input type="text" id="producto" name="producto" maxlength="255"
+                                   placeholder="Ejemplo: 20 estibas de atún Bary"
+                                   value="<?php echo valorCampo($datos, 'producto'); ?>" required>
+                        </div>
+                        <?php if (!empty($errores['producto'])): ?>
+                            <span class="cita-error"><?php echo htmlspecialchars($errores['producto']); ?></span>
                         <?php endif; ?>
                     </div>
-                </div>
+                </section>
 
-                <div class="cita-campo">
-                    <label for="observaciones">Algo más que debamos saber <span class="cita-opcional">(opcional)</span></label>
-                    <textarea id="observaciones" name="observaciones" rows="2" maxlength="500"><?php echo valorCampo($datos, 'observaciones'); ?></textarea>
-                    <?php if (!empty($errores['observaciones'])): ?>
-                        <span class="cita-error"><?php echo htmlspecialchars($errores['observaciones']); ?></span>
-                    <?php endif; ?>
-                </div>
-            </fieldset>
+                <!-- ---------- Paso 3 ---------- -->
+                <section class="cita-paso">
+                    <h2><span class="cita-paso-numero">3</span> ¿Quién viene?</h2>
 
-            <button type="submit" class="cita-boton">
-                <i class="fa-solid fa-calendar-check"></i> Agendar cita
-            </button>
-        </form>
+                    <div class="cita-fila">
+                        <div class="cita-campo">
+                            <label for="nombre_solicitante">Tu nombre</label>
+                            <div class="cita-campo-icono">
+                                <i class="fa-regular fa-user"></i>
+                                <input type="text" id="nombre_solicitante" name="nombre_solicitante" maxlength="150"
+                                       value="<?php echo valorCampo($datos, 'nombre_solicitante'); ?>" required>
+                            </div>
+                            <?php if (!empty($errores['nombre_solicitante'])): ?>
+                                <span class="cita-error"><?php echo htmlspecialchars($errores['nombre_solicitante']); ?></span>
+                            <?php endif; ?>
+                        </div>
 
-    <?php endif; ?>
+                        <div class="cita-campo">
+                            <label for="empresa">Empresa</label>
+                            <div class="cita-campo-icono">
+                                <i class="fa-regular fa-building"></i>
+                                <input type="text" id="empresa" name="empresa" maxlength="150"
+                                       value="<?php echo valorCampo($datos, 'empresa'); ?>" required>
+                            </div>
+                            <?php if (!empty($errores['empresa'])): ?>
+                                <span class="cita-error"><?php echo htmlspecialchars($errores['empresa']); ?></span>
+                            <?php endif; ?>
+                        </div>
+                    </div>
 
-    <footer class="cita-publica-pie">
-        <i class="fa-solid fa-circle-info"></i>
-        La cita queda registrada al enviar el formulario, y la bodega la confirma.
-    </footer>
+                    <div class="cita-fila">
+                        <div class="cita-campo">
+                            <label for="telefono">Teléfono</label>
+                            <div class="cita-campo-icono">
+                                <i class="fa-solid fa-phone"></i>
+                                <input type="tel" id="telefono" name="telefono" maxlength="30"
+                                       value="<?php echo valorCampo($datos, 'telefono'); ?>" required>
+                            </div>
+                            <?php if (!empty($errores['telefono'])): ?>
+                                <span class="cita-error"><?php echo htmlspecialchars($errores['telefono']); ?></span>
+                            <?php endif; ?>
+                        </div>
+
+                        <div class="cita-campo">
+                            <label for="placa">Placa <span class="cita-opcional">(opcional)</span></label>
+                            <div class="cita-campo-icono">
+                                <i class="fa-solid fa-truck"></i>
+                                <input type="text" id="placa" name="placa" maxlength="15"
+                                       placeholder="ABC123"
+                                       value="<?php echo valorCampo($datos, 'placa'); ?>">
+                            </div>
+                            <?php if (!empty($errores['placa'])): ?>
+                                <span class="cita-error"><?php echo htmlspecialchars($errores['placa']); ?></span>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="cita-campo">
+                        <label for="observaciones">Algo más que debamos saber <span class="cita-opcional">(opcional)</span></label>
+                        <textarea id="observaciones" name="observaciones" rows="2" maxlength="500"
+                                  placeholder="Ejemplo: el camión es de 12 metros"><?php echo valorCampo($datos, 'observaciones'); ?></textarea>
+                        <?php if (!empty($errores['observaciones'])): ?>
+                            <span class="cita-error"><?php echo htmlspecialchars($errores['observaciones']); ?></span>
+                        <?php endif; ?>
+                    </div>
+                </section>
+
+                <button type="submit" class="cita-boton">
+                    <i class="fa-solid fa-calendar-check"></i> Agendar cita
+                </button>
+
+                <p class="cita-pie-nota">
+                    La cita queda registrada al enviar el formulario, y la bodega la confirma.
+                </p>
+            </form>
+
+        <?php endif; ?>
+    </div>
 </main>
 
 <script>
