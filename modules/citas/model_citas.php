@@ -444,6 +444,33 @@ function contarCitasPendientes($pdo) {
     }
 }
 
+// La siguiente cita pendiente de responder: la que llega antes.
+//
+// Es el destino del contador de la barra lateral. USA EXACTAMENTE EL MISMO FILTRO que
+// contarCitasPendientes() —pendiente y de hoy en adelante— y no es casualidad: si contara unas
+// y llevara a otras, el contador diría "3 pendientes" y el clic caería en una cuarta que no
+// entra en esa cuenta, o peor, no caería en ninguna.
+//
+// Ordenadas por cuándo llegan y no por cuándo se pidieron, porque lo urgente es el camión que
+// está por venir. Responder la primera y volver a tocar el contador lleva a la siguiente: así el
+// contador se recorre como una fila, hasta que llega a cero.
+function proximaCitaPendiente($pdo) {
+    try {
+        $stmt = $pdo->query(
+            "SELECT codigo, fecha, hora,
+                    TIME_FORMAT(hora, '%H:%i') AS hora_corta,
+                    DATE_FORMAT(fecha, '%d/%m') AS dia_corto
+             FROM citas
+             WHERE estado = 'Pendiente' AND fecha >= CURDATE()
+             ORDER BY fecha, hora, id_cita
+             LIMIT 1"
+        );
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (PDOException $e) {
+        error_log('Error en proximaCitaPendiente: ' . $e->getMessage());
+        return null;
+    }
+}
 // Confirma o rechaza. Al rechazar, activo pasa a NULL y la franja vuelve a quedar libre.
 function gestionarCita($pdo, $idCita, $nuevoEstado, $idUsuario, $motivo = null) {
     if (!in_array($nuevoEstado, ['Confirmada', 'Rechazada', 'Cancelada'], true)) {
