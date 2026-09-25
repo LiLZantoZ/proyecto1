@@ -104,6 +104,18 @@
         if (evento.key === 'Escape') cerrarDetalle();
     });
 
+    // Si se llegó buscando un código, PHP dejó la cita acá y la ficha se abre sola. Quien buscó
+    // quiere ver esa cita, no volver a encontrarla en la cuadrícula — y si está tapada por otra
+    // que tomó su franja, esta es la única forma de verla.
+    const buscada = document.getElementById('citas-buscada');
+    if (buscada && buscada.dataset.cita) {
+        try {
+            abrirDetalle(JSON.parse(buscada.dataset.cita));
+        } catch (e) {
+            console.error('No se pudo leer la cita buscada:', e);
+        }
+    }
+
     // -----------------------------------------------------------------------------
     // 2. Línea de la hora actual
     // -----------------------------------------------------------------------------

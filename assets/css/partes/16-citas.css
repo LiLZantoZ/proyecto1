@@ -819,6 +819,106 @@
 }
 
 /* =========================================
+   Buscador por código
+   =========================================
+   Va arriba de todo en la columna lateral porque es la única forma de llegar a una cita que la
+   cuadrícula no muestra: una rechazada cuya franja volvió a ocuparse queda tapada por la nueva. */
+.citas-buscador { margin-bottom: 14px; }
+
+.citas-buscador label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.citas-buscador-fila { display: flex; gap: 6px; }
+
+.citas-buscador-fila input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 11px;
+    border: 1px solid var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--gris-texto, #333);
+}
+
+.citas-buscador-fila input::placeholder {
+    font-weight: 400;
+    letter-spacing: 1px;
+    color: #b6bcc1;
+}
+
+.citas-buscador-fila input:focus {
+    outline: none;
+    border-color: var(--verde-primario, #2e7d32);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.12);
+}
+
+.citas-buscador-fila button {
+    padding: 0 13px;
+    border: none;
+    border-radius: var(--radio-chico, 8px);
+    background: var(--verde-primario, #2e7d32);
+    color: #fff;
+    font-size: 13.5px;
+    cursor: pointer;
+}
+
+.citas-buscador-fila button:hover { background: var(--verde-hover, #256428); }
+
+/* Qué pasó con la búsqueda. Se responde al lado del campo y no en un cartel arriba de todo:
+   la respuesta tiene que estar donde quedaron los ojos después de escribir. */
+.citas-buscador-aviso {
+    margin: 0 0 14px;
+    padding: 9px 11px;
+    border-radius: var(--radio-chico, 8px);
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+.citas-buscador-nada {
+    background: #fdecea;
+    border: 1px solid #f5c2c0;
+    color: #a12b25;
+}
+
+.citas-buscador-hallada {
+    background: #f4fbf5;
+    border: 1px solid var(--verde-borde, #cfe8d2);
+    color: #2f6b38;
+}
+
+.citas-buscador-hallada a {
+    display: block;
+    margin-top: 4px;
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 12px;
+    text-decoration: underline;
+}
+
+/* La cita encontrada queda marcada en la cuadrícula. El detalle se abre solo, pero al cerrarlo
+   hay que poder ver DÓNDE cayó dentro de la semana, que es la otra mitad de la pregunta. */
+.citas-bloque-buscado {
+    outline: 2px solid var(--verde-primario, #2e7d32);
+    outline-offset: 1px;
+    animation: citas-destello 1.4s ease-out 2;
+}
+
+@keyframes citas-destello {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(46, 125, 50, 0); }
+    50%      { box-shadow: 0 0 0 6px rgba(46, 125, 50, 0.22); }
+}
+
+/* =========================================
    Columna lateral: mini calendario del mes
    ========================================= */
 .citas-mes-cabecera {

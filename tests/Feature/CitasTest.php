@@ -659,4 +659,129 @@ final class CitasTest extends TestCase {
         $this->assertStringContainsString('estado_cita.php?codigo=' . $m[1], $confirmacion->body,
             'Recién agendada ya sabemos el código: el enlace tiene que ir resuelto');
     }
+
+    // ---------------------------------------------------------------------
+    // Buscador por código en la agenda interna
+    // ---------------------------------------------------------------------
+
+    // Buscar tiene que encontrar la cita EN CUALQUIER ESTADO. Es lo que se pidió, y además es
+    // la razón de ser del buscador: ver más abajo el caso de la cita tapada.
+    public function test_el_buscador_encuentra_la_cita_en_cualquier_estado(): void {
+        $estados = ['Pendiente' => 48, 'Confirmada' => 49, 'Rechazada' => 50, 'Cancelada' => 51];
+
+        foreach ($estados as $estado => $dias) {
+            $fecha = $this->diaHabilEn($dias);
+            $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+            $codigo = $cita['cita']['codigo'];
+
+            if ($estado !== 'Pendiente') {
+                gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], $estado,
+                    $this->admin['id_usuario'], 'motivo de prueba');
+            }
+
+            $hallada = buscarCitaPorCodigo($this->pdo, $codigo);
+            $this->assertNotNull($hallada, "El buscador no encontró una cita {$estado}");
+            $this->assertSame($estado, $hallada['estado']);
+
+            $r = $this->interno->get('/modules/citas/views/citas.php?codigo=' . urlencode($codigo));
+            $this->assertSame(200, $r->status);
+            $this->assertStringContainsString('id="citas-buscada"', $r->body,
+                "La agenda no abrió la ficha de una cita {$estado}");
+            $this->assertStringContainsString($codigo, $r->body);
+        }
+    }
+
+    // EL CASO QUE JUSTIFICA EL BUSCADOR. Una cita rechazada libera su franja, así que otra puede
+    // ocuparla; en la cuadrícula solo cabe una por celda y gana la vigente. La rechazada deja de
+    // verse por completo, y saltar a su semana no alcanza para encontrarla: hay que traerla por
+    // el código.
+    public function test_encuentra_una_cita_rechazada_aunque_otra_le_haya_tomado_la_franja(): void {
+        $fecha = $this->diaHabilEn(52);
+
+        $primera = crearCita($this->pdo, $this->datosDeCita($fecha, '10:00'), '10.0.0.1');
+        $codigoRechazado = $primera['cita']['codigo'];
+        gestionarCita($this->pdo, (int) $primera['cita']['id_cita'], 'Rechazada',
+            $this->admin['id_usuario'], 'Ese día no hay muelle');
+
+        $segunda = crearCita($this->pdo, $this->datosDeCita($fecha, '10:00', [
+            'nombre_solicitante' => 'Quien Aprovecha',
+        ]), '10.0.0.3');
+        $this->assertTrue($segunda['exito'], 'La franja liberada tenía que poder reservarse');
+
+        // La cuadrícula de esa semana muestra la nueva, no la rechazada
+        $celda = citasDeLaSemana($this->pdo, lunesDeLaSemana($fecha))[$fecha]['10:00:00'];
+        $this->assertSame($segunda['cita']['codigo'], $celda['codigo'],
+            'En la celda tiene que verse la cita vigente');
+
+        // Y aun así el buscador la trae
+        $r = $this->interno->get('/modules/citas/views/citas.php?codigo=' . urlencode($codigoRechazado));
+        $this->assertStringContainsString($codigoRechazado, $r->body,
+            'Una cita rechazada y tapada por otra solo se puede alcanzar por su código');
+        $this->assertStringContainsString('Ese día no hay muelle', $r->body,
+            'Con la cita tiene que venir el motivo del rechazo');
+    }
+
+    // Buscar abre la agenda en la semana de esa cita, no en la de hoy: si no, la ficha saldría
+    // sobre una semana que no tiene nada que ver con lo que se está mirando.
+    public function test_buscar_salta_a_la_semana_de_la_cita(): void {
+        $fecha = $this->diaHabilEn(53);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+
+        $r = $this->interno->get('/modules/citas/views/citas.php?codigo=' . urlencode($cita['cita']['codigo']));
+
+        $this->assertStringContainsString("CITAS_LUNES = '" . lunesDeLaSemana($fecha) . "'", $r->body,
+            'La agenda tenía que abrirse en la semana de la cita encontrada');
+    }
+
+    // El campo lo llena una persona a mano: lo que escriba mal no puede romper la agenda ni
+    // llegar a la base.
+    public function test_un_codigo_invalido_en_el_buscador_no_rompe_la_agenda(): void {
+        foreach (['C-NOEXIS', 'cualquier cosa', "'; DROP TABLE citas; --", 'C-AB', ''] as $basura) {
+            $r = $this->interno->get('/modules/citas/views/citas.php?codigo=' . urlencode($basura));
+
+            $this->assertSame(200, $r->status, "La agenda se rompió con «{$basura}»");
+            $this->assertStringContainsString('Agenda de Citas', $r->body);
+            $this->assertStringNotContainsString('id="citas-buscada"', $r->body,
+                "«{$basura}» abrió la ficha de alguna cita");
+        }
+
+        $this->assertNotFalse($this->pdo->query('SELECT 1 FROM citas LIMIT 1'));
+    }
+
+    // El buscador está detrás del permiso del módulo, como el resto de la agenda: es la ficha
+    // completa de la cita, con teléfono incluido, no la consulta recortada del proveedor.
+    public function test_el_buscador_tambien_exige_el_permiso(): void {
+        $rolSinPermiso = $this->pdo->query(
+            "SELECT r.id_rol FROM roles r
+             WHERE r.id_rol NOT IN (
+                 SELECT rp.id_rol FROM rolespermisos rp
+                 JOIN permisos p ON p.id_permiso = rp.id_permiso
+                 WHERE p.nombre_permiso = 'modulo_citas'
+             ) LIMIT 1"
+        )->fetchColumn();
+
+        if ($rolSinPermiso === false) {
+            $this->markTestSkipped('Todos los roles tienen acceso a la agenda de citas.');
+        }
+
+        $fecha = $this->diaHabilEn(54);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00', [
+            'telefono' => '3005554433',
+        ]), '10.0.0.1');
+
+        $ajeno = TestDataFactory::crearUsuarioPrueba($this->pdo, (int) $rolSinPermiso, 'Citas Buscador Sin Permiso');
+        $this->usuariosCreados[] = $ajeno['id_usuario'];
+
+        $otro = new HttpClient();
+        $csrf = $otro->get('/modules/login/auth.php')->extraerCampoOculto('csrf_token');
+        $otro->post('/modules/login/controller/UsuarioController.php', [
+            'cedula_usuario'     => $ajeno['cedula'],
+            'contrasena_usuario' => $ajeno['contrasena'],
+            'csrf_token'         => $csrf,
+        ]);
+
+        $r = $otro->get('/modules/citas/views/citas.php?codigo=' . urlencode($cita['cita']['codigo']));
+        $this->assertStringNotContainsString('3005554433', $r->body,
+            'Sin el permiso no se puede sacar la ficha completa de una cita buscándola por código');
+    }
 }
