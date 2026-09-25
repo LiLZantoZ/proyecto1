@@ -161,13 +161,12 @@ function valorCampo($datos, $campo) {
                 <p class="cita-aviso-pendiente">
                     <i class="fa-solid fa-hourglass-half"></i>
                     La bodega ya recibió el aviso y va a confirmar tu cita.
-                    Con tu código puedes consultar acá mismo si te la aprobaron.
                 </p>
 
-                <a href="<?php echo BASE_URL; ?>/public/estado_cita.php?codigo=<?php echo urlencode($citaCreada['codigo']); ?>"
-                   class="cita-boton cita-boton-estado">
-                    <i class="fa-solid fa-magnifying-glass"></i> Consultar el estado de mi cita
-                </a>
+                <?php echo vista('citas.consulta-estado', [
+                    'baseUrl' => BASE_URL,
+                    'codigo'  => $citaCreada['codigo'],
+                ]); ?>
 
                 <?php echo vista('citas.avisos-operacion'); ?>
 
@@ -180,11 +179,7 @@ function valorCampo($datos, $campo) {
 
             <?php echo vista('citas.avisos-operacion'); ?>
 
-            <p class="cita-consulta-enlace">
-                <i class="fa-regular fa-circle-question"></i>
-                ¿Ya agendaste y quieres saber si te la confirmaron?
-                <a href="<?php echo BASE_URL; ?>/public/estado_cita.php">Consulta con tu código</a>.
-            </p>
+            <?php echo vista('citas.consulta-estado', ['baseUrl' => BASE_URL]); ?>
 
             <form method="POST" class="cita-formulario" id="formulario-cita" novalidate>
                 <?php campoCSRF(); ?>

@@ -755,25 +755,26 @@
     color: var(--verde-borde, #cfe8d2);
 }
 
-.cita-vacio-consulta a,
-.cita-consulta-enlace a {
+.cita-vacio-consulta a {
     color: var(--verde-primario, #2e7d32);
     font-weight: 600;
 }
 
+/* La pregunta que encabeza el botón de consulta. Va pegada a él —no separada como un párrafo
+   suelto— porque las dos cosas son una sola: la pregunta dice para quién es el botón. */
 .cita-consulta-enlace {
-    margin: 0 0 20px;
+    margin: 0 0 9px;
     font-size: 13.5px;
     color: var(--gris-suave, #6b6b6b);
 }
 
 .cita-consulta-enlace > i { margin-right: 5px; }
 
-/* El enlace a la consulta desde la confirmación es un botón de verdad: es la acción que la
-   persona va a repetir mañana, no una nota al pie. */
+/* Un botón de verdad, del mismo tamaño que «Agendar cita»: consultar el estado es la razón por
+   la que el proveedor vuelve a esta pantalla, no una nota al pie. */
 .cita-boton-estado {
     text-decoration: none;
-    margin: 0 0 20px;
+    margin: 0 0 22px;
 }
 
 @media (max-width: 480px) {
