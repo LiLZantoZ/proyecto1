@@ -367,6 +367,50 @@ function buscarCitaPorCodigo($pdo, $codigo) {
         return null;
     }
 }
+// Los códigos de un mes, agrupados por estado. Es lo que hay detrás de la leyenda del calendario:
+// tocar "Pendiente" y ver cuáles son.
+//
+// SE LIMITA AL MES QUE SE ESTÁ MIRANDO, no a toda la historia. La leyenda vive debajo del mini
+// calendario, así que el mes es el contexto que ya tiene puesto quien mira; y una lista de todas
+// las citas que existieron crecería sin techo hasta volverse inútil. El rótulo de cada lista dice
+// de qué mes es, para que no se lea como "todas".
+//
+// Rechazadas y canceladas van juntas porque en la agenda ya se ven iguales —gris y tachadas— y
+// separarlas en la lista inventaría una distinción que la pantalla no hace en ningún otro lado.
+function codigosDelMesPorEstado($pdo, $mes) {
+    $vacio = ['Pendiente' => [], 'Confirmada' => [], 'Rechazada' => []];
+
+    if (preg_match('/^\d{4}-\d{2}$/', (string) $mes) !== 1) {
+        return $vacio;
+    }
+
+    $desde = $mes . '-01';
+    $hasta = date('Y-m-t', strtotime($desde));
+
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT codigo, fecha, hora, estado, empresa,
+                    TIME_FORMAT(hora, '%H:%i') AS hora_corta,
+                    DATE_FORMAT(fecha, '%d/%m') AS dia_corto
+             FROM citas
+             WHERE fecha BETWEEN :desde AND :hasta
+             ORDER BY fecha, hora, id_cita"
+        );
+        $stmt->execute([':desde' => $desde, ':hasta' => $hasta]);
+
+        $porEstado = $vacio;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $cita) {
+            $grupo = $cita['estado'] === 'Cancelada' ? 'Rechazada' : $cita['estado'];
+            if (isset($porEstado[$grupo])) {
+                $porEstado[$grupo][] = $cita;
+            }
+        }
+        return $porEstado;
+    } catch (PDOException $e) {
+        error_log('Error en codigosDelMesPorEstado: ' . $e->getMessage());
+        return $vacio;
+    }
+}
 // Citas de un día, en orden de hora, con cualquier estado (la agenda interna también quiere
 // ver las rechazadas del día).
 function obtenerCitasDelDia($pdo, $fecha) {

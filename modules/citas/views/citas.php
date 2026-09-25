@@ -41,6 +41,9 @@ $pendientes = contarCitasPendientes($pdo);
 // Mini calendario: el mes que se está mirando, o el del parámetro si alguien navegó por meses
 $mes = preg_match('/^\d{4}-\d{2}$/', $_GET['mes'] ?? '') === 1 ? $_GET['mes'] : substr($fecha, 0, 7);
 $semanasDelMes = cuadriculaDelMes($mes);
+// Los códigos del mes agrupados por estado: es lo que despliega la leyenda del calendario.
+$codigosPorEstado = codigosDelMesPorEstado($pdo, $mes);
+
 $puntosPendientes = pendientesPorDia(
     $pdo,
     $semanasDelMes[0][0]['fecha'],
@@ -205,10 +208,54 @@ $imagenRuta    = rutaImagenPerfil($imagenBD);
                     </p>
                 <?php endif; ?>
 
+                <!-- ================= Leyenda desplegable =================
+                     Cada color abre la lista de citas que tiene ese estado. El mes va en el
+                     rótulo de arriba y no dentro de cada lista: repetido tres veces sería ruido,
+                     y omitido se leería como "todas las citas que existen", que no es lo que
+                     muestra.
+
+                     Cada código es un enlace a ?codigo=..., el mismo camino del buscador: lleva a
+                     la semana de esa cita y le abre la ficha. Así no hay dos formas distintas de
+                     llegar a lo mismo, que tarde o temprano se comportarían distinto. -->
+                <p class="citas-leyenda-titulo">
+                    Citas de <?php echo $meses[(int) substr($mes, 5, 2)] . ' de ' . substr($mes, 0, 4); ?>
+                </p>
+
                 <div class="citas-leyenda">
-                    <span><i class="citas-muestra citas-muestra-pendiente"></i> Pendiente</span>
-                    <span><i class="citas-muestra citas-muestra-confirmada"></i> Confirmada</span>
-                    <span><i class="citas-muestra citas-muestra-rechazada"></i> Rechazada</span>
+                    <?php foreach (['Pendiente', 'Confirmada', 'Rechazada'] as $estado):
+                        $clase = strtolower($estado);
+                        $lista = $codigosPorEstado[$estado];
+                    ?>
+                        <details class="citas-leyenda-grupo" data-estado="<?php echo $clase; ?>">
+                            <summary>
+                                <i class="citas-muestra citas-muestra-<?php echo $clase; ?>"></i>
+                                <span class="citas-leyenda-nombre"><?php echo $estado; ?></span>
+                                <span class="citas-leyenda-cuenta"><?php echo count($lista); ?></span>
+                                <i class="fa-solid fa-chevron-down citas-leyenda-flecha"></i>
+                            </summary>
+
+                            <?php if (!$lista): ?>
+                                <p class="citas-leyenda-vacia">Ninguna este mes.</p>
+                            <?php else: ?>
+                                <ul class="citas-leyenda-lista">
+                                    <?php foreach ($lista as $item):
+                                        $esLaBuscada = $citaBuscada && $citaBuscada['codigo'] === $item['codigo'];
+                                    ?>
+                                        <li>
+                                            <a href="<?php echo BASE_URL; ?>/modules/citas/views/citas.php?codigo=<?php echo urlencode($item['codigo']); ?>"
+                                               class="<?php echo $esLaBuscada ? 'es-la-buscada' : ''; ?>">
+                                                <span class="citas-leyenda-codigo"><?php echo htmlspecialchars($item['codigo']); ?></span>
+                                                <span class="citas-leyenda-cuando">
+                                                    <?php echo htmlspecialchars($item['dia_corto'] . ' · ' . $item['hora_corta']); ?>
+                                                </span>
+                                                <span class="citas-leyenda-empresa"><?php echo htmlspecialchars($item['empresa']); ?></span>
+                                            </a>
+                                        </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            <?php endif; ?>
+                        </details>
+                    <?php endforeach; ?>
                 </div>
 
                 <p class="citas-horario-nota">
