@@ -395,3 +395,127 @@ function notificarCitaNueva($pdo, $cita) {
         error_log('Error al notificar la cita nueva: ' . $e->getMessage());
     }
 }
+
+// =====================================================================================
+// VISTA SEMANAL
+// La agenda interna muestra la semana completa, con los días en columnas y las horas en
+// filas. Lo de abajo arma esa cuadrícula.
+// =====================================================================================
+
+// Lunes de la semana a la que pertenece una fecha.
+//
+// Con aritmética explícita y no con strtotime('monday this week'). Las dos dan LO MISMO —
+// se comprobó, incluido el caso del domingo, que es el que uno sospecha: para el domingo
+// 2026-09-27 las dos devuelven el lunes 21, porque la semana ISO de PHP termina el domingo
+// y no lo empuja a la semana siguiente. Se deja la resta porque no obliga a recordar esa
+// regla para leer la función, y porque el día de la semana ya hace falta calcularlo igual.
+function lunesDeLaSemana($fecha) {
+    if (!esFechaDeCitaValida($fecha)) {
+        $fecha = date('Y-m-d');
+    }
+    $diaSemana = (int) date('N', strtotime($fecha)); // 1 lunes ... 7 domingo
+    return date('Y-m-d', strtotime($fecha . ' -' . ($diaSemana - 1) . ' days'));
+}
+
+// Los siete días de la semana que arranca en $lunes, con lo que la cabecera necesita mostrar.
+// Se incluye el domingo aunque no se atienda: una semana a la que le falta un día se lee mal, y
+// mostrarlo cerrado explica por qué no se puede agendar ahí.
+function diasDeLaSemana($lunes) {
+    $nombres = [1 => 'LUN', 2 => 'MAR', 3 => 'MIÉ', 4 => 'JUE', 5 => 'VIE', 6 => 'SÁB', 7 => 'DOM'];
+    $hoy = date('Y-m-d');
+    $dias = [];
+
+    for ($i = 0; $i < 7; $i++) {
+        $fecha = date('Y-m-d', strtotime($lunes . ' +' . $i . ' days'));
+        $numero = (int) date('N', strtotime($fecha));
+        $dias[] = [
+            'fecha'    => $fecha,
+            'nombre'   => $nombres[$numero],
+            'numero'   => (int) date('j', strtotime($fecha)),
+            'es_hoy'   => $fecha === $hoy,
+            'habil'    => esDiaHabilDeCitas($fecha),
+            'pasado'   => $fecha < $hoy,
+        ];
+    }
+    return $dias;
+}
+
+// Todas las citas de la semana, indexadas por fecha y hora para poder preguntar por una celda
+// concreta sin recorrer nada: $citas['2026-09-28']['09:00:00'].
+//
+// Es UNA consulta para los siete días. Hacer una por día serían siete idas a la base para pintar
+// una sola pantalla.
+function citasDeLaSemana($pdo, $lunes) {
+    $domingo = date('Y-m-d', strtotime($lunes . ' +6 days'));
+    $porCelda = [];
+
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT c.*, TIME_FORMAT(c.hora, '%H:%i') AS hora_corta,
+                    DATE_FORMAT(c.fecha, '%d/%m/%Y') AS fecha_legible,
+                    COALESCE(u.nombreCompleto, u.nombre_usuario) AS gestionada_por
+             FROM citas c
+             LEFT JOIN usuarios u ON u.id_usuario = c.id_usuario_gestion
+             WHERE c.fecha BETWEEN :lunes AND :domingo
+             ORDER BY c.fecha, c.hora"
+        );
+        $stmt->execute([':lunes' => $lunes, ':domingo' => $domingo]);
+
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $cita) {
+            // Solo una cita ocupa cada celda (el índice único lo garantiza), pero una rechazada
+            // y la que tomó su lugar comparten fecha y hora. Gana la vigente.
+            $clave = $cita['hora'];
+            if (!isset($porCelda[$cita['fecha']][$clave]) || $cita['activo'] == 1) {
+                $porCelda[$cita['fecha']][$clave] = $cita;
+            }
+        }
+    } catch (PDOException $e) {
+        error_log('Error en citasDeLaSemana: ' . $e->getMessage());
+    }
+
+    return $porCelda;
+}
+
+// Cuántas citas pendientes tiene cada día de la semana, para el punto del mini calendario.
+function pendientesPorDia($pdo, $desde, $hasta) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT fecha, COUNT(*) AS total
+             FROM citas
+             WHERE estado = 'Pendiente' AND fecha BETWEEN :desde AND :hasta
+             GROUP BY fecha"
+        );
+        $stmt->execute([':desde' => $desde, ':hasta' => $hasta]);
+        return $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    } catch (PDOException $e) {
+        error_log('Error en pendientesPorDia: ' . $e->getMessage());
+        return [];
+    }
+}
+
+// Cuadrícula del mini calendario del mes: seis filas de siete días, empezando en lunes, con los
+// días de los meses vecinos rellenando los bordes (igual que cualquier calendario impreso).
+function cuadriculaDelMes($mes) {
+    if (preg_match('/^\d{4}-\d{2}$/', $mes) !== 1) {
+        $mes = date('Y-m');
+    }
+    $primero = $mes . '-01';
+    $inicio = lunesDeLaSemana($primero);
+    $hoy = date('Y-m-d');
+
+    $semanas = [];
+    for ($fila = 0; $fila < 6; $fila++) {
+        $dias = [];
+        for ($columna = 0; $columna < 7; $columna++) {
+            $fecha = date('Y-m-d', strtotime($inicio . ' +' . ($fila * 7 + $columna) . ' days'));
+            $dias[] = [
+                'fecha'     => $fecha,
+                'numero'    => (int) date('j', strtotime($fecha)),
+                'otro_mes'  => substr($fecha, 0, 7) !== $mes,
+                'es_hoy'    => $fecha === $hoy,
+            ];
+        }
+        $semanas[] = $dias;
+    }
+    return $semanas;
+}

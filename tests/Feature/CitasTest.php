@@ -363,6 +363,85 @@ final class CitasTest extends TestCase {
             'Una cita pendiente tiene que traer el botón para responderla');
     }
 
+    // ---------------------------------------------------------------------
+    // La vista semanal
+    // ---------------------------------------------------------------------
+
+    // El domingo es el caso que hay que fijar: si cayera en la semana SIGUIENTE, quien abriera
+    // la agenda un domingo vería la semana que viene en vez de la suya, y las citas del sábado
+    // anterior parecerían no existir.
+    public function test_el_domingo_pertenece_a_la_semana_que_termina_y_no_a_la_siguiente(): void {
+        // 2026-09-27 es domingo; su lunes es el 21, no el 28
+        $this->assertSame('2026-09-21', lunesDeLaSemana('2026-09-27'));
+        $this->assertSame('2026-09-21', lunesDeLaSemana('2026-09-21'));
+        $this->assertSame('2026-09-21', lunesDeLaSemana('2026-09-25'));
+
+        // Varios domingos, incluido uno que cruza el cambio de año
+        $this->assertSame('2026-09-28', lunesDeLaSemana('2026-10-04'));
+        $this->assertSame('2025-12-29', lunesDeLaSemana('2026-01-04'));
+    }
+
+    public function test_la_semana_trae_siete_dias_de_lunes_a_domingo(): void {
+        $dias = diasDeLaSemana('2026-09-21');
+
+        $this->assertCount(7, $dias);
+        $this->assertSame(['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'], array_column($dias, 'nombre'));
+        $this->assertSame('2026-09-21', $dias[0]['fecha']);
+        $this->assertSame('2026-09-27', $dias[6]['fecha']);
+
+        // El domingo se muestra, pero cerrado: una semana a la que le falta un día se lee mal
+        $this->assertTrue($dias[5]['habil'], 'El sábado se atiende');
+        $this->assertFalse($dias[6]['habil'], 'El domingo no');
+    }
+
+    // La agenda muestra la semana entera: es lo que permite contestar "¿cuándo hay un hueco?"
+    // sin ir avanzando día por día.
+    public function test_la_agenda_muestra_las_citas_de_toda_la_semana(): void {
+        $lunes = lunesDeLaSemana($this->diaHabilEn(40));
+        $miercoles = date('Y-m-d', strtotime($lunes . ' +2 days'));
+        $sabado = date('Y-m-d', strtotime($lunes . ' +5 days'));
+
+        crearCita($this->pdo, $this->datosDeCita($lunes, '07:00', [
+            'empresa' => self::MARCA . ' Del Lunes']), '10.0.0.1');
+        crearCita($this->pdo, $this->datosDeCita($sabado, '15:00', [
+            'empresa' => self::MARCA . ' Del Sabado']), '10.0.0.2');
+
+        // Se entra por un día del medio: igual tiene que verse la semana completa
+        $r = $this->interno->get('/modules/citas/views/citas.php?fecha=' . $miercoles);
+
+        $this->assertSame(200, $r->status);
+        $this->assertStringContainsString(self::MARCA . ' Del Lunes', $r->body);
+        $this->assertStringContainsString(self::MARCA . ' Del Sabado', $r->body);
+    }
+
+    public function test_las_citas_de_la_semana_se_ubican_en_su_dia_y_su_hora(): void {
+        $lunes = lunesDeLaSemana($this->diaHabilEn(47));
+        $martes = date('Y-m-d', strtotime($lunes . ' +1 day'));
+
+        crearCita($this->pdo, $this->datosDeCita($martes, '09:00'), '10.0.0.1');
+        $semana = citasDeLaSemana($this->pdo, $lunes);
+
+        $this->assertArrayHasKey($martes, $semana);
+        $this->assertArrayHasKey('09:00:00', $semana[$martes]);
+        $this->assertStringContainsString(self::MARCA, $semana[$martes]['09:00:00']['empresa']);
+
+        // Y no se cuela en otro día
+        $this->assertArrayNotHasKey($lunes, $semana);
+    }
+
+    public function test_el_mini_calendario_tiene_seis_semanas_completas(): void {
+        $semanas = cuadriculaDelMes('2026-09');
+
+        $this->assertCount(6, $semanas, 'Seis filas cubren cualquier mes sin que se corte');
+        foreach ($semanas as $semana) {
+            $this->assertCount(7, $semana);
+        }
+
+        // Arranca en lunes, aunque el mes empiece otro día
+        $this->assertSame('2026-08-31', $semanas[0][0]['fecha']);
+        $this->assertTrue($semanas[0][0]['otro_mes'], 'Los días de relleno se marcan como de otro mes');
+    }
+
     public function test_una_fecha_inventada_en_la_url_no_rompe_la_agenda(): void {
         foreach (['no-es-fecha', '2026-13-45', '../../config/config.php', ''] as $basura) {
             $r = $this->interno->get('/modules/citas/views/citas.php?fecha=' . urlencode($basura));

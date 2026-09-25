@@ -312,17 +312,25 @@
 }
 
 /* =========================================
-   AGENDA INTERNA
-   ========================================= */
+   AGENDA INTERNA — CALENDARIO SEMANAL
+   =========================================
+   Los días en columnas y las horas en filas, con el mini calendario del mes al costado.
+   Antes era una lista de un solo día: para encontrar un hueco había que ir avanzando día por
+   día, que es justo lo que uno no quiere hacer cuando un proveedor está esperando al teléfono.
+
+   Toda la cuadrícula es UNA sola rejilla CSS (primera columna las horas, siete columnas de
+   días). Con siete listas separadas habría que alinear a mano las líneas de hora entre
+   columnas, y cualquier diferencia de un píxel se nota al cruzar la vista. */
+
 .content-area-citas {
     flex-grow: 1;
     align-self: flex-start;
     margin: 15px 25px 25px 10px;
-    padding: 30px;
+    padding: 24px 26px;
     box-sizing: border-box;
     overflow-y: auto;
     max-height: calc(100vh - 40px);
-    background: rgba(255, 255, 255, 0.96);
+    background: rgba(255, 255, 255, 0.97);
     backdrop-filter: blur(8px);
     border-radius: 16px;
     border: 3.5px solid var(--verde-primario, #2e7d32);
@@ -330,70 +338,191 @@
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
-.citas-pendientes-aviso {
+.citas-layout {
+    display: grid;
+    grid-template-columns: 236px 1fr;
+    gap: 22px;
+    align-items: start;
+}
+
+/* =========================================
+   Columna lateral: mini calendario del mes
+   ========================================= */
+.citas-mes-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 700;
+    font-size: 14.5px;
+    color: var(--gris-texto, #333);
+    margin-bottom: 8px;
+}
+
+.citas-mes-flechas a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    color: var(--gris-suave, #6b6b6b);
+    text-decoration: none;
+    font-size: 12px;
+}
+
+.citas-mes-flechas a:hover { background: #f1f3f4; color: var(--gris-texto, #333); }
+
+.citas-mini-mes {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.citas-mini-mes th {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--gris-suave, #6b6b6b);
+    padding-bottom: 6px;
+    text-align: center;
+}
+
+.citas-mini-mes td { text-align: center; padding: 1px; }
+
+.citas-mini-mes td a {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin: 0 auto;
+    border-radius: 50%;
+    font-size: 12.5px;
+    color: var(--gris-texto, #333);
+    text-decoration: none;
+}
+
+.citas-mini-mes td a:hover { background: #f1f3f4; }
+.citas-mini-mes td.otro-mes a { color: #bdc1c6; }
+
+/* La semana que se está mirando queda sombreada entera: es la forma de saber de un vistazo
+   dónde está uno parado dentro del mes. */
+.citas-mini-mes td.en-la-semana { background: var(--verde-claro, #eaf6ec); }
+.citas-mini-mes tr td.en-la-semana:first-child  { border-radius: 14px 0 0 14px; }
+.citas-mini-mes tr td.en-la-semana:last-child   { border-radius: 0 14px 14px 0; }
+
+.citas-mini-mes td.es-hoy a {
+    background: var(--verde-primario, #2e7d32);
+    color: #fff;
+    font-weight: 700;
+}
+
+/* Punto bajo el número: ese día tiene citas sin responder */
+.citas-punto {
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #e8a33d;
+}
+
+.citas-mini-mes td.es-hoy .citas-punto { background: #fff; }
+
+.citas-lateral-pendientes {
+    margin: 16px 0 0;
     background: #fff8e6;
     border: 1px solid #f0c36d;
     color: #7a5b13;
     border-radius: var(--radio-chico, 8px);
-    padding: 12px 16px;
-    margin: 0 0 18px;
-    font-size: 14.5px;
+    padding: 10px 12px;
+    font-size: 13px;
 }
 
-.citas-barra-dia {
+.citas-leyenda {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 16px;
+    font-size: 12.5px;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.citas-muestra {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    margin-right: 6px;
+    vertical-align: -1px;
+}
+
+.citas-muestra-pendiente  { background: #f5c26b; }
+.citas-muestra-confirmada { background: var(--verde-primario, #2e7d32); }
+.citas-muestra-rechazada  { background: #d6d8db; }
+
+.citas-horario-nota {
+    margin-top: 14px;
+    font-size: 12px;
+    color: #9ca3af;
+    line-height: 1.5;
+}
+
+/* =========================================
+   Barra de la semana
+   ========================================= */
+.citas-barra {
+    display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 18px;
+    gap: 8px;
+    margin-bottom: 14px;
 }
 
 .citas-flecha {
-    width: 42px;
-    height: 42px;
+    width: 34px;
+    height: 34px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    border-radius: 50%;
+    color: var(--gris-suave, #6b6b6b);
+    text-decoration: none;
+    font-size: 13px;
+}
+
+.citas-flecha:hover { background: #f1f3f4; color: var(--gris-texto, #333); }
+
+.citas-boton-hoy {
+    padding: 7px 16px;
     border: 1px solid var(--gris-borde, #dcdcdc);
     border-radius: var(--radio-chico, 8px);
     color: var(--gris-texto, #333);
     text-decoration: none;
-    background: var(--blanco, #fff);
+    font-weight: 600;
+    font-size: 13.5px;
+    background: #fff;
 }
 
-.citas-flecha:hover { border-color: var(--verde-primario, #2e7d32); color: var(--verde-primario, #2e7d32); }
+.citas-boton-hoy:hover { background: #f1f3f4; }
 
-.citas-dia-titulo { font-size: 17px; color: var(--verde-oscuro, #1b4332); }
-
-.citas-hoy {
-    margin-left: 8px;
-    background: var(--verde-primario, #2e7d32);
-    color: #fff;
-    border-radius: 999px;
-    padding: 2px 10px;
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
+.citas-titulo-semana {
+    margin: 0 0 0 8px;
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--gris-texto, #333);
 }
 
 .citas-ir-a { margin-left: auto; }
 
 .citas-ir-a input {
-    padding: 9px 12px;
+    padding: 8px 12px;
     border: 1px solid var(--gris-borde, #dcdcdc);
     border-radius: var(--radio-chico, 8px);
     font-family: inherit;
-    font-size: 14px;
-}
-
-.citas-boton-hoy {
-    padding: 10px 18px;
-    border: 1px solid var(--verde-primario, #2e7d32);
-    border-radius: var(--radio-chico, 8px);
-    color: var(--verde-primario, #2e7d32);
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 14px;
+    font-size: 13.5px;
+    color: var(--gris-texto, #333);
 }
 
 .citas-hay-cambios {
@@ -402,7 +531,7 @@
     color: var(--verde-oscuro, #1b4332);
     border-radius: var(--radio-chico, 8px);
     padding: 10px 14px;
-    margin: 0 0 16px;
+    margin: 0 0 14px;
     font-size: 14px;
 }
 
@@ -410,109 +539,327 @@
    Es la misma trampa que ya apareció con el aviso de mayúsculas del login. */
 .citas-hay-cambios[hidden] { display: none; }
 
-.citas-dia-cerrado {
-    background: #f3f4f6;
-    border: 1px solid var(--gris-borde, #dcdcdc);
-    color: var(--gris-suave, #6b6b6b);
-    border-radius: var(--radio-chico, 8px);
-    padding: 12px 16px;
-    margin: 0 0 16px;
-    font-size: 14.5px;
-}
-
-.citas-agenda { display: flex; flex-direction: column; gap: 10px; }
-
-.citas-franja {
+/* =========================================
+   La cuadrícula
+   ========================================= */
+.citas-rejilla {
+    position: relative;                       /* ancla la línea de la hora actual */
     display: grid;
-    grid-template-columns: 86px 1fr;
-    align-items: stretch;
-    gap: 14px;
-    border: 1px solid var(--gris-borde, #dcdcdc);
-    border-radius: var(--radio-chico, 8px);
-    background: var(--blanco, #fff);
-    padding: 12px 14px;
+    grid-template-columns: 62px repeat(7, minmax(0, 1fr));
+    border: 1px solid #e3e5e8;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
 }
 
-.citas-franja-ocupada { border-left: 4px solid var(--verde-primario, #2e7d32); }
+.citas-esquina { border-bottom: 1px solid #e3e5e8; }
 
-.citas-hora {
+.citas-cabecera-dia {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 4px 8px;
+    border-left: 1px solid #e3e5e8;
+    border-bottom: 1px solid #e3e5e8;
+    background: #fff;
+}
+
+.citas-dia-nombre {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.citas-cabecera-dia.es-hoy .citas-dia-nombre { color: var(--verde-primario, #2e7d32); }
+
+.citas-dia-numero {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    font-size: 20px;
+    color: var(--gris-texto, #333);
+    text-decoration: none;
+}
+
+.citas-dia-numero:hover { background: #f1f3f4; }
+
+/* Hoy va con el círculo relleno, como en cualquier calendario */
+.citas-cabecera-dia.es-hoy .citas-dia-numero {
+    background: var(--verde-primario, #2e7d32);
+    color: #fff;
+    font-weight: 600;
+}
+
+.citas-cabecera-dia.cerrado { background: #fafbfc; }
+.citas-cabecera-dia.cerrado .citas-dia-numero { color: #b0b4b9; }
+
+/* Etiqueta de la hora: pegada al BORDE SUPERIOR de su fila y subida media línea, para que el
+   número quede sobre la raya y no flotando en el medio de la celda. */
+.citas-hora-etiqueta {
+    position: relative;
+    height: 62px;
+    padding-right: 8px;
+    text-align: right;
+    font-size: 11.5px;
+    color: var(--gris-suave, #6b6b6b);
+    border-bottom: 1px solid #eef0f2;
+}
+
+.citas-hora-etiqueta::after {
+    content: '';
+    position: absolute;
+    top: -7px;
+    right: 8px;
+}
+
+.citas-celda {
+    position: relative;
+    height: 62px;
+    border-left: 1px solid #e3e5e8;
+    border-bottom: 1px solid #eef0f2;
+    padding: 3px;
+    box-sizing: border-box;
+}
+
+.citas-celda.cerrada {
+    /* Rayado suave: se lee como "acá no se trabaja" sin necesidad de escribirlo en cada celda */
+    background: repeating-linear-gradient(
+        45deg,
+        #fafbfc,
+        #fafbfc 6px,
+        #f3f5f7 6px,
+        #f3f5f7 12px
+    );
+}
+
+.citas-celda.columna-hoy { background: rgba(46, 125, 50, 0.04); }
+.citas-celda.columna-hoy.cerrada { background: #fafbfc; }
+
+/* --- El bloque de una cita --- */
+.citas-bloque {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    height: 100%;
+    border: none;
+    border-left: 3px solid;
+    border-radius: 6px;
+    padding: 5px 8px;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.citas-bloque-empresa {
     font-weight: 700;
-    font-size: 17px;
-    color: var(--verde-oscuro, #1b4332);
-    display: flex;
-    align-items: center;
+    font-size: 12.5px;
+    line-height: 1.25;
+    /* Dos líneas y corta: el nombre de una transportadora puede ser largo y la celda mide 62px */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
-.citas-libre {
-    display: flex;
-    align-items: center;
-    color: #9ca3af;
-    font-style: italic;
+.citas-bloque-producto {
+    font-size: 11px;
+    line-height: 1.2;
+    opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.citas-tarjeta-cabecera {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
+.citas-bloque.citas-estado-pendiente {
+    background: #fdf3e2;
+    border-left-color: #e8a33d;
+    color: #7a5b13;
 }
 
-.citas-empresa { font-weight: 700; font-size: 16px; color: var(--gris-texto, #333); }
+.citas-bloque.citas-estado-confirmada {
+    background: var(--verde-claro, #eaf6ec);
+    border-left-color: var(--verde-primario, #2e7d32);
+    color: #1b4d1f;
+}
+
+.citas-bloque.citas-estado-rechazada,
+.citas-bloque.citas-estado-cancelada {
+    background: #f3f4f6;
+    border-left-color: #b9bec4;
+    color: #6b7280;
+    text-decoration: line-through;
+}
+
+.citas-bloque:hover { filter: brightness(0.97); }
+
+/* --- Línea de la hora actual --- */
+.citas-linea-ahora {
+    position: absolute;
+    left: 62px;                 /* arranca después de la columna de horas */
+    right: 0;
+    height: 2px;
+    background: #ea4335;
+    z-index: 5;
+    pointer-events: none;       /* no puede robarle el clic a una cita */
+}
+
+.citas-linea-ahora[hidden] { display: none; }
+
+.citas-linea-ahora span {
+    position: absolute;
+    left: -5px;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ea4335;
+}
+
+/* =========================================
+   Detalle de una cita
+   =========================================
+   NO usa .modal-overlay del sistema a propósito: hay tres bloques con ese nombre compitiendo
+   entre sí y el que gana trae opacity:0, así que un modal abierto con la clase equivocada queda
+   invisible y parece que el botón no hace nada. Esta ventana tiene sus propias clases. */
+.citas-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.citas-modal[hidden] { display: none; }
+.citas-modal.activo { opacity: 1; }
+
+.citas-modal-fondo {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.citas-modal-caja {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+    padding: 22px 24px;
+    box-sizing: border-box;
+    transform: translateY(8px);
+    transition: transform 0.15s ease;
+}
+
+.citas-modal.activo .citas-modal-caja { transform: translateY(0); }
+
+.citas-modal-cerrar {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.citas-modal-cerrar:hover { background: #f1f3f4; }
+
+.citas-modal-caja h3 {
+    margin: 10px 0 2px;
+    font-size: 19px;
+    color: var(--gris-texto, #333);
+    padding-right: 30px;
+}
+
+.citas-modal-cuando {
+    margin: 0 0 16px;
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 14px;
+}
 
 .citas-etiqueta-estado {
+    display: inline-block;
     border-radius: 999px;
     padding: 3px 12px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     text-transform: uppercase;
     background: #f3f4f6;
     color: #4b5563;
 }
 
-.citas-estado-pendiente  .citas-etiqueta-estado { background: #fff3cd; color: #7a5b13; }
-.citas-estado-confirmada .citas-etiqueta-estado { background: var(--verde-claro, #eaf6ec); color: #1b4d1f; }
-.citas-estado-rechazada  .citas-etiqueta-estado { background: #fdecea; color: #a12b25; }
-.citas-estado-cancelada  .citas-etiqueta-estado { background: #f3f4f6; color: #6b7280; }
+.citas-etiqueta-estado.citas-estado-pendiente  { background: #fdf3e2; color: #7a5b13; }
+.citas-etiqueta-estado.citas-estado-confirmada { background: var(--verde-claro, #eaf6ec); color: #1b4d1f; }
+.citas-etiqueta-estado.citas-estado-rechazada  { background: #fdecea; color: #a12b25; }
+.citas-etiqueta-estado.citas-estado-cancelada  { background: #f3f4f6; color: #6b7280; }
 
-.citas-que, .citas-quien, .citas-observaciones, .citas-gestion {
-    margin: 0 0 6px;
+.citas-modal-datos {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    gap: 8px 12px;
+    margin: 0 0 14px;
     font-size: 14px;
-    color: var(--gris-texto, #333);
 }
 
-.citas-quien { color: var(--gris-suave, #6b6b6b); }
-.citas-quien a { color: var(--verde-primario, #2e7d32); }
-
-.citas-codigo { font-family: 'Consolas', monospace; font-weight: 700; }
+.citas-modal-datos dt { color: var(--gris-suave, #6b6b6b); }
+.citas-modal-datos dd { margin: 0; color: var(--gris-texto, #333); }
+.citas-modal-datos dt[hidden], .citas-modal-datos dd[hidden] { display: none; }
 
 .citas-observaciones {
     background: var(--gris-fondo, #fafafa);
     border-left: 3px solid var(--gris-borde, #dcdcdc);
     padding: 8px 10px;
+    margin: 0 0 12px;
+    font-size: 13.5px;
     font-style: italic;
+    color: var(--gris-texto, #333);
 }
 
-.citas-gestion { color: var(--gris-suave, #6b6b6b); font-size: 13px; }
+.citas-observaciones[hidden], .citas-gestion[hidden] { display: none; }
 
-.citas-acciones {
+.citas-gestion {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.citas-modal-acciones {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
     gap: 10px;
-    margin-top: 10px;
+    border-top: 1px solid var(--gris-borde, #dcdcdc);
+    padding-top: 14px;
 }
 
-.citas-form-rechazo { display: flex; gap: 8px; flex: 1 1 320px; }
+.citas-modal-acciones[hidden] { display: none; }
+
+.citas-form-rechazo { display: flex; gap: 8px; }
 
 .citas-form-rechazo input {
     flex: 1;
-    min-width: 120px;
+    min-width: 0;
     padding: 9px 12px;
     border: 1px solid var(--gris-borde, #dcdcdc);
     border-radius: var(--radio-chico, 8px);
     font-family: inherit;
-    font-size: 14px;
+    font-size: 13.5px;
 }
 
 .citas-btn-confirmar,
@@ -528,16 +875,36 @@
     white-space: nowrap;
 }
 
-.citas-btn-confirmar { background: var(--verde-primario, #2e7d32); color: #fff; }
+.citas-btn-confirmar { background: var(--verde-primario, #2e7d32); color: #fff; width: 100%; }
 .citas-btn-confirmar:hover { background: var(--verde-hover, #256428); }
 
 .citas-btn-rechazar { background: #fff; color: var(--rojo-eliminar, #e53935); border: 1px solid #f5c2c0; }
 .citas-btn-rechazar:hover { background: #fdecea; }
 
-/* En pantalla angosta la hora pasa arriba de la tarjeta en vez de a un lado: con 86 px de
-   columna fija, la tarjeta quedaba sin ancho para el nombre y el teléfono. */
-@media (max-width: 640px) {
+/* =========================================
+   Pantallas angostas
+   ========================================= */
+/* El mini calendario pasa arriba y la cuadrícula se desplaza de costado: siete columnas de
+   ancho utilizable no entran en una tablet, y apretarlas hasta que entren deja las citas
+   ilegibles. */
+@media (max-width: 1100px) {
+    .citas-layout { grid-template-columns: 1fr; }
+    .citas-lateral {
+        display: grid;
+        grid-template-columns: 236px 1fr;
+        gap: 18px;
+        align-items: start;
+    }
+}
+
+@media (max-width: 860px) {
     .content-area-citas { margin: 10px; padding: 16px; }
-    .citas-franja { grid-template-columns: 1fr; gap: 6px; }
-    .citas-ir-a { margin-left: 0; }
+    .citas-lateral { grid-template-columns: 1fr; }
+    .citas-semana { overflow-x: auto; }
+    .citas-rejilla { min-width: 760px; }
+    /* El título pasa a su propio renglón, arriba de los controles: compartiendo la fila con
+       las flechas y el selector de fecha se partía en tres líneas. */
+    .citas-barra { flex-wrap: wrap; }
+    .citas-titulo-semana { order: -1; width: 100%; margin: 0 0 8px; font-size: 16px; }
+    .citas-ir-a { margin-left: auto; }
 }

@@ -1,10 +1,15 @@
 <?php
 // modules/citas/views/citas.php
-// Agenda interna de citas: el día completo, franja por franja.
+// Agenda interna de citas, en forma de calendario semanal: los días en columnas y las horas en
+// filas, con el mini calendario del mes al costado para saltar de semana.
 //
-// Se dibuja entera en PHP. El JavaScript no vuelve a pintar filas: solo pregunta cada minuto si
-// el día cambió y, si cambió, ofrece actualizar. Es a propósito — si el JavaScript también
-// supiera dibujar una cita, el marcado viviría en dos lugares y tarde o temprano se separarían.
+// Antes era una lista del día. La semana completa es lo que se necesita para responder la
+// pregunta que de verdad se hace quien recibe los camiones: "¿cuándo hay un hueco?". Con una
+// lista de un día había que ir avanzando día por día hasta encontrarlo.
+//
+// Se dibuja entera en PHP. El JavaScript solo abre el detalle de una cita, dibuja la línea de la
+// hora actual y avisa si la semana cambió — no pinta citas. Si supiera dibujarlas, el marcado
+// viviría en dos lugares y tarde o temprano se separarían.
 require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
 require_once __DIR__ . '/../../../config/permisos.php';
@@ -18,18 +23,37 @@ if (!esFechaDeCitaValida($fecha)) {
     $fecha = date('Y-m-d');
 }
 
-$franjas = franjasDelDia($pdo, $fecha, true);
+$lunes   = lunesDeLaSemana($fecha);
+$domingo = date('Y-m-d', strtotime($lunes . ' +6 days'));
+$dias    = diasDeLaSemana($lunes);
+$citas   = citasDeLaSemana($pdo, $lunes);
+$franjas = franjasDeCitas();
 $pendientes = contarCitasPendientes($pdo);
-$esHabil = esDiaHabilDeCitas($fecha);
 
-$diasSemana = [1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];
+// Mini calendario: el mes que se está mirando, o el del parámetro si alguien navegó por meses
+$mes = preg_match('/^\d{4}-\d{2}$/', $_GET['mes'] ?? '') === 1 ? $_GET['mes'] : substr($fecha, 0, 7);
+$semanasDelMes = cuadriculaDelMes($mes);
+$puntosPendientes = pendientesPorDia(
+    $pdo,
+    $semanasDelMes[0][0]['fecha'],
+    $semanasDelMes[5][6]['fecha']
+);
+
 $meses = [1 => 'enero', 2 => 'febrero', 3 => 'marzo', 4 => 'abril', 5 => 'mayo', 6 => 'junio',
           7 => 'julio', 8 => 'agosto', 9 => 'septiembre', 10 => 'octubre', 11 => 'noviembre', 12 => 'diciembre'];
-$marcaTiempo = strtotime($fecha);
-$tituloDia = $diasSemana[(int) date('N', $marcaTiempo)] . ', ' . (int) date('j', $marcaTiempo)
-           . ' de ' . $meses[(int) date('n', $marcaTiempo)] . ' de ' . date('Y', $marcaTiempo);
 
-$urlDia = fn($f) => BASE_URL . '/modules/citas/views/citas.php?fecha=' . $f;
+// Título de la semana: "21 – 27 de septiembre de 2026", y con los dos meses cuando la semana
+// cae entre dos ("29 de septiembre – 5 de octubre de 2026").
+$mesLunes = (int) date('n', strtotime($lunes));
+$mesDomingo = (int) date('n', strtotime($domingo));
+$tituloSemana = $mesLunes === $mesDomingo
+    ? sprintf('%d – %d de %s de %s', (int) date('j', strtotime($lunes)), (int) date('j', strtotime($domingo)),
+              $meses[$mesLunes], date('Y', strtotime($domingo)))
+    : sprintf('%d de %s – %d de %s de %s', (int) date('j', strtotime($lunes)), $meses[$mesLunes],
+              (int) date('j', strtotime($domingo)), $meses[$mesDomingo], date('Y', strtotime($domingo)));
+
+$urlSemana = fn($f, $m = null) => BASE_URL . '/modules/citas/views/citas.php?fecha=' . $f
+    . ($m ? '&mes=' . $m : '');
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
@@ -59,130 +83,220 @@ $imagenRuta    = rutaImagenPerfil($imagenBD);
             </a>
         </div>
 
-        <?php if ($pendientes > 0): ?>
-            <p class="citas-pendientes-aviso">
-                <i class="fa-solid fa-bell"></i>
-                Hay <strong><?php echo $pendientes; ?></strong>
-                <?php echo $pendientes === 1 ? 'cita pendiente' : 'citas pendientes'; ?> de responder,
-                de hoy en adelante.
-            </p>
-        <?php endif; ?>
-
-        <!-- Navegación por día -->
-        <div class="citas-barra-dia">
-            <a class="citas-flecha" href="<?php echo $urlDia(date('Y-m-d', strtotime($fecha . ' -1 day'))); ?>"
-               title="Día anterior"><i class="fa-solid fa-chevron-left"></i></a>
-
-            <div class="citas-dia-titulo">
-                <strong><?php echo $tituloDia; ?></strong>
-                <?php if ($fecha === date('Y-m-d')): ?><span class="citas-hoy">hoy</span><?php endif; ?>
-            </div>
-
-            <a class="citas-flecha" href="<?php echo $urlDia(date('Y-m-d', strtotime($fecha . ' +1 day'))); ?>"
-               title="Día siguiente"><i class="fa-solid fa-chevron-right"></i></a>
-
-            <form method="GET" class="citas-ir-a">
-                <input type="date" name="fecha" value="<?php echo htmlspecialchars($fecha); ?>"
-                       onchange="this.form.submit()">
-            </form>
-
-            <a class="citas-boton-hoy" href="<?php echo $urlDia(date('Y-m-d')); ?>">Hoy</a>
-        </div>
-
-        <!-- Aviso de cambios: lo enciende el JavaScript cuando el día cambió en el servidor -->
         <p class="citas-hay-cambios" id="citas-hay-cambios" hidden>
             <i class="fa-solid fa-rotate"></i>
-            La agenda de este día cambió.
-            <a href="<?php echo $urlDia($fecha); ?>">Actualizar</a>
+            La agenda de esta semana cambió.
+            <a href="<?php echo $urlSemana($fecha, $mes); ?>">Actualizar</a>
         </p>
 
-        <?php if (!$esHabil): ?>
-            <p class="citas-dia-cerrado">
-                <i class="fa-solid fa-store-slash"></i>
-                Ese día no se atiende: se recibe de lunes a sábado.
-            </p>
-        <?php endif; ?>
+        <div class="citas-layout">
 
-        <div class="citas-agenda">
-            <?php foreach ($franjas as $franja): $cita = $franja['cita'] ?? null; ?>
-                <div class="citas-franja <?php echo $cita ? 'citas-franja-ocupada' : ''; ?>">
-                    <div class="citas-hora"><?php echo htmlspecialchars($franja['etiqueta']); ?></div>
-
-                    <?php if (!$cita): ?>
-                        <div class="citas-libre">
-                            <?php echo $franja['vencida'] ? 'Sin cita (ya pasó)' : 'Libre'; ?>
-                        </div>
-                    <?php else: ?>
-                        <div class="citas-tarjeta citas-estado-<?php echo strtolower($cita['estado']); ?>">
-                            <div class="citas-tarjeta-cabecera">
-                                <span class="citas-empresa"><?php echo htmlspecialchars($cita['empresa']); ?></span>
-                                <span class="citas-etiqueta-estado"><?php echo htmlspecialchars($cita['estado']); ?></span>
-                            </div>
-
-                            <p class="citas-que">
-                                <i class="fa-solid <?php echo $cita['tipo'] === 'Cargar' ? 'fa-arrow-up-from-bracket' : 'fa-arrow-down-to-bracket'; ?>"></i>
-                                <?php echo htmlspecialchars($cita['tipo']); ?>:
-                                <strong><?php echo htmlspecialchars($cita['producto']); ?></strong>
-                            </p>
-
-                            <p class="citas-quien">
-                                <?php echo htmlspecialchars($cita['nombre_solicitante']); ?>
-                                &middot; <a href="tel:<?php echo htmlspecialchars($cita['telefono']); ?>"><?php echo htmlspecialchars($cita['telefono']); ?></a>
-                                <?php if (!empty($cita['placa'])): ?>
-                                    &middot; placa <strong><?php echo htmlspecialchars($cita['placa']); ?></strong>
-                                <?php endif; ?>
-                                &middot; <span class="citas-codigo"><?php echo htmlspecialchars($cita['codigo']); ?></span>
-                            </p>
-
-                            <?php if (!empty($cita['observaciones'])): ?>
-                                <p class="citas-observaciones"><?php echo htmlspecialchars($cita['observaciones']); ?></p>
-                            <?php endif; ?>
-
-                            <?php if ($cita['estado'] === 'Pendiente'): ?>
-                                <div class="citas-acciones">
-                                    <form method="POST" action="<?php echo BASE_URL; ?>/modules/citas/controller_citas.php?accion=gestionar">
-                                        <?php campoCSRF(); ?>
-                                        <input type="hidden" name="id_cita" value="<?php echo (int) $cita['id_cita']; ?>">
-                                        <input type="hidden" name="fecha" value="<?php echo htmlspecialchars($fecha); ?>">
-                                        <input type="hidden" name="estado" value="Confirmada">
-                                        <button type="submit" class="citas-btn-confirmar">
-                                            <i class="fa-solid fa-check"></i> Confirmar
-                                        </button>
-                                    </form>
-
-                                    <!-- El rechazo pide un motivo: es lo que después le explica a
-                                         la bodega (y al proveedor por teléfono) por qué no entró. -->
-                                    <form method="POST" action="<?php echo BASE_URL; ?>/modules/citas/controller_citas.php?accion=gestionar"
-                                          class="citas-form-rechazo">
-                                        <?php campoCSRF(); ?>
-                                        <input type="hidden" name="id_cita" value="<?php echo (int) $cita['id_cita']; ?>">
-                                        <input type="hidden" name="fecha" value="<?php echo htmlspecialchars($fecha); ?>">
-                                        <input type="hidden" name="estado" value="Rechazada">
-                                        <input type="text" name="motivo" maxlength="255" placeholder="Motivo (opcional)">
-                                        <button type="submit" class="citas-btn-rechazar">
-                                            <i class="fa-solid fa-xmark"></i> Rechazar
-                                        </button>
-                                    </form>
-                                </div>
-                            <?php elseif (!empty($cita['gestionada_por'])): ?>
-                                <p class="citas-gestion">
-                                    <?php echo htmlspecialchars($cita['estado']); ?> por
-                                    <?php echo htmlspecialchars($cita['gestionada_por']); ?>
-                                    <?php if (!empty($cita['motivo_gestion'])): ?>
-                                        &middot; <?php echo htmlspecialchars($cita['motivo_gestion']); ?>
-                                    <?php endif; ?>
-                                </p>
-                            <?php endif; ?>
-                        </div>
-                    <?php endif; ?>
+            <!-- ================= Columna lateral: mini calendario ================= -->
+            <aside class="citas-lateral">
+                <div class="citas-mes-cabecera">
+                    <span><?php echo ucfirst($meses[(int) substr($mes, 5, 2)]) . ' de ' . substr($mes, 0, 4); ?></span>
+                    <span class="citas-mes-flechas">
+                        <a href="<?php echo $urlSemana($fecha, date('Y-m', strtotime($mes . '-01 -1 month'))); ?>"
+                           title="Mes anterior"><i class="fa-solid fa-chevron-left"></i></a>
+                        <a href="<?php echo $urlSemana($fecha, date('Y-m', strtotime($mes . '-01 +1 month'))); ?>"
+                           title="Mes siguiente"><i class="fa-solid fa-chevron-right"></i></a>
+                    </span>
                 </div>
-            <?php endforeach; ?>
+
+                <table class="citas-mini-mes">
+                    <thead>
+                        <tr><?php foreach (['L', 'M', 'X', 'J', 'V', 'S', 'D'] as $inicial): ?>
+                            <th><?php echo $inicial; ?></th>
+                        <?php endforeach; ?></tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($semanasDelMes as $semana): ?>
+                            <tr>
+                                <?php foreach ($semana as $dia):
+                                    $enLaSemanaVista = $dia['fecha'] >= $lunes && $dia['fecha'] <= $domingo;
+                                    $clases = [];
+                                    if ($dia['otro_mes']) { $clases[] = 'otro-mes'; }
+                                    if ($dia['es_hoy'])   { $clases[] = 'es-hoy'; }
+                                    if ($enLaSemanaVista) { $clases[] = 'en-la-semana'; }
+                                ?>
+                                    <td class="<?php echo implode(' ', $clases); ?>">
+                                        <a href="<?php echo $urlSemana($dia['fecha'], substr($dia['fecha'], 0, 7)); ?>">
+                                            <?php echo $dia['numero']; ?>
+                                            <?php if (!empty($puntosPendientes[$dia['fecha']])): ?>
+                                                <span class="citas-punto" title="Citas pendientes"></span>
+                                            <?php endif; ?>
+                                        </a>
+                                    </td>
+                                <?php endforeach; ?>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+
+                <?php if ($pendientes > 0): ?>
+                    <p class="citas-lateral-pendientes">
+                        <i class="fa-solid fa-bell"></i>
+                        <strong><?php echo $pendientes; ?></strong>
+                        <?php echo $pendientes === 1 ? 'cita pendiente' : 'citas pendientes'; ?> de responder
+                    </p>
+                <?php endif; ?>
+
+                <div class="citas-leyenda">
+                    <span><i class="citas-muestra citas-muestra-pendiente"></i> Pendiente</span>
+                    <span><i class="citas-muestra citas-muestra-confirmada"></i> Confirmada</span>
+                    <span><i class="citas-muestra citas-muestra-rechazada"></i> Rechazada</span>
+                </div>
+
+                <p class="citas-horario-nota">
+                    Se atiende de lunes a sábado, de
+                    <?php echo sprintf('%02d:00', CITAS_HORA_INICIO); ?> a
+                    <?php echo sprintf('%02d:00', CITAS_HORA_FIN); ?>.
+                </p>
+            </aside>
+
+            <!-- ================= Calendario de la semana ================= -->
+            <section class="citas-semana">
+
+                <div class="citas-barra">
+                    <a class="citas-flecha" href="<?php echo $urlSemana(date('Y-m-d', strtotime($lunes . ' -7 days')), $mes); ?>"
+                       title="Semana anterior"><i class="fa-solid fa-chevron-left"></i></a>
+                    <a class="citas-flecha" href="<?php echo $urlSemana(date('Y-m-d', strtotime($lunes . ' +7 days')), $mes); ?>"
+                       title="Semana siguiente"><i class="fa-solid fa-chevron-right"></i></a>
+                    <a class="citas-boton-hoy" href="<?php echo $urlSemana(date('Y-m-d'), date('Y-m')); ?>">Hoy</a>
+
+                    <h3 class="citas-titulo-semana"><?php echo $tituloSemana; ?></h3>
+
+                    <form method="GET" class="citas-ir-a">
+                        <input type="date" name="fecha" value="<?php echo htmlspecialchars($fecha); ?>"
+                               onchange="this.form.submit()" title="Ir a una fecha">
+                    </form>
+                </div>
+
+                <!-- La cuadrícula es una sola rejilla CSS: la primera columna son las horas y
+                     las otras siete, los días. Así las líneas de hora cruzan derecho todas las
+                     columnas sin tener que alinear siete listas por separado. -->
+                <div class="citas-rejilla" id="citas-rejilla">
+
+                    <div class="citas-esquina"></div>
+                    <?php foreach ($dias as $dia): ?>
+                        <div class="citas-cabecera-dia <?php echo $dia['es_hoy'] ? 'es-hoy' : ''; ?> <?php echo $dia['habil'] ? '' : 'cerrado'; ?>">
+                            <span class="citas-dia-nombre"><?php echo $dia['nombre']; ?></span>
+                            <a class="citas-dia-numero" href="<?php echo $urlSemana($dia['fecha'], substr($dia['fecha'], 0, 7)); ?>">
+                                <?php echo $dia['numero']; ?>
+                            </a>
+                        </div>
+                    <?php endforeach; ?>
+
+                    <?php foreach ($franjas as $hora): ?>
+                        <div class="citas-hora-etiqueta"><?php echo substr($hora, 0, 5); ?></div>
+
+                        <?php foreach ($dias as $dia):
+                            $cita = $citas[$dia['fecha']][$hora] ?? null;
+                            $clasesCelda = ['citas-celda'];
+                            if (!$dia['habil'])  { $clasesCelda[] = 'cerrada'; }
+                            if ($dia['es_hoy'])  { $clasesCelda[] = 'columna-hoy'; }
+                        ?>
+                            <div class="<?php echo implode(' ', $clasesCelda); ?>">
+                                <?php if ($cita): ?>
+                                    <?php
+                                    // Los datos de la cita viajan en el propio botón: al abrir el
+                                    // detalle no hace falta volver a preguntarle al servidor.
+                                    $datosCita = [
+                                        'id'            => (int) $cita['id_cita'],
+                                        'codigo'        => $cita['codigo'],
+                                        'fecha'         => $cita['fecha_legible'],
+                                        'hora'          => $cita['hora_corta'],
+                                        'tipo'          => $cita['tipo'],
+                                        'producto'      => $cita['producto'],
+                                        'nombre'        => $cita['nombre_solicitante'],
+                                        'empresa'       => $cita['empresa'],
+                                        'telefono'      => $cita['telefono'],
+                                        'placa'         => $cita['placa'] ?? '',
+                                        'observaciones' => $cita['observaciones'] ?? '',
+                                        'estado'        => $cita['estado'],
+                                        'gestion'       => $cita['gestionada_por'] ?? '',
+                                        'motivo'        => $cita['motivo_gestion'] ?? '',
+                                    ];
+                                    ?>
+                                    <button type="button"
+                                            class="citas-bloque citas-estado-<?php echo strtolower($cita['estado']); ?>"
+                                            data-cita="<?php echo htmlspecialchars(json_encode($datosCita, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>">
+                                        <span class="citas-bloque-empresa"><?php echo htmlspecialchars($cita['empresa']); ?></span>
+                                        <span class="citas-bloque-producto"><?php echo htmlspecialchars($cita['producto']); ?></span>
+                                    </button>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endforeach; ?>
+
+                    <!-- Línea de la hora actual. La coloca el JavaScript, que es quien sabe qué
+                         hora es en el equipo de quien mira. -->
+                    <div class="citas-linea-ahora" id="citas-linea-ahora" hidden><span></span></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- ================= Detalle de una cita ================= -->
+    <!--
+        NO usa .modal-overlay del sistema a propósito: hay tres bloques con ese nombre compitiendo
+        entre sí y el que gana trae opacity:0, así que abrirlo mal deja un modal invisible. Esta
+        ventana tiene sus propias clases y se abre agregando .activo.
+    -->
+    <div class="citas-modal" id="citas-modal" hidden>
+        <div class="citas-modal-fondo" data-cerrar></div>
+
+        <div class="citas-modal-caja" role="dialog" aria-modal="true" aria-labelledby="citas-modal-empresa">
+            <button type="button" class="citas-modal-cerrar" data-cerrar title="Cerrar">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <span class="citas-etiqueta-estado" id="citas-modal-estado"></span>
+            <h3 id="citas-modal-empresa"></h3>
+            <p class="citas-modal-cuando" id="citas-modal-cuando"></p>
+
+            <dl class="citas-modal-datos">
+                <dt>Viene a</dt><dd id="citas-modal-tipo"></dd>
+                <dt>Producto</dt><dd id="citas-modal-producto"></dd>
+                <dt>Contacto</dt><dd id="citas-modal-contacto"></dd>
+                <dt>Placa</dt><dd id="citas-modal-placa"></dd>
+                <dt>Código</dt><dd id="citas-modal-codigo"></dd>
+            </dl>
+
+            <p class="citas-observaciones" id="citas-modal-observaciones" hidden></p>
+            <p class="citas-gestion" id="citas-modal-gestion" hidden></p>
+
+            <div class="citas-modal-acciones" id="citas-modal-acciones" hidden>
+                <form method="POST" action="<?php echo BASE_URL; ?>/modules/citas/controller_citas.php?accion=gestionar">
+                    <?php campoCSRF(); ?>
+                    <input type="hidden" name="id_cita" id="citas-confirmar-id">
+                    <input type="hidden" name="fecha" value="<?php echo htmlspecialchars($fecha); ?>">
+                    <input type="hidden" name="estado" value="Confirmada">
+                    <button type="submit" class="citas-btn-confirmar">
+                        <i class="fa-solid fa-check"></i> Confirmar
+                    </button>
+                </form>
+
+                <form method="POST" action="<?php echo BASE_URL; ?>/modules/citas/controller_citas.php?accion=gestionar"
+                      class="citas-form-rechazo">
+                    <?php campoCSRF(); ?>
+                    <input type="hidden" name="id_cita" id="citas-rechazar-id">
+                    <input type="hidden" name="fecha" value="<?php echo htmlspecialchars($fecha); ?>">
+                    <input type="hidden" name="estado" value="Rechazada">
+                    <input type="text" name="motivo" maxlength="255" placeholder="Motivo (opcional)">
+                    <button type="submit" class="citas-btn-rechazar">
+                        <i class="fa-solid fa-xmark"></i> Rechazar
+                    </button>
+                </form>
+            </div>
         </div>
     </div>
 
     <script>
         const BASE_URL = '<?php echo BASE_URL; ?>';
-        const CITAS_FECHA = '<?php echo $fecha; ?>';
+        const CITAS_LUNES = '<?php echo $lunes; ?>';
+        const CITAS_HORA_INICIO = <?php echo CITAS_HORA_INICIO; ?>;
+        const CITAS_HORA_FIN = <?php echo CITAS_HORA_FIN; ?>;
     </script>
     <script src="<?php echo BASE_URL; ?>/modules/citas/layout/scripts_citas.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/citas/layout/scripts_citas.js'); ?>"></script>
 
