@@ -288,6 +288,24 @@ function obtenerCita($pdo, $idCita) {
     }
 }
 
+// Deja un código como está guardado en la base, o devuelve null si no tiene la forma de un
+// código de cita.
+//
+// Hace falta porque el código se escribe a mano desde un papel o una foto: en minúscula, sin
+// el "C-", o con los espacios que dejó el copiar y pegar. Todas esas formas son el mismo
+// código, y tanto el proveedor que consulta como quien lo busca en la agenda interna tienen
+// que encontrar lo mismo escribiéndolo distinto.
+//
+// Validar la forma acá tiene un segundo efecto: una cadena rara ni siquiera llega a la base.
+function normalizarCodigoDeCita($codigo) {
+    $codigo = strtoupper(trim((string) $codigo));
+    $codigo = str_replace([' ', '.'], '', $codigo);
+    if ($codigo !== '' && !str_starts_with($codigo, 'C-')) {
+        $codigo = 'C-' . $codigo;
+    }
+
+    return preg_match('/^C-[A-Z0-9]{6}$/', $codigo) === 1 ? $codigo : null;
+}
 // Busca una cita por su código, para que el proveedor pueda consultar en qué quedó.
 //
 // DEVUELVE SOLO LO QUE ESA PERSONA YA SABE, más la respuesta de la bodega. El código es la
@@ -298,14 +316,8 @@ function obtenerCita($pdo, $idCita) {
 // El código se normaliza porque la gente lo va a escribir a mano desde un papel: sin espacios,
 // en mayúsculas, y agregando el "C-" si lo omitió.
 function obtenerCitaPorCodigo($pdo, $codigo) {
-    $codigo = strtoupper(trim((string) $codigo));
-    $codigo = str_replace([' ', '.'], '', $codigo);
-    if ($codigo !== '' && !str_starts_with($codigo, 'C-')) {
-        $codigo = 'C-' . $codigo;
-    }
-
-    // Se valida la forma antes de consultar: así una cadena rara ni siquiera llega a la base.
-    if (preg_match('/^C-[A-Z0-9]{6}$/', $codigo) !== 1) {
+    $codigo = normalizarCodigoDeCita($codigo);
+    if ($codigo === null) {
         return null;
     }
 
@@ -326,6 +338,35 @@ function obtenerCitaPorCodigo($pdo, $codigo) {
     }
 }
 
+// El mismo código, pero visto desde adentro: acá sí se devuelve la cita completa, porque quien
+// pregunta ya entró al sistema con su usuario.
+//
+// Sirve para el buscador de la agenda. Encuentra la cita ESTÉ COMO ESTÉ —pendiente, confirmada,
+// rechazada o cancelada— y esa es la gracia: una cita rechazada libera su franja, así que puede
+// haber otra encima de ella en la cuadrícula y entonces no se ve por ningún lado. Buscándola por
+// el código aparece igual.
+function buscarCitaPorCodigo($pdo, $codigo) {
+    $codigo = normalizarCodigoDeCita($codigo);
+    if ($codigo === null) {
+        return null;
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT c.*, TIME_FORMAT(c.hora, '%H:%i') AS hora_corta,
+                    DATE_FORMAT(c.fecha, '%d/%m/%Y') AS fecha_legible,
+                    COALESCE(u.nombreCompleto, u.nombre_usuario) AS gestionada_por
+             FROM citas c
+             LEFT JOIN usuarios u ON u.id_usuario = c.id_usuario_gestion
+             WHERE c.codigo = :codigo"
+        );
+        $stmt->execute([':codigo' => $codigo]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (PDOException $e) {
+        error_log('Error en buscarCitaPorCodigo: ' . $e->getMessage());
+        return null;
+    }
+}
 // Citas de un día, en orden de hora, con cualquier estado (la agenda interna también quiere
 // ver las rechazadas del día).
 function obtenerCitasDelDia($pdo, $fecha) {

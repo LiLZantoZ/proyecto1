@@ -18,7 +18,15 @@ require_once __DIR__ . '/../model_citas.php';
 
 requierePermiso('modulo_citas', BASE_URL . '/public/login.php');
 
+// Buscador por código. Se resuelve ANTES que la semana porque, si encuentra algo, la agenda
+// tiene que abrirse en la semana de esa cita y no en la que pidió la URL.
+$codigoBuscado = trim($_GET['codigo'] ?? '');
+$citaBuscada   = $codigoBuscado !== '' ? buscarCitaPorCodigo($pdo, $codigoBuscado) : null;
+
 $fecha = trim($_GET['fecha'] ?? '');
+if ($citaBuscada) {
+    $fecha = $citaBuscada['fecha'];
+}
 if (!esFechaDeCitaValida($fecha)) {
     $fecha = date('Y-m-d');
 }
@@ -54,6 +62,26 @@ $tituloSemana = $mesLunes === $mesDomingo
 
 $urlSemana = fn($f, $m = null) => BASE_URL . '/modules/citas/views/citas.php?fecha=' . $f
     . ($m ? '&mes=' . $m : '');
+
+// Los datos que viajan al detalle. Se arman acá y no dentro de la cuadrícula porque los usan
+// dos caminos —el bloque que se toca y el resultado del buscador— y una ficha que se llenara
+// distinto según por dónde se abrió sería un error imposible de ver leyendo.
+$fichaDeCita = fn($cita) => [
+    'id'            => (int) $cita['id_cita'],
+    'codigo'        => $cita['codigo'],
+    'fecha'         => $cita['fecha_legible'],
+    'hora'          => $cita['hora_corta'],
+    'tipo'          => $cita['tipo'],
+    'producto'      => $cita['producto'],
+    'nombre'        => $cita['nombre_solicitante'],
+    'empresa'       => $cita['empresa'],
+    'telefono'      => $cita['telefono'],
+    'placa'         => $cita['placa'] ?? '',
+    'observaciones' => $cita['observaciones'] ?? '',
+    'estado'        => $cita['estado'],
+    'gestion'       => $cita['gestionada_por'] ?? '',
+    'motivo'        => $cita['motivo_gestion'] ?? '',
+];
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
@@ -93,6 +121,42 @@ $imagenRuta    = rutaImagenPerfil($imagenBD);
 
             <!-- ================= Columna lateral: mini calendario ================= -->
             <aside class="citas-lateral">
+
+                <!-- ================= Buscador por código =================
+                     Encuentra la cita en cualquier estado, y por eso existe: una rechazada
+                     libera su franja, así que puede quedar tapada en la cuadrícula por la que
+                     tomó su lugar. Por el código aparece igual.
+
+                     No abre una pantalla aparte: salta a la semana de la cita y le abre la
+                     misma ficha de siempre, con los mismos botones de responder. -->
+                <form method="GET" class="citas-buscador">
+                    <label for="citas-buscar-codigo">Buscar por código</label>
+                    <div class="citas-buscador-fila">
+                        <input type="text" id="citas-buscar-codigo" name="codigo" maxlength="12"
+                               placeholder="C-AB12CD" autocomplete="off"
+                               value="<?php echo htmlspecialchars($codigoBuscado); ?>">
+                        <button type="submit" title="Buscar esta cita">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </button>
+                    </div>
+                </form>
+
+                <?php if ($codigoBuscado !== '' && !$citaBuscada): ?>
+                    <p class="citas-buscador-aviso citas-buscador-nada">
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        No hay ninguna cita con el código
+                        <strong><?php echo htmlspecialchars($codigoBuscado); ?></strong>.
+                    </p>
+                <?php elseif ($citaBuscada): ?>
+                    <p class="citas-buscador-aviso citas-buscador-hallada">
+                        <i class="fa-solid fa-location-crosshairs"></i>
+                        <strong><?php echo htmlspecialchars($citaBuscada['codigo']); ?></strong> ·
+                        <?php echo htmlspecialchars($citaBuscada['estado']); ?> ·
+                        <?php echo htmlspecialchars($citaBuscada['fecha_legible']); ?>
+                        <a href="<?php echo $urlSemana(date('Y-m-d'), date('Y-m')); ?>">Quitar la búsqueda</a>
+                    </p>
+                <?php endif; ?>
+
                 <div class="citas-mes-cabecera">
                     <span><?php echo ucfirst($meses[(int) substr($mes, 5, 2)]) . ' de ' . substr($mes, 0, 4); ?></span>
                     <span class="citas-mes-flechas">
@@ -201,25 +265,11 @@ $imagenRuta    = rutaImagenPerfil($imagenBD);
                                     <?php
                                     // Los datos de la cita viajan en el propio botón: al abrir el
                                     // detalle no hace falta volver a preguntarle al servidor.
-                                    $datosCita = [
-                                        'id'            => (int) $cita['id_cita'],
-                                        'codigo'        => $cita['codigo'],
-                                        'fecha'         => $cita['fecha_legible'],
-                                        'hora'          => $cita['hora_corta'],
-                                        'tipo'          => $cita['tipo'],
-                                        'producto'      => $cita['producto'],
-                                        'nombre'        => $cita['nombre_solicitante'],
-                                        'empresa'       => $cita['empresa'],
-                                        'telefono'      => $cita['telefono'],
-                                        'placa'         => $cita['placa'] ?? '',
-                                        'observaciones' => $cita['observaciones'] ?? '',
-                                        'estado'        => $cita['estado'],
-                                        'gestion'       => $cita['gestionada_por'] ?? '',
-                                        'motivo'        => $cita['motivo_gestion'] ?? '',
-                                    ];
+                                    $datosCita = $fichaDeCita($cita);
+                                    $esLaBuscada = $citaBuscada && (int) $citaBuscada['id_cita'] === $datosCita['id'];
                                     ?>
                                     <button type="button"
-                                            class="citas-bloque citas-estado-<?php echo strtolower($cita['estado']); ?>"
+                                            class="citas-bloque citas-estado-<?php echo strtolower($cita['estado']); ?><?php echo $esLaBuscada ? ' citas-bloque-buscado' : ''; ?>"
                                             data-cita="<?php echo htmlspecialchars(json_encode($datosCita, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>">
                                         <span class="citas-bloque-empresa"><?php echo htmlspecialchars($cita['empresa']); ?></span>
                                         <span class="citas-bloque-producto"><?php echo htmlspecialchars($cita['producto']); ?></span>
@@ -236,6 +286,14 @@ $imagenRuta    = rutaImagenPerfil($imagenBD);
             </section>
         </div>
     </div>
+
+    <?php if ($citaBuscada): ?>
+        <!-- La ficha se abre sola al cargar: quien buscó un código quiere ver esa cita, no
+             tener que encontrarla otra vez en la cuadrícula. Y si está tapada por otra que
+             tomó su franja, este es el único camino que la muestra. -->
+        <span id="citas-buscada" hidden
+              data-cita="<?php echo htmlspecialchars(json_encode($fichaDeCita($citaBuscada), JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"></span>
+    <?php endif; ?>
 
     <!-- ================= Detalle de una cita ================= -->
     <!--
