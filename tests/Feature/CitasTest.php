@@ -633,4 +633,30 @@ final class CitasTest extends TestCase {
             "SELECT estado FROM citas WHERE id_cita = {$idCita}")->fetchColumn(),
             'Confirmar es el caso normal y no tiene por qué pedir explicación');
     }
+
+    // El enlace a la consulta tiene que estar en LAS DOS vistas de la pantalla de agendar: el
+    // formulario y la confirmación. Quien vuelve días después a ver en qué quedó su cita entra
+    // por acá, y si solo estuviera en una de las dos se toparía con la que no lo trae según lo
+    // que el navegador le haya guardado.
+    public function test_el_enlace_a_la_consulta_sale_siempre(): void {
+        $fecha = $this->diaHabilEn(47);
+
+        $externo = new HttpClient();
+        $formulario = $externo->get('/public/agendar_cita.php');
+        $this->assertStringContainsString('Consulta con tu código', $formulario->body,
+            'El formulario tiene que ofrecer la consulta');
+
+        $csrf = $formulario->extraerCampoOculto('csrf_token');
+        $confirmacion = $externo->post('/public/agendar_cita.php',
+            $this->datosDeCita($fecha, '09:00') + ['csrf_token' => $csrf]);
+
+        $this->assertStringContainsString('Consulta con tu código', $confirmacion->body,
+            'La confirmación también tiene que ofrecer la consulta');
+
+        // Y ahí ya sabemos el código, así que el enlace lo lleva puesto: no hay que copiarlo.
+        preg_match('/class="cita-codigo">(C-[A-Z0-9]{6})</', $confirmacion->body, $m);
+        $this->assertNotEmpty($m, 'No se pudo leer el código de la confirmación');
+        $this->assertStringContainsString('estado_cita.php?codigo=' . $m[1], $confirmacion->body,
+            'Recién agendada ya sabemos el código: el enlace tiene que ir resuelto');
+    }
 }
