@@ -135,34 +135,6 @@ function valorCampo($datos, $campo) {
     <!-- ===================== Cuerpo (columna derecha) ===================== -->
     <div class="cita-cuerpo">
 
-        <?php
-        // Las dos reglas de operación. Se arman una sola vez y se muestran en los DOS momentos
-        // que importan: antes de agendar, para que nadie reserve sin saberlas, y en la pantalla
-        // de confirmación, que es la que el conductor guarda o fotografía para el día del viaje.
-        $avisosOperacion = function () { ?>
-            <section class="cita-avisos" role="alert">
-                <h2><i class="fa-solid fa-triangle-exclamation"></i> Antes de venir, dos cosas importantes</h2>
-
-                <div class="cita-aviso">
-                    <i class="fa-solid fa-route"></i>
-                    <div>
-                        <strong>Primero Bello, después Nutrium.</strong>
-                        Si también tienes descargue pendiente en <strong>Bello</strong>, descarga allá
-                        primero y luego ven acá. Un vehículo que todavía trae producto para Bello no se
-                        recibe en Nutrium.
-                    </div>
-                </div>
-
-                <div class="cita-aviso">
-                    <i class="fa-solid fa-ban"></i>
-                    <div>
-                        <strong>El producto tiene que estar libre para descargar.</strong>
-                        No se recibe la carga si dentro del vehículo hay producto —u otra cosa— que
-                        estorbe el descargue de lo que traes para Nutrium.
-                    </div>
-                </div>
-            </section>
-        <?php }; ?>
 
         <?php if ($citaCreada): ?>
 
@@ -189,9 +161,15 @@ function valorCampo($datos, $campo) {
                 <p class="cita-aviso-pendiente">
                     <i class="fa-solid fa-hourglass-half"></i>
                     La bodega ya recibió el aviso y va a confirmar tu cita.
+                    Con tu código puedes consultar acá mismo si te la aprobaron.
                 </p>
 
-                <?php $avisosOperacion(); ?>
+                <a href="<?php echo BASE_URL; ?>/public/estado_cita.php?codigo=<?php echo urlencode($citaCreada['codigo']); ?>"
+                   class="cita-boton cita-boton-estado">
+                    <i class="fa-solid fa-magnifying-glass"></i> Consultar el estado de mi cita
+                </a>
+
+                <?php echo vista('citas.avisos-operacion'); ?>
 
                 <a href="<?php echo BASE_URL; ?>/public/agendar_cita.php" class="cita-boton-secundario">
                     <i class="fa-solid fa-plus"></i> Agendar otra cita
@@ -200,7 +178,13 @@ function valorCampo($datos, $campo) {
 
         <?php else: ?>
 
-            <?php $avisosOperacion(); ?>
+            <?php echo vista('citas.avisos-operacion'); ?>
+
+            <p class="cita-consulta-enlace">
+                <i class="fa-regular fa-circle-question"></i>
+                ¿Ya agendaste y quieres saber si te la confirmaron?
+                <a href="<?php echo BASE_URL; ?>/public/estado_cita.php">Consulta con tu código</a>.
+            </p>
 
             <form method="POST" class="cita-formulario" id="formulario-cita" novalidate>
                 <?php campoCSRF(); ?>

@@ -266,24 +266,35 @@ $imagenRuta    = rutaImagenPerfil($imagenBD);
             <p class="citas-observaciones" id="citas-modal-observaciones" hidden></p>
             <p class="citas-gestion" id="citas-modal-gestion" hidden></p>
 
+            <!--
+                Lo que se escriba acá LO LEE EL PROVEEDOR en public/estado_cita.php, no es una
+                nota interna. Por eso el rechazo pide motivo obligatorio: sin él la persona ve
+                que le negaron la cita y no sabe si puede pedir otra hora o si el problema es
+                otro. La nota al confirmar sí es opcional; sirve para instrucciones ("entra por
+                el muelle 2").
+            -->
             <div class="citas-modal-acciones" id="citas-modal-acciones" hidden>
-                <form method="POST" action="<?php echo BASE_URL; ?>/modules/citas/controller_citas.php?accion=gestionar">
+                <form method="POST" action="<?php echo BASE_URL; ?>/modules/citas/controller_citas.php?accion=gestionar"
+                      class="citas-form-gestion">
                     <?php campoCSRF(); ?>
                     <input type="hidden" name="id_cita" id="citas-confirmar-id">
                     <input type="hidden" name="fecha" value="<?php echo htmlspecialchars($fecha); ?>">
                     <input type="hidden" name="estado" value="Confirmada">
+                    <input type="text" name="motivo" maxlength="255"
+                           placeholder="Indicación para el proveedor (opcional)">
                     <button type="submit" class="citas-btn-confirmar">
                         <i class="fa-solid fa-check"></i> Confirmar
                     </button>
                 </form>
 
                 <form method="POST" action="<?php echo BASE_URL; ?>/modules/citas/controller_citas.php?accion=gestionar"
-                      class="citas-form-rechazo">
+                      class="citas-form-gestion">
                     <?php campoCSRF(); ?>
                     <input type="hidden" name="id_cita" id="citas-rechazar-id">
                     <input type="hidden" name="fecha" value="<?php echo htmlspecialchars($fecha); ?>">
                     <input type="hidden" name="estado" value="Rechazada">
-                    <input type="text" name="motivo" maxlength="255" placeholder="Motivo (opcional)">
+                    <input type="text" name="motivo" maxlength="255" required
+                           placeholder="¿Por qué? El proveedor lo va a leer">
                     <button type="submit" class="citas-btn-rechazar">
                         <i class="fa-solid fa-xmark"></i> Rechazar
                     </button>

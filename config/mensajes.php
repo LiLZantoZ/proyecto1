@@ -65,6 +65,7 @@ function catalogoMensajesSistema() {
             'archivo_mes_fallo'         => 'No se pudo generar el archivo de ese mes. Inténtalo de nuevo; si sigue igual, avisa al administrador.',
             'mes_en_curso'              => 'Ese mes todavía no terminó, así que no se puede archivar: le siguen entrando acciones.',
             'cita_ya_gestionada'        => 'Esa cita ya fue respondida por otra persona. Actualiza la agenda para ver cómo quedó.',
+            'cita_motivo_requerido'     => 'Para rechazar una cita hay que escribir el motivo: es lo que el proveedor va a leer cuando consulte su código.',
         ],
         'exito' => [
             'creado'                 => 'Registro creado correctamente.',
