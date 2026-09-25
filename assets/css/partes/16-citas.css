@@ -1004,7 +1004,11 @@
 
 .citas-mini-mes td.es-hoy .citas-punto { background: #fff; }
 
+/* El contador de pendientes es un enlace, no un cartel: lleva a la primera cita sin responder.
+   Se ve que se puede tocar por el segundo renglón, que dice a dónde va y cuándo es esa cita —un
+   recuadro que solo cambia de color al pasar por encima no avisa a nadie que es un botón. */
 .citas-lateral-pendientes {
+    display: block;
     margin: 16px 0 0;
     background: #fff8e6;
     border: 1px solid #f0c36d;
@@ -1012,7 +1016,37 @@
     border-radius: var(--radio-chico, 8px);
     padding: 10px 12px;
     font-size: 13px;
+    text-decoration: none;
+    transition: background 0.15s ease, border-color 0.15s ease;
 }
+
+.citas-lateral-pendientes:hover {
+    background: #fdf1d4;
+    border-color: #e0ab44;
+}
+
+.citas-lateral-pendientes:focus-visible {
+    outline: 2px solid #c9871a;
+    outline-offset: 1px;
+}
+
+.citas-pendientes-linea { display: block; }
+
+.citas-pendientes-ir {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid #f0dcae;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #8a6a2a;
+}
+
+.citas-pendientes-ir i { margin-left: auto; font-size: 10px; }
+
+.citas-lateral-pendientes:hover .citas-pendientes-ir i { transform: translateX(2px); }
 
 .citas-leyenda-titulo {
     margin: 18px 0 8px;

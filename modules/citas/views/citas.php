@@ -37,6 +37,9 @@ $dias    = diasDeLaSemana($lunes);
 $citas   = citasDeLaSemana($pdo, $lunes);
 $franjas = franjasDeCitas();
 $pendientes = contarCitasPendientes($pdo);
+// A dónde lleva ese contador al tocarlo. Sale de la misma consulta filtrada, así que
+// el número y el destino no se pueden desincronizar.
+$proximaPendiente = $pendientes > 0 ? proximaCitaPendiente($pdo) : null;
 
 // Mini calendario: el mes que se está mirando, o el del parámetro si alguien navegó por meses
 $mes = preg_match('/^\d{4}-\d{2}$/', $_GET['mes'] ?? '') === 1 ? $_GET['mes'] : substr($fecha, 0, 7);
@@ -200,12 +203,23 @@ $imagenRuta    = rutaImagenPerfil($imagenBD);
                     </tbody>
                 </table>
 
-                <?php if ($pendientes > 0): ?>
-                    <p class="citas-lateral-pendientes">
-                        <i class="fa-solid fa-bell"></i>
-                        <strong><?php echo $pendientes; ?></strong>
-                        <?php echo $pendientes === 1 ? 'cita pendiente' : 'citas pendientes'; ?> de responder
-                    </p>
+                <?php if ($pendientes > 0 && $proximaPendiente): ?>
+                    <!-- El contador lleva a la primera cita sin responder, con la ficha abierta.
+                         Responderla y volver a tocarlo lleva a la siguiente: la fila se recorre
+                         desde acá hasta que el contador desaparece. -->
+                    <a class="citas-lateral-pendientes"
+                       href="<?php echo BASE_URL; ?>/modules/citas/views/citas.php?codigo=<?php echo urlencode($proximaPendiente['codigo']); ?>">
+                        <span class="citas-pendientes-linea">
+                            <i class="fa-solid fa-bell"></i>
+                            <strong><?php echo $pendientes; ?></strong>
+                            <?php echo $pendientes === 1 ? 'cita pendiente' : 'citas pendientes'; ?> de responder
+                        </span>
+                        <span class="citas-pendientes-ir">
+                            <?php echo $pendientes === 1 ? 'Responderla' : 'Responder la más próxima'; ?>
+                            (<?php echo htmlspecialchars($proximaPendiente['dia_corto'] . ' · ' . $proximaPendiente['hora_corta']); ?>)
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </span>
+                    </a>
                 <?php endif; ?>
 
                 <!-- ================= Leyenda desplegable =================

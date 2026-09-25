@@ -58,6 +58,28 @@ final class CitasTest extends TestCase {
         return $fecha;
     }
 
+    // Una franja de ese día que no esté tomada.
+    //
+    // Hace falta porque diaHabilEn() puede devolver la MISMA fecha para dos números seguidos:
+    // salta el domingo, así que +41 y +42 dan lo mismo cuando el 41 cae domingo. Con la hora
+    // fija, esas dos pruebas chocarían contra el índice único y la segunda fallaría por un
+    // motivo que no es suyo — y solo algunos días del mes, que es la peor forma de fallar.
+    private function horaLibre(string $fecha): string {
+        $tomadas = $this->pdo->prepare(
+            "SELECT hora FROM citas WHERE fecha = :fecha AND activo = 1"
+        );
+        $tomadas->execute([':fecha' => $fecha]);
+        $ocupadas = $tomadas->fetchAll(PDO::FETCH_COLUMN);
+
+        foreach (franjasDeCitas() as $hora) {
+            if (!in_array($hora, $ocupadas, true)) {
+                return substr($hora, 0, 5);
+            }
+        }
+
+        $this->fail("No queda ninguna franja libre el {$fecha}");
+    }
+
     private function datosDeCita(string $fecha, string $hora, array $cambios = []): array {
         return array_merge([
             'fecha'              => $fecha,
@@ -491,7 +513,7 @@ final class CitasTest extends TestCase {
 
     public function test_el_proveedor_ve_el_rechazo_y_el_motivo_con_su_codigo(): void {
         $fecha = $this->diaHabilEn(41);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
         $codigo = $cita['cita']['codigo'];
 
         gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], 'Rechazada',
@@ -509,7 +531,7 @@ final class CitasTest extends TestCase {
 
     public function test_el_proveedor_ve_la_confirmacion_y_la_nota_de_la_bodega(): void {
         $fecha = $this->diaHabilEn(42);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
         $codigo = $cita['cita']['codigo'];
 
         gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], 'Confirmada',
@@ -529,7 +551,7 @@ final class CitasTest extends TestCase {
     // espacios que le dejó el copiar y pegar. Todas esas formas son el mismo código.
     public function test_el_codigo_se_reconoce_escrito_de_cualquier_forma(): void {
         $fecha = $this->diaHabilEn(43);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
         $codigo = $cita['cita']['codigo'];          // C-XXXXXX
         $sinPrefijo = substr($codigo, 2);
 
@@ -568,7 +590,7 @@ final class CitasTest extends TestCase {
     // persona no haya escrito ella misma al agendar.
     public function test_la_consulta_no_publica_datos_internos(): void {
         $fecha = $this->diaHabilEn(44);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00', [
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha), [
             'telefono'      => '3009998877',
             'observaciones' => 'test_auto_citas nota privada del solicitante',
         ]), '10.0.0.1');
@@ -594,7 +616,7 @@ final class CitasTest extends TestCase {
 
     public function test_no_se_puede_rechazar_una_cita_sin_explicar_por_que(): void {
         $fecha = $this->diaHabilEn(45);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
         $idCita = (int) $cita['cita']['id_cita'];
 
         $csrf = $this->interno->get('/modules/citas/views/citas.php?fecha=' . $fecha)
@@ -615,7 +637,7 @@ final class CitasTest extends TestCase {
 
     public function test_confirmar_no_exige_motivo(): void {
         $fecha = $this->diaHabilEn(46);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
         $idCita = (int) $cita['cita']['id_cita'];
 
         $csrf = $this->interno->get('/modules/citas/views/citas.php?fecha=' . $fecha)
@@ -648,7 +670,7 @@ final class CitasTest extends TestCase {
 
         $csrf = $formulario->extraerCampoOculto('csrf_token');
         $confirmacion = $externo->post('/public/agendar_cita.php',
-            $this->datosDeCita($fecha, '09:00') + ['csrf_token' => $csrf]);
+            $this->datosDeCita($fecha, $this->horaLibre($fecha)) + ['csrf_token' => $csrf]);
 
         $this->assertStringContainsString('Consulta con tu código', $confirmacion->body,
             'La confirmación también tiene que ofrecer la consulta');
@@ -671,7 +693,7 @@ final class CitasTest extends TestCase {
 
         foreach ($estados as $estado => $dias) {
             $fecha = $this->diaHabilEn($dias);
-            $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+            $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
             $codigo = $cita['cita']['codigo'];
 
             if ($estado !== 'Pendiente') {
@@ -697,19 +719,23 @@ final class CitasTest extends TestCase {
     // el código.
     public function test_encuentra_una_cita_rechazada_aunque_otra_le_haya_tomado_la_franja(): void {
         $fecha = $this->diaHabilEn(52);
+        // La hora se fija en una variable porque las DOS citas tienen que caer en la misma
+        // franja: es el choque que la prueba necesita provocar.
+        $hora = $this->horaLibre($fecha);
 
-        $primera = crearCita($this->pdo, $this->datosDeCita($fecha, '10:00'), '10.0.0.1');
+        $primera = crearCita($this->pdo, $this->datosDeCita($fecha, $hora), '10.0.0.1');
+        $this->assertTrue($primera['exito']);
         $codigoRechazado = $primera['cita']['codigo'];
         gestionarCita($this->pdo, (int) $primera['cita']['id_cita'], 'Rechazada',
             $this->admin['id_usuario'], 'Ese día no hay muelle');
 
-        $segunda = crearCita($this->pdo, $this->datosDeCita($fecha, '10:00', [
+        $segunda = crearCita($this->pdo, $this->datosDeCita($fecha, $hora, [
             'nombre_solicitante' => 'Quien Aprovecha',
         ]), '10.0.0.3');
         $this->assertTrue($segunda['exito'], 'La franja liberada tenía que poder reservarse');
 
         // La cuadrícula de esa semana muestra la nueva, no la rechazada
-        $celda = citasDeLaSemana($this->pdo, lunesDeLaSemana($fecha))[$fecha]['10:00:00'];
+        $celda = citasDeLaSemana($this->pdo, lunesDeLaSemana($fecha))[$fecha][$hora . ':00'];
         $this->assertSame($segunda['cita']['codigo'], $celda['codigo'],
             'En la celda tiene que verse la cita vigente');
 
@@ -725,7 +751,7 @@ final class CitasTest extends TestCase {
     // sobre una semana que no tiene nada que ver con lo que se está mirando.
     public function test_buscar_salta_a_la_semana_de_la_cita(): void {
         $fecha = $this->diaHabilEn(53);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
 
         $r = $this->interno->get('/modules/citas/views/citas.php?codigo=' . urlencode($cita['cita']['codigo']));
 
@@ -765,7 +791,7 @@ final class CitasTest extends TestCase {
         }
 
         $fecha = $this->diaHabilEn(54);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00', [
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha), [
             'telefono' => '3005554433',
         ]), '10.0.0.1');
 
@@ -793,9 +819,9 @@ final class CitasTest extends TestCase {
         $fecha = $this->diaHabilEn(55);
         $mes = substr($fecha, 0, 7);
 
-        $pendiente = crearCita($this->pdo, $this->datosDeCita($fecha, '07:00'), '10.0.0.1');
-        $confirmada = crearCita($this->pdo, $this->datosDeCita($fecha, '11:00'), '10.0.0.1');
-        $rechazada = crearCita($this->pdo, $this->datosDeCita($fecha, '12:00'), '10.0.0.1');
+        $pendiente = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
+        $confirmada = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
+        $rechazada = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
 
         gestionarCita($this->pdo, (int) $confirmada['cita']['id_cita'], 'Confirmada', $this->admin['id_usuario']);
         gestionarCita($this->pdo, (int) $rechazada['cita']['id_cita'], 'Rechazada',
@@ -818,7 +844,7 @@ final class CitasTest extends TestCase {
     // lo note.
     public function test_una_cita_cancelada_aparece_junto_a_las_rechazadas(): void {
         $fecha = $this->diaHabilEn(56);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
         gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], 'Cancelada',
             $this->admin['id_usuario'], 'la canceló el proveedor');
 
@@ -832,7 +858,7 @@ final class CitasTest extends TestCase {
     // descuido: sin techo crecería hasta volverse inútil, y el rótulo de la pantalla lo dice.
     public function test_la_leyenda_solo_trae_las_citas_del_mes_pedido(): void {
         $fecha = $this->diaHabilEn(57);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
 
         $otroMes = date('Y-m', strtotime(substr($fecha, 0, 7) . '-01 +2 months'));
         $listas = codigosDelMesPorEstado($this->pdo, $otroMes);
@@ -861,7 +887,7 @@ final class CitasTest extends TestCase {
     // separaran, habría dos formas de abrir una cita comportándose distinto.
     public function test_la_leyenda_enlaza_cada_codigo_a_su_cita(): void {
         $fecha = $this->diaHabilEn(58);
-        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
         $codigo = $cita['cita']['codigo'];
 
         $r = $this->interno->get('/modules/citas/views/citas.php?fecha=' . $fecha
@@ -878,5 +904,125 @@ final class CitasTest extends TestCase {
             'Tocar un código de la leyenda tiene que abrir la ficha de esa cita');
         $this->assertStringContainsString("CITAS_LUNES = '" . lunesDeLaSemana($fecha) . "'", $salto->body,
             'Y dejar la agenda en la semana donde cayó');
+    }
+
+
+    // ---------------------------------------------------------------------
+    // El contador de pendientes lleva a la cita
+    // ---------------------------------------------------------------------
+    // Estas pruebas miran la agenda ENTERA, no solo las citas que crean: el contador de la
+    // pantalla también las cuenta todas, y comprobarlo sobre un subconjunto dejaría pasar
+    // justamente el error que importa.
+
+    // El destino es la cita que llega antes. Se comprueba contra el mínimo real de la tabla y no
+    // contra las dos citas que crea la prueba, porque la agenda puede tener otras más tempranas
+    // y entonces la respuesta correcta es una de ellas.
+    public function test_el_contador_apunta_a_la_pendiente_mas_temprana(): void {
+        // Creada al revés a propósito: si ordenara por cuándo se pidió en vez de por cuándo
+        // llega, el mínimo de la tabla y lo que devuelve dejarían de coincidir.
+        $lejos = $this->diaHabilEn(36);
+        $cerca = $this->diaHabilEn(38);
+        $this->assertTrue(crearCita($this->pdo, $this->datosDeCita($lejos, $this->horaLibre($lejos)), '10.0.0.1')['exito']);
+        $this->assertTrue(crearCita($this->pdo, $this->datosDeCita($cerca, $this->horaLibre($cerca)), '10.0.0.1')['exito']);
+
+        $proxima = proximaCitaPendiente($this->pdo);
+        $this->assertNotNull($proxima);
+
+        $masTemprana = $this->pdo->query(
+            "SELECT MIN(CONCAT(fecha, ' ', hora)) FROM citas
+             WHERE estado = 'Pendiente' AND fecha >= CURDATE()"
+        )->fetchColumn();
+
+        $this->assertSame($masTemprana, $proxima['fecha'] . ' ' . $proxima['hora'],
+            'El contador tiene que llevar al camión que está por llegar, no a otro');
+    }
+
+    // EL NÚMERO Y EL DESTINO TIENEN QUE MIRAR LO MISMO. Si contara unas citas y llevara a otras,
+    // diría "3 pendientes" y el clic caería en una cuarta que no está en esa cuenta — o en
+    // ninguna, y el contador sería un botón muerto.
+    public function test_el_contador_solo_apunta_a_citas_que_esta_contando(): void {
+        $fecha = $this->diaHabilEn(26);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
+        $this->assertTrue($cita['exito']);
+        gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], 'Confirmada', $this->admin['id_usuario']);
+
+        // Una cita pendiente cuya fecha YA PASÓ: nadie la respondió y el día llegó igual. El
+        // contador no la cuenta —filtra por fecha >= hoy— así que tampoco puede ser el destino,
+        // o el número y el clic dejarían de hablar de lo mismo.
+        //
+        // Se inserta a mano porque crearCita() rechaza las fechas pasadas, con razón: esta
+        // situación no se llega agendando, se llega dejando pasar el tiempo.
+        $ayer = date('Y-m-d', strtotime('-1 day'));
+        $vencida = $this->pdo->prepare(
+            "INSERT INTO citas (codigo, fecha, hora, tipo, producto, nombre_solicitante,
+                                empresa, telefono, placa, estado, activo, ip_solicitante)
+             VALUES (:codigo, :fecha, '07:00:00', 'Descargar', 'carga que nadie respondió',
+                     'Nadie Respondio', :empresa, '3001112233', 'ZZZ999', 'Pendiente', 1, '10.0.0.9')"
+        );
+        $codigoVencido = 'C-VENC01';
+        $vencida->execute([
+            ':codigo'  => $codigoVencido,
+            ':fecha'   => $ayer,
+            ':empresa' => self::MARCA . ' Vencida',
+        ]);
+
+        $proxima = proximaCitaPendiente($this->pdo);
+        if ($proxima !== null) {
+            $this->assertNotSame($cita['cita']['codigo'], $proxima['codigo'],
+                'Una cita ya respondida no puede ser el destino del contador');
+            $this->assertNotSame($codigoVencido, $proxima['codigo'],
+                'El contador no cuenta las citas cuya fecha pasó, así que tampoco puede llevar a una');
+        }
+
+        $cuantas = contarCitasPendientes($this->pdo);
+        if ($cuantas > 0) {
+            $this->assertNotNull($proxima, "Dice {$cuantas} pendientes pero no lleva a ninguna");
+        } else {
+            $this->assertNull($proxima, 'Dice cero pendientes pero lleva a una');
+        }
+    }
+
+    // Responder una y volver a tocar el contador tiene que llevar a otra: es lo que convierte al
+    // contador en una fila que se recorre hasta llegar a cero.
+    public function test_al_responder_una_baja_la_cuenta_y_cambia_el_destino(): void {
+        $fecha = $this->diaHabilEn(28);
+        $mia = crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1');
+        $this->assertTrue($mia['exito']);
+        $codigo = $mia['cita']['codigo'];
+
+        $antes = contarCitasPendientes($this->pdo);
+
+        gestionarCita($this->pdo, (int) $mia['cita']['id_cita'], 'Confirmada', $this->admin['id_usuario']);
+
+        $this->assertSame($antes - 1, contarCitasPendientes($this->pdo),
+            'Responder una cita tiene que bajar la cuenta');
+
+        $despues = proximaCitaPendiente($this->pdo);
+        if ($despues !== null) {
+            $this->assertNotSame($codigo, $despues['codigo'],
+                'El contador siguió apuntando a una cita ya respondida');
+        }
+    }
+
+    // Y en la pantalla: el contador es un enlace al mismo ?codigo=... que ya abre la ficha, así
+    // que hereda el salto a la semana y los botones de responder sin repetir nada.
+    public function test_la_pantalla_pinta_el_contador_como_enlace_a_esa_cita(): void {
+        $fecha = $this->diaHabilEn(39);
+        $this->assertTrue(crearCita($this->pdo, $this->datosDeCita($fecha, $this->horaLibre($fecha)), '10.0.0.1')['exito']);
+
+        $proxima = proximaCitaPendiente($this->pdo);
+        $this->assertNotNull($proxima);
+
+        $r = $this->interno->get('/modules/citas/views/citas.php');
+        $this->assertMatchesRegularExpression(
+            '/class="citas-lateral-pendientes"\s+href="[^"]*codigo=' . preg_quote(urlencode($proxima['codigo']), '/') . '"/',
+            $r->body,
+            'El contador tiene que ser un enlace a la próxima cita sin responder');
+
+        $salto = $this->interno->get('/modules/citas/views/citas.php?codigo=' . urlencode($proxima['codigo']));
+        $this->assertStringContainsString('id="citas-buscada"', $salto->body,
+            'Ese enlace tiene que abrir la ficha, que es donde están los botones de responder');
+        $this->assertStringContainsString("CITAS_LUNES = '" . lunesDeLaSemana($proxima['fecha']) . "'", $salto->body,
+            'Y dejar la agenda en la semana de esa cita');
     }
 }
