@@ -37,6 +37,39 @@ switch ($accion) {
         exit;
 
     // -------------------------------------------------------------
+    // AJAX: las citas de una semana, para detectar si algo cambió
+    //
+    // Devuelve una lista plana (no la cuadrícula) porque quien la consume solo compara: le
+    // alcanza con saber qué citas hay y en qué estado, no dónde van dibujadas.
+    // -------------------------------------------------------------
+    case 'semana':
+        header('Content-Type: application/json; charset=utf-8');
+        $fecha = trim($_GET['fecha'] ?? '');
+        if (!esFechaDeCitaValida($fecha)) {
+            $fecha = date('Y-m-d');
+        }
+        $lunes = lunesDeLaSemana($fecha);
+
+        $lista = [];
+        foreach (citasDeLaSemana($pdo, $lunes) as $fechaDia => $porHora) {
+            foreach ($porHora as $hora => $cita) {
+                $lista[] = [
+                    'fecha'   => $fechaDia,
+                    'hora'    => $hora,
+                    'id_cita' => (int) $cita['id_cita'],
+                    'estado'  => $cita['estado'],
+                ];
+            }
+        }
+
+        echo json_encode([
+            'lunes'      => $lunes,
+            'citas'      => $lista,
+            'pendientes' => contarCitasPendientes($pdo),
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+
+    // -------------------------------------------------------------
     // Confirmar o rechazar una cita
     // -------------------------------------------------------------
     case 'gestionar':
