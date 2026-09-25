@@ -127,6 +127,38 @@ final class CitasTest extends TestCase {
         $this->assertSame('09:00:00', $cita['hora']);
     }
 
+    // Esta pantalla DEBE arrancar la sesión antes de imprimir nada, y la prueba mira la cabecera
+    // en vez del resultado final porque así el fallo dice qué se rompió.
+    //
+    // Si la sesión arranca tarde —en la primera llamada a generarTokenCSRF(), al pintar el campo
+    // oculto— las cabeceras ya salieron, PHP la rechaza y no se emite la cookie. El token viaja
+    // en el formulario pero no queda guardado en ninguna parte, así que al enviarlo nunca
+    // coincide y NADIE puede agendar.
+    //
+    // Y no se rompe de golpe, sino por tamaño: PHP tiene un búfer de salida de 4.096 bytes, y
+    // mientras lo impreso no lo llene la cabecera todavía no salió y la sesión alcanza a
+    // arrancar. La pantalla imprimía ~1.700 bytes antes del token y entraba justo; al agregarle
+    // el panel y los avisos pasó a ~4.200 y dejó de entrar. Pasó de verdad.
+    public function test_la_pantalla_publica_entrega_cookie_de_sesion(): void {
+        $ch = curl_init(TEST_BASE_URL . '/public/agendar_cita.php');
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 10]);
+        $respuesta = curl_exec($ch);
+        $tamanioCabeceras = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+        curl_close($ch);
+
+        $cabeceras = substr((string) $respuesta, 0, $tamanioCabeceras);
+
+        $this->assertMatchesRegularExpression('/^Set-Cookie:\s*PHPSESSID=/mi', $cabeceras,
+            'La pantalla pública no está entregando cookie de sesión: la sesión arranca después '
+            . 'de que salieron las cabeceras, y sin sesión el token CSRF no se guarda en ningún '
+            . 'lado. Nadie puede agendar.');
+
+        // Y que no quede rastro del intento tardío en la página
+        $cuerpo = substr((string) $respuesta, $tamanioCabeceras);
+        $this->assertStringNotContainsString('session_start()', $cuerpo,
+            'La página está mostrando la advertencia de PHP por arrancar la sesión tarde');
+    }
+
     public function test_sin_token_csrf_no_se_crea_ninguna_cita(): void {
         $fecha = $this->diaHabilEn(22);
 
