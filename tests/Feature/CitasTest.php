@@ -784,4 +784,99 @@ final class CitasTest extends TestCase {
         $this->assertStringNotContainsString('3005554433', $r->body,
             'Sin el permiso no se puede sacar la ficha completa de una cita buscándola por código');
     }
+
+    // ---------------------------------------------------------------------
+    // Listas desplegables de la leyenda
+    // ---------------------------------------------------------------------
+
+    public function test_la_leyenda_agrupa_los_codigos_del_mes_por_estado(): void {
+        $fecha = $this->diaHabilEn(55);
+        $mes = substr($fecha, 0, 7);
+
+        $pendiente = crearCita($this->pdo, $this->datosDeCita($fecha, '07:00'), '10.0.0.1');
+        $confirmada = crearCita($this->pdo, $this->datosDeCita($fecha, '11:00'), '10.0.0.1');
+        $rechazada = crearCita($this->pdo, $this->datosDeCita($fecha, '12:00'), '10.0.0.1');
+
+        gestionarCita($this->pdo, (int) $confirmada['cita']['id_cita'], 'Confirmada', $this->admin['id_usuario']);
+        gestionarCita($this->pdo, (int) $rechazada['cita']['id_cita'], 'Rechazada',
+            $this->admin['id_usuario'], 'sin muelle');
+
+        $listas = codigosDelMesPorEstado($this->pdo, $mes);
+
+        $codigos = fn($estado) => array_column($listas[$estado], 'codigo');
+        $this->assertContains($pendiente['cita']['codigo'], $codigos('Pendiente'));
+        $this->assertContains($confirmada['cita']['codigo'], $codigos('Confirmada'));
+        $this->assertContains($rechazada['cita']['codigo'], $codigos('Rechazada'));
+
+        // Y cada una está en UNA sola lista
+        $this->assertNotContains($pendiente['cita']['codigo'], $codigos('Confirmada'));
+        $this->assertNotContains($confirmada['cita']['codigo'], $codigos('Rechazada'));
+    }
+
+    // Una cancelada se ve igual que una rechazada en la cuadrícula —gris y tachada—, así que va
+    // en la misma lista. Si cayera fuera de las tres, desaparecería de la leyenda sin que nadie
+    // lo note.
+    public function test_una_cita_cancelada_aparece_junto_a_las_rechazadas(): void {
+        $fecha = $this->diaHabilEn(56);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], 'Cancelada',
+            $this->admin['id_usuario'], 'la canceló el proveedor');
+
+        $listas = codigosDelMesPorEstado($this->pdo, substr($fecha, 0, 7));
+
+        $this->assertContains($cita['cita']['codigo'], array_column($listas['Rechazada'], 'codigo'),
+            'Una cancelada tiene que poder encontrarse desde la leyenda');
+    }
+
+    // La lista es del mes que se está mirando, no de toda la historia. Es una decisión, no un
+    // descuido: sin techo crecería hasta volverse inútil, y el rótulo de la pantalla lo dice.
+    public function test_la_leyenda_solo_trae_las_citas_del_mes_pedido(): void {
+        $fecha = $this->diaHabilEn(57);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+
+        $otroMes = date('Y-m', strtotime(substr($fecha, 0, 7) . '-01 +2 months'));
+        $listas = codigosDelMesPorEstado($this->pdo, $otroMes);
+
+        foreach ($listas as $estado => $lista) {
+            $this->assertNotContains($cita['cita']['codigo'], array_column($lista, 'codigo'),
+                "Una cita de otro mes se coló en la lista de {$estado}");
+        }
+    }
+
+    public function test_un_mes_mal_escrito_no_llega_a_la_base(): void {
+        foreach (['no-es-mes', '2026-13', "2026-09'; DROP TABLE citas; --", ''] as $basura) {
+            $listas = codigosDelMesPorEstado($this->pdo, $basura);
+
+            $this->assertSame(['Pendiente', 'Confirmada', 'Rechazada'], array_keys($listas),
+                "«{$basura}» devolvió algo que no son las tres listas");
+            foreach ($listas as $lista) {
+                $this->assertSame([], $lista);
+            }
+        }
+
+        $this->assertNotFalse($this->pdo->query('SELECT 1 FROM citas LIMIT 1'));
+    }
+
+    // La leyenda pinta los códigos como enlaces al MISMO camino del buscador. Si alguna vez se
+    // separaran, habría dos formas de abrir una cita comportándose distinto.
+    public function test_la_leyenda_enlaza_cada_codigo_a_su_cita(): void {
+        $fecha = $this->diaHabilEn(58);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $codigo = $cita['cita']['codigo'];
+
+        $r = $this->interno->get('/modules/citas/views/citas.php?fecha=' . $fecha
+            . '&mes=' . substr($fecha, 0, 7));
+
+        $this->assertStringContainsString('citas-leyenda-grupo', $r->body,
+            'La leyenda tiene que ser desplegable');
+        $this->assertStringContainsString('citas.php?codigo=' . urlencode($codigo), $r->body,
+            'Cada código de la leyenda tiene que llevar a su cita');
+
+        // Y ese enlace hace lo que promete
+        $salto = $this->interno->get('/modules/citas/views/citas.php?codigo=' . urlencode($codigo));
+        $this->assertStringContainsString('id="citas-buscada"', $salto->body,
+            'Tocar un código de la leyenda tiene que abrir la ficha de esa cita');
+        $this->assertStringContainsString("CITAS_LUNES = '" . lunesDeLaSemana($fecha) . "'", $salto->body,
+            'Y dejar la agenda en la semana donde cayó');
+    }
 }

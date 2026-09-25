@@ -1014,11 +1014,19 @@
     font-size: 13px;
 }
 
+.citas-leyenda-titulo {
+    margin: 18px 0 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--gris-suave, #6b6b6b);
+}
+
 .citas-leyenda {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-top: 16px;
+    gap: 4px;
     font-size: 12.5px;
     color: var(--gris-suave, #6b6b6b);
 }
@@ -1030,11 +1038,130 @@
     border-radius: 3px;
     margin-right: 6px;
     vertical-align: -1px;
+    flex-shrink: 0;
 }
 
 .citas-muestra-pendiente  { background: #f5c26b; }
 .citas-muestra-confirmada { background: var(--verde-primario, #2e7d32); }
 .citas-muestra-rechazada  { background: #d6d8db; }
+
+/* ── Cada color abre su lista ───────────────────────────────────────────── */
+.citas-leyenda-grupo {
+    border: 1px solid transparent;
+    border-radius: var(--radio-chico, 8px);
+}
+
+.citas-leyenda-grupo[open] {
+    border-color: #e7eaec;
+    background: #fbfcfc;
+}
+
+.citas-leyenda-grupo summary {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 8px;
+    border-radius: var(--radio-chico, 8px);
+    cursor: pointer;
+    list-style: none;          /* Firefox */
+    user-select: none;
+}
+
+/* El triángulo que Safari y Chrome ponen solos: se reemplaza por la flecha propia, que gira. */
+.citas-leyenda-grupo summary::-webkit-details-marker { display: none; }
+
+.citas-leyenda-grupo summary:hover { background: #f2f5f3; }
+
+.citas-leyenda-grupo summary:focus-visible {
+    outline: 2px solid var(--verde-primario, #2e7d32);
+    outline-offset: 1px;
+}
+
+.citas-leyenda-nombre { flex: 1; }
+
+/* La cuenta va en el renglón aunque la lista esté cerrada: saber que hay cuatro pendientes es
+   media respuesta, y ahorra abrir para averiguarlo. */
+.citas-leyenda-cuenta {
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #eceff0;
+    color: #55606a;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.citas-leyenda-flecha {
+    margin-left: 6px;
+    font-size: 9px;
+    color: #aab2b8;
+    transition: transform 0.15s ease;
+}
+
+.citas-leyenda-grupo[open] .citas-leyenda-flecha { transform: rotate(180deg); }
+
+/* ── La lista ───────────────────────────────────────────────────────────── */
+/* Con tope de alto y desplazamiento propio: un mes cargado puede traer treinta citas y sin
+   esto empujarían todo lo demás fuera de la pantalla. */
+.citas-leyenda-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0 6px 6px;
+    max-height: 232px;
+    overflow-y: auto;
+}
+
+.citas-leyenda-lista a {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--gris-texto, #333);
+}
+
+.citas-leyenda-lista a:hover { background: #eef4ef; }
+
+.citas-leyenda-codigo {
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+}
+
+.citas-leyenda-cuando {
+    font-size: 11.5px;
+    color: var(--gris-suave, #6b6b6b);
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* El nombre de la empresa ocupa el ancho entero y se corta con puntos: en 236px no cabe
+   entero casi nunca, y partirlo en dos renglones desalinearía toda la lista. */
+.citas-leyenda-empresa {
+    grid-column: 1 / -1;
+    font-size: 11.5px;
+    color: #9ca3af;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* La que se está mirando queda marcada: al volver de un salto hay que poder ver en qué parte
+   de la lista se quedó uno. */
+.citas-leyenda-lista a.es-la-buscada {
+    background: #e8f3ea;
+    box-shadow: inset 2px 0 0 var(--verde-primario, #2e7d32);
+}
+
+.citas-leyenda-vacia {
+    margin: 0;
+    padding: 2px 14px 10px;
+    font-size: 12px;
+    color: #9ca3af;
+    font-style: italic;
+}
 
 .citas-horario-nota {
     margin-top: 14px;

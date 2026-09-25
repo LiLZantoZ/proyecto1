@@ -117,6 +117,51 @@
     }
 
     // -----------------------------------------------------------------------------
+    // 1b. Las listas de la leyenda
+    // -----------------------------------------------------------------------------
+    // Abrir y cerrar lo hace <details> solo; acá se agregan dos cosas.
+    //
+    // Una: solo queda abierta una lista a la vez. La columna es angosta y tres listas abiertas
+    // empujan el resto fuera de la pantalla.
+    //
+    // Dos: se recuerda cuál estaba abierta. Tocar un código recarga la página —es un enlace a
+    // ?codigo=...— y sin esto la lista se cerraría en cada salto, justo cuando se está
+    // recorriendo una por una.
+    const grupos = Array.prototype.slice.call(document.querySelectorAll('.citas-leyenda-grupo'));
+
+    function recordarAbierta(valor) {
+        try {
+            if (valor === null) sessionStorage.removeItem('citas-leyenda-abierta');
+            else sessionStorage.setItem('citas-leyenda-abierta', valor);
+        } catch (e) { /* Sin almacenamiento la leyenda funciona igual; solo no se acuerda. */ }
+    }
+
+    function leerAbierta() {
+        try {
+            return sessionStorage.getItem('citas-leyenda-abierta');
+        } catch (e) {
+            return null;
+        }
+    }
+
+    const abiertaAlCargar = leerAbierta();
+
+    grupos.forEach(function (grupo) {
+        if (grupo.dataset.estado === abiertaAlCargar) grupo.open = true;
+
+        grupo.addEventListener('toggle', function () {
+            if (grupo.open) {
+                // Primero se guarda y después se cierran las otras: al cerrarlas disparan su
+                // propio toggle, y si leyeran un valor viejo borrarían el que se acaba de poner.
+                recordarAbierta(grupo.dataset.estado);
+                grupos.forEach(function (otro) { if (otro !== grupo) otro.open = false; });
+            } else if (leerAbierta() === grupo.dataset.estado) {
+                recordarAbierta(null);
+            }
+        });
+    });
+
+    // -----------------------------------------------------------------------------
     // 2. Línea de la hora actual
     // -----------------------------------------------------------------------------
     // Solo se dibuja si HOY está dentro de la semana que se está mirando y la hora cae dentro
