@@ -288,6 +288,44 @@ function obtenerCita($pdo, $idCita) {
     }
 }
 
+// Busca una cita por su código, para que el proveedor pueda consultar en qué quedó.
+//
+// DEVUELVE SOLO LO QUE ESA PERSONA YA SABE, más la respuesta de la bodega. El código es la
+// llave: son seis caracteres de un alfabeto de 32, algo más de mil millones de combinaciones,
+// así que adivinarlo a ciegas no es práctico. Aun así no se devuelve nada que quien consulta no
+// hubiera escrito él mismo — ni el teléfono de otro, ni notas internas.
+//
+// El código se normaliza porque la gente lo va a escribir a mano desde un papel: sin espacios,
+// en mayúsculas, y agregando el "C-" si lo omitió.
+function obtenerCitaPorCodigo($pdo, $codigo) {
+    $codigo = strtoupper(trim((string) $codigo));
+    $codigo = str_replace([' ', '.'], '', $codigo);
+    if ($codigo !== '' && !str_starts_with($codigo, 'C-')) {
+        $codigo = 'C-' . $codigo;
+    }
+
+    // Se valida la forma antes de consultar: así una cadena rara ni siquiera llega a la base.
+    if (preg_match('/^C-[A-Z0-9]{6}$/', $codigo) !== 1) {
+        return null;
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT codigo, fecha, hora, tipo, producto, empresa, nombre_solicitante, placa,
+                    estado, motivo_gestion, fecha_gestion,
+                    TIME_FORMAT(hora, '%H:%i') AS hora_corta,
+                    DATE_FORMAT(fecha, '%d/%m/%Y') AS fecha_legible
+             FROM citas
+             WHERE codigo = :codigo"
+        );
+        $stmt->execute([':codigo' => $codigo]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (PDOException $e) {
+        error_log('Error en obtenerCitaPorCodigo: ' . $e->getMessage());
+        return null;
+    }
+}
+
 // Citas de un día, en orden de hora, con cualquier estado (la agenda interna también quiere
 // ver las rechazadas del día).
 function obtenerCitasDelDia($pdo, $fecha) {

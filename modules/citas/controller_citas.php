@@ -80,6 +80,14 @@ switch ($accion) {
         $motivo = trim($_POST['motivo'] ?? '');
         $fechaVolver = esFechaDeCitaValida($_POST['fecha'] ?? '') ? $_POST['fecha'] : date('Y-m-d');
 
+        // El motivo del rechazo NO es opcional, y se comprueba acá además del `required` del
+        // formulario: ese atributo lo salta cualquiera con las herramientas del navegador, y sin
+        // motivo el proveedor ve "no aprobada" sin la menor idea de qué hacer.
+        if ($nuevoEstado === 'Rechazada' && $motivo === '') {
+            header('Location: ' . $vista . '?fecha=' . $fechaVolver . '&error=cita_motivo_requerido');
+            exit();
+        }
+
         $cita = obtenerCita($pdo, $idCita);
         if (!$cita) {
             header('Location: ' . $vista . '?fecha=' . $fechaVolver . '&error=invalid_id');

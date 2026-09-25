@@ -603,6 +603,187 @@
     .cita-resumen dt { margin-top: 8px; }
 }
 /* =========================================
+   CONSULTA DE ESTADO (public/estado_cita.php)
+   =========================================
+   Reusa la caja de dos columnas, el resumen y los avisos de la pantalla de agendar. Lo que
+   agrega es el bloque de respuesta: un cartel grande que se lee de un vistazo desde el celular,
+   parado al lado de un camión, y el motivo escrito por la bodega justo debajo. */
+
+/* ── Buscador del código ────────────────────────────────────────────────── */
+.cita-buscador-codigo { margin: 0 0 22px; }
+
+.cita-buscador-codigo label {
+    display: block;
+    margin-bottom: 7px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--verde-oscuro, #1b4332);
+}
+
+.cita-buscador-fila {
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+}
+
+.cita-buscador-fila .cita-campo-icono { flex: 1; }
+
+/* El código se escribe siempre en mayúsculas, así que se muestra así aunque lo tecleen
+   en minúscula; el modelo lo normaliza igual, esto es para que se vea lo que va a buscar. */
+.cita-buscador-fila input {
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-weight: 700;
+}
+
+.cita-boton-buscar {
+    width: auto;
+    min-height: 0;
+    padding: 0 22px;
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+/* ── El veredicto ───────────────────────────────────────────────────────── */
+.cita-estado {
+    text-align: center;
+    border-radius: 12px;
+    padding: 24px 20px 20px;
+    margin: 0 0 16px;
+    border: 1px solid;
+}
+
+.cita-estado-icono {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    color: #fff;
+}
+
+.cita-estado h2 { margin: 0 0 6px; font-size: 22px; }
+.cita-estado-texto { margin: 0; font-size: 14.5px; line-height: 1.5; }
+
+/* Cada estado con su color. Son los mismos tres del resto del sistema: verde aprueba,
+   ámbar espera, rojo niega. */
+.cita-estado-confirmada {
+    background: #f4fbf5;
+    border-color: var(--verde-borde, #cfe8d2);
+}
+.cita-estado-confirmada .cita-estado-icono {
+    background: var(--verde-primario, #2e7d32);
+    box-shadow: 0 6px 18px rgba(46, 125, 50, 0.3);
+}
+.cita-estado-confirmada h2 { color: var(--verde-oscuro, #1b4332); }
+.cita-estado-confirmada .cita-estado-texto { color: #2f6b38; }
+
+.cita-estado-pendiente {
+    background: #fff8e8;
+    border-color: #f3ddb0;
+}
+.cita-estado-pendiente .cita-estado-icono {
+    background: #c9871a;
+    box-shadow: 0 6px 18px rgba(201, 135, 26, 0.28);
+}
+.cita-estado-pendiente h2 { color: #8a5c07; }
+.cita-estado-pendiente .cita-estado-texto { color: #8a6a2a; }
+
+.cita-estado-rechazada {
+    background: #fdecea;
+    border-color: #f5c2c0;
+}
+.cita-estado-rechazada .cita-estado-icono {
+    background: var(--rojo-eliminar, #e53935);
+    box-shadow: 0 6px 18px rgba(229, 57, 53, 0.26);
+}
+.cita-estado-rechazada h2 { color: #a12b25; }
+.cita-estado-rechazada .cita-estado-texto { color: #a65450; }
+
+/* ── El porqué ──────────────────────────────────────────────────────────── */
+/* Lo que escribió la bodega va en un bloque aparte y citado: es texto de una persona, no del
+   sistema, y mezclarlo con los rótulos haría dudar de quién lo dijo. */
+.cita-motivo {
+    background: #f7f9fa;
+    border: 1px solid #e4e9ec;
+    border-left: 4px solid var(--verde-primario, #2e7d32);
+    border-radius: var(--radio-chico, 8px);
+    padding: 14px 16px;
+    margin: 0 0 18px;
+}
+
+.cita-motivo-rechazo { border-left-color: var(--rojo-eliminar, #e53935); }
+
+.cita-motivo-etiqueta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--gris-suave, #6b6b6b);
+    margin-bottom: 6px;
+}
+
+.cita-motivo p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--gris-texto, #333);
+}
+
+/* ── Estados vacíos y enlaces cruzados ──────────────────────────────────── */
+.cita-vacio-consulta {
+    border: 1px dashed var(--gris-borde, #dcdcdc);
+    border-radius: var(--radio-chico, 8px);
+    padding: 28px 20px;
+    text-align: center;
+    color: var(--gris-suave, #6b6b6b);
+    font-size: 14.5px;
+    line-height: 1.7;
+    margin: 0;
+}
+
+.cita-vacio-consulta > i {
+    display: block;
+    font-size: 26px;
+    margin-bottom: 10px;
+    color: var(--verde-borde, #cfe8d2);
+}
+
+.cita-vacio-consulta a,
+.cita-consulta-enlace a {
+    color: var(--verde-primario, #2e7d32);
+    font-weight: 600;
+}
+
+.cita-consulta-enlace {
+    margin: 0 0 20px;
+    font-size: 13.5px;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.cita-consulta-enlace > i { margin-right: 5px; }
+
+/* El enlace a la consulta desde la confirmación es un botón de verdad: es la acción que la
+   persona va a repetir mañana, no una nota al pie. */
+.cita-boton-estado {
+    text-decoration: none;
+    margin: 0 0 20px;
+}
+
+@media (max-width: 480px) {
+    /* El botón debajo del campo: uno al lado del otro deja el código en ~90px y no se lee. */
+    .cita-buscador-fila { flex-direction: column; }
+    .cita-boton-buscar { width: 100%; min-height: 48px; }
+    .cita-estado h2 { font-size: 19px; }
+}
+
+/* =========================================
    AGENDA INTERNA — CALENDARIO SEMANAL
    =========================================
    Los días en columnas y las horas en filas, con el mini calendario del mes al costado.
@@ -1141,9 +1322,11 @@
 
 .citas-modal-acciones[hidden] { display: none; }
 
-.citas-form-rechazo { display: flex; gap: 8px; }
+/* Los dos formularios comparten forma: campo de texto y botón en la misma fila. Lo que
+   se escriba ahí lo lee el proveedor en la pantalla de consulta. */
+.citas-form-gestion { display: flex; gap: 8px; }
 
-.citas-form-rechazo input {
+.citas-form-gestion input {
     flex: 1;
     min-width: 0;
     padding: 9px 12px;
@@ -1166,7 +1349,7 @@
     white-space: nowrap;
 }
 
-.citas-btn-confirmar { background: var(--verde-primario, #2e7d32); color: #fff; width: 100%; }
+.citas-btn-confirmar { background: var(--verde-primario, #2e7d32); color: #fff; }
 .citas-btn-confirmar:hover { background: var(--verde-hover, #256428); }
 
 .citas-btn-rechazar { background: #fff; color: var(--rojo-eliminar, #e53935); border: 1px solid #f5c2c0; }

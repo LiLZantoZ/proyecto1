@@ -51,6 +51,7 @@ final class PantallasTest extends TestCase {
         // La pantalla pública de agendamiento no exige sesión, pero es una pantalla más:
         // tiene que cargar y enlazar las mismas hojas de estilo que el resto.
         '/public/agendar_cita.php',
+        '/public/estado_cita.php',
     ];
 
     // Cuántas hojas de estilo emite modules/inicio/layout/estilos.php

@@ -481,4 +481,156 @@ final class CitasTest extends TestCase {
             $this->assertStringContainsString('Agenda de Citas', $r->body);
         }
     }
+
+    // ---------------------------------------------------------------------
+    // Consulta pública del estado (public/estado_cita.php)
+    // ---------------------------------------------------------------------
+    // El proveedor no tiene cuenta ni recibe correo: su único hilo con la bodega es el código.
+    // Si la respuesta no se puede consultar con él, la decisión se queda adentro del sistema y
+    // la persona se entera cuando llega con el camión.
+
+    public function test_el_proveedor_ve_el_rechazo_y_el_motivo_con_su_codigo(): void {
+        $fecha = $this->diaHabilEn(41);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $codigo = $cita['cita']['codigo'];
+
+        gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], 'Rechazada',
+            $this->admin['id_usuario'], 'Ese día el muelle está en mantenimiento');
+
+        $externo = new HttpClient();
+        $r = $externo->get('/public/estado_cita.php?codigo=' . urlencode($codigo));
+
+        $this->assertSame(200, $r->status);
+        $this->assertStringContainsString('no fue aprobada', $r->body,
+            'La pantalla tiene que decir claramente que la cita no va');
+        $this->assertStringContainsString('Ese día el muelle está en mantenimiento', $r->body,
+            'El motivo escrito por la bodega es lo que el proveedor viene a buscar');
+    }
+
+    public function test_el_proveedor_ve_la_confirmacion_y_la_nota_de_la_bodega(): void {
+        $fecha = $this->diaHabilEn(42);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $codigo = $cita['cita']['codigo'];
+
+        gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], 'Confirmada',
+            $this->admin['id_usuario'], 'Entra por el muelle 2');
+
+        $externo = new HttpClient();
+        $r = $externo->get('/public/estado_cita.php?codigo=' . urlencode($codigo));
+
+        $this->assertStringContainsString('confirmada', mb_strtolower($r->body));
+        $this->assertStringContainsString('Entra por el muelle 2', $r->body);
+        // Confirmada quiere decir que va a venir, así que le repetimos las reglas de operación.
+        $this->assertStringContainsString('Primero Bello', $r->body,
+            'A quien tiene cita confirmada hay que recordarle las reglas del viaje');
+    }
+
+    // Quien consulta va a escribir el código como pueda: en minúscula, sin el «C-», o con los
+    // espacios que le dejó el copiar y pegar. Todas esas formas son el mismo código.
+    public function test_el_codigo_se_reconoce_escrito_de_cualquier_forma(): void {
+        $fecha = $this->diaHabilEn(43);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $codigo = $cita['cita']['codigo'];          // C-XXXXXX
+        $sinPrefijo = substr($codigo, 2);
+
+        $formas = [
+            'tal cual'     => $codigo,
+            'en minúscula' => mb_strtolower($codigo),
+            'sin el C-'    => $sinPrefijo,
+            'con espacios' => '  ' . mb_strtolower($sinPrefijo) . ' ',
+        ];
+
+        foreach ($formas as $comoLoEscribio => $entrada) {
+            $externo = new HttpClient();
+            $r = $externo->get('/public/estado_cita.php?codigo=' . urlencode($entrada));
+            $this->assertStringContainsString($codigo, $r->body,
+                "El código escrito {$comoLoEscribio} no encontró la cita");
+        }
+    }
+
+    public function test_un_codigo_que_no_existe_no_muestra_ninguna_cita(): void {
+        $externo = new HttpClient();
+
+        foreach (['C-ZZZZZZ', 'cualquier cosa', "'; DROP TABLE citas; --", 'C-AB'] as $basura) {
+            $r = $externo->get('/public/estado_cita.php?codigo=' . urlencode($basura));
+            $this->assertSame(200, $r->status, "La consulta se rompió con «{$basura}»");
+            $this->assertStringContainsString('No encontramos', $r->body,
+                "«{$basura}» no debería encontrar ninguna cita");
+            $this->assertStringNotContainsString('cita-estado-', $r->body,
+                "«{$basura}» mostró el cartel de una cita");
+        }
+
+        // Y la tabla sigue en pie después del intento de inyección
+        $this->assertNotFalse($this->pdo->query('SELECT 1 FROM citas LIMIT 1'));
+    }
+
+    // La pantalla es pública y el código es la única llave: no puede devolver nada que la
+    // persona no haya escrito ella misma al agendar.
+    public function test_la_consulta_no_publica_datos_internos(): void {
+        $fecha = $this->diaHabilEn(44);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00', [
+            'telefono'      => '3009998877',
+            'observaciones' => 'test_auto_citas nota privada del solicitante',
+        ]), '10.0.0.1');
+
+        gestionarCita($this->pdo, (int) $cita['cita']['id_cita'], 'Confirmada', $this->admin['id_usuario']);
+
+        $externo = new HttpClient();
+        $r = $externo->get('/public/estado_cita.php?codigo=' . urlencode($cita['cita']['codigo']));
+
+        $this->assertStringNotContainsString('3009998877', $r->body,
+            'El teléfono no se publica: el código lo puede ver cualquiera que lo tenga escrito al lado');
+        $this->assertStringNotContainsString('id_usuario_gestion', $r->body);
+        $this->assertStringNotContainsString($this->admin['cedula'], $r->body,
+            'Quién respondió la cita es información de la bodega');
+    }
+
+    // ---------------------------------------------------------------------
+    // El porqué del rechazo es obligatorio
+    // ---------------------------------------------------------------------
+    // El `required` del formulario lo salta cualquiera con las herramientas del navegador. Sin
+    // esta comprobación, el proveedor puede terminar viendo «no fue aprobada» y nada más, que
+    // es exactamente lo que esta pantalla vino a evitar.
+
+    public function test_no_se_puede_rechazar_una_cita_sin_explicar_por_que(): void {
+        $fecha = $this->diaHabilEn(45);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $idCita = (int) $cita['cita']['id_cita'];
+
+        $csrf = $this->interno->get('/modules/citas/views/citas.php?fecha=' . $fecha)
+                              ->extraerCampoOculto('csrf_token');
+
+        $this->interno->post('/modules/citas/controller_citas.php?accion=gestionar', [
+            'id_cita'    => $idCita,
+            'fecha'      => $fecha,
+            'estado'     => 'Rechazada',
+            'motivo'     => '   ',
+            'csrf_token' => $csrf,
+        ]);
+
+        $this->assertSame('Pendiente', $this->pdo->query(
+            "SELECT estado FROM citas WHERE id_cita = {$idCita}")->fetchColumn(),
+            'Se rechazó una cita sin motivo: el proveedor se quedaría sin saber por qué');
+    }
+
+    public function test_confirmar_no_exige_motivo(): void {
+        $fecha = $this->diaHabilEn(46);
+        $cita = crearCita($this->pdo, $this->datosDeCita($fecha, '09:00'), '10.0.0.1');
+        $idCita = (int) $cita['cita']['id_cita'];
+
+        $csrf = $this->interno->get('/modules/citas/views/citas.php?fecha=' . $fecha)
+                              ->extraerCampoOculto('csrf_token');
+
+        $this->interno->post('/modules/citas/controller_citas.php?accion=gestionar', [
+            'id_cita'    => $idCita,
+            'fecha'      => $fecha,
+            'estado'     => 'Confirmada',
+            'motivo'     => '',
+            'csrf_token' => $csrf,
+        ]);
+
+        $this->assertSame('Confirmada', $this->pdo->query(
+            "SELECT estado FROM citas WHERE id_cita = {$idCita}")->fetchColumn(),
+            'Confirmar es el caso normal y no tiene por qué pedir explicación');
+    }
 }
