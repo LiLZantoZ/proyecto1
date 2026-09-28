@@ -119,6 +119,17 @@ if (sesionUsuarioActiva()) {
                 'descripcion' => 'Registra la producción: productos nuevos y Formato Conciliador.',
                 'color'       => 'notificador',
             ],
+            [
+                // La única tarjeta que NO lleva al formulario de acceso, y por eso lleva
+                // su propio destino: agendar una cita no necesita cuenta. Mandar a un
+                // transportador de afuera a una pantalla de cédula y contraseña que no
+                // puede pasar sería cerrarle la puerta que el módulo vino a abrir.
+                'icono'       => 'fa-calendar-check',
+                'nombre'      => 'Citas de cargue y descargue',
+                'descripcion' => 'Para proveedores y transportadores: pide tu hora para venir a la bodega.',
+                'color'       => 'visitante',
+                'destino'     => '/public/agendar_cita.php',
+            ],
         ];
         ?>
 
@@ -127,7 +138,7 @@ if (sesionUsuarioActiva()) {
         <nav class="portada-perfiles" aria-label="Perfiles del sistema">
             <?php foreach ($perfiles as $perfil): ?>
                 <a class="perfil-tarjeta perfil-<?php echo $perfil['color']; ?>"
-                   href="<?php echo BASE_URL; ?>/modules/login/auth.php">
+                   href="<?php echo BASE_URL . ($perfil['destino'] ?? '/modules/login/auth.php'); ?>">
                     <span class="perfil-icono"><i class="fa-solid <?php echo $perfil['icono']; ?>"></i></span>
                     <span class="perfil-nombre"><?php echo htmlspecialchars($perfil['nombre']); ?></span>
                     <span class="perfil-descripcion"><?php echo htmlspecialchars($perfil['descripcion']); ?></span>

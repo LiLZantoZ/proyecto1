@@ -252,6 +252,9 @@ function panelDeInicioDelRol($idRol) {
         6 => '/modules/inicio/admin/admin_dashboard.php',
         3 => '/modules/inicio/elevador/elevador_dashboard.php',
         4 => '/modules/inicio/despacho/despacho_dashboard.php',
+        // El Visitante entra desde afuera solo por las citas: su panel son las dos
+        // pantallas de cargue y descargue, y nada más del sistema.
+        7 => '/modules/inicio/visitante/visitante_dashboard.php',
     ];
 
     $ruta = $paneles[(int) $idRol] ?? null;
@@ -262,7 +265,7 @@ function panelDeInicioDelRol($idRol) {
 // lista que el propio panel usa para dejar pasar, y separarla la volvería a desincronizar.
 function rolesDelPanelGeneral() {
     $roles = [];
-    foreach ([1, 2, 3, 4, 5, 6] as $idRol) {
+    foreach ([1, 2, 3, 4, 5, 6, 7] as $idRol) {
         if (panelDeInicioDelRol($idRol) === BASE_URL . '/modules/inicio/admin/admin_dashboard.php') {
             $roles[] = $idRol;
         }
