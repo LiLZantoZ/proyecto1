@@ -20,7 +20,9 @@ if (php_sapi_name() !== 'cli') {
 
 require_once __DIR__ . '/../config/config.php';
 
-const ROL_ADMINISTRADOR = 1;
+// El 6, no el 1: el rol 1 es Administrativo y no entra a Administrar Usuarios, así que una
+// instalación que arrancara con una cuenta de ese rol no podría crear ninguna otra.
+const ROL_ADMINISTRADOR = 6;
 const LARGO_MINIMO_CONTRASENA = 8;
 
 function preguntar(string $etiqueta): string {

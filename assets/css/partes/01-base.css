@@ -275,9 +275,11 @@ body {
     transform: translateX(4px);
 }
 
-/* Un color por perfil. El verde de la marca queda para Administrativo, que es el acceso completo;
-   los otros tres toman tonos vecinos para que el conjunto siga leyéndose como Nutrium y no como
-   un semáforo. */
+/* Un color por perfil. El verde oscuro de la marca queda para Administrador, que es el acceso
+   total; Administrativo lleva el verde claro, para que se lean como parientes y se note que uno
+   es el otro con menos alcance. Los demás toman tonos vecinos para que el conjunto siga
+   leyéndose como Nutrium y no como un semáforo. */
+.perfil-administrador { --acento: #1b4332; --acento-suave: #e0ece2; }
 .perfil-admin       { --acento: #2e7d32; --acento-suave: #e8f3e9; }
 .perfil-almacen     { --acento: #00796b; --acento-suave: #e0f2f0; }
 .perfil-despacho    { --acento: #1565c0; --acento-suave: #e3eefb; }

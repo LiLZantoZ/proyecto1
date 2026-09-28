@@ -234,6 +234,41 @@ function sesionUsuarioActiva() {
     return true;
 }
 
+// A qué panel de inicio va cada rol.
+//
+// ESTO VIVÍA COPIADO EN CUATRO ARCHIVOS: public/login.php, modules/login/auth.php,
+// modules/inicio/admin/admin_dashboard.php y el controlador del login. Las cuatro copias tenían
+// que decir lo mismo, y si una se olvidaba al agregar un rol el resultado no era un error sino
+// un BUCLE INFINITO de redirecciones: el panel manda al login por no reconocer el rol, y el
+// login, al ver la sesión activa, lo devuelve al panel.
+//
+// Devuelve null cuando el rol no tiene panel asignado; el llamador decide qué hacer con eso.
+function panelDeInicioDelRol($idRol) {
+    $paneles = [
+        // Administrativo, Empleado, Notificador y Administrador comparten el panel genérico.
+        1 => '/modules/inicio/admin/admin_dashboard.php',
+        2 => '/modules/inicio/admin/admin_dashboard.php',
+        5 => '/modules/inicio/admin/admin_dashboard.php',
+        6 => '/modules/inicio/admin/admin_dashboard.php',
+        3 => '/modules/inicio/elevador/elevador_dashboard.php',
+        4 => '/modules/inicio/despacho/despacho_dashboard.php',
+    ];
+
+    $ruta = $paneles[(int) $idRol] ?? null;
+    return $ruta === null ? null : BASE_URL . $ruta;
+}
+
+// Los roles que entran al panel genérico. Sale de la misma tabla de arriba a propósito: es la
+// lista que el propio panel usa para dejar pasar, y separarla la volvería a desincronizar.
+function rolesDelPanelGeneral() {
+    $roles = [];
+    foreach ([1, 2, 3, 4, 5, 6] as $idRol) {
+        if (panelDeInicioDelRol($idRol) === BASE_URL . '/modules/inicio/admin/admin_dashboard.php') {
+            $roles[] = $idRol;
+        }
+    }
+    return $roles;
+}
 // Devuelve el ID de la fila insertada en historial_actividades (o null si no se registró nada),
 // para que el controlador pueda completarla después con actualizarDetalleActividad() si la acción tiene éxito.
 function registrarRendimientoAutomatico($conexion) {
