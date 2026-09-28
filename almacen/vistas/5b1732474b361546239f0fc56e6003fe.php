@@ -1,0 +1,1 @@
+escapado: <?php echo e($x); ?> | crudo: <?php echo $x; ?><?php /**PATH C:\xampp\htdocs\proyecto_bogeda\recursos\vistas/_prueba_escape.blade.php ENDPATH**/ ?>
