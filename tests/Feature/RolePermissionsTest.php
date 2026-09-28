@@ -16,6 +16,7 @@ final class RolePermissionsTest extends TestCase {
     private const ROL_EMPLEADO = 2;
     private const ROL_ELEVADOR = 3;
     private const ROL_DESPACHO = 4;
+    private const ROL_VISITANTE = 7;
 
     private PDO $pdo;
 
@@ -379,6 +380,113 @@ final class RolePermissionsTest extends TestCase {
             $this->assertStringNotContainsString('rol_no_permitido', (string) $r->location);
         } finally {
             TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    // -----------------------------------------------------------------------------
+    // Visitante: el rol de la gente de afuera
+    // -----------------------------------------------------------------------------
+    // Entra solo a pedir hora para cargar o descargar y a ver en qué quedó. No tiene NINGÚN
+    // permiso, y esa es toda su definición: cada requierePermiso() del sistema lo rebota sin
+    // que haya que escribir una excepción en ningún lado.
+
+    public function test_el_visitante_no_tiene_ningun_permiso(): void {
+        $tiene = (int) $this->pdo->query(
+            "SELECT COUNT(*) FROM rolespermisos WHERE id_rol = " . self::ROL_VISITANTE
+        )->fetchColumn();
+
+        $this->assertSame(0, $tiene,
+            'Al Visitante le otorgaron permisos: deja de ser "solo citas" y nadie se entera');
+    }
+
+    public function test_el_visitante_esta_bloqueado_de_todos_los_modulos(): void {
+        $usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_VISITANTE, 'Visitante Bloqueo Total');
+        $cliente = $this->loguearComo($usuario);
+
+        try {
+            $this->assertBloqueadoDeTodosLosModulosCompletos($cliente, 'Visitante');
+
+            // Y tampoco entra a la agenda INTERNA de citas, que es la de la bodega. Es el error
+            // fácil de cometer acá: el rol se llama por las citas, pero las suyas son las dos
+            // pantallas públicas, no la pantalla donde se confirma y se rechaza.
+            $this->assertStringContainsString('error=acceso_denegado',
+                (string) $cliente->get('/modules/citas/views/citas.php')->location,
+                'El Visitante no debe entrar a la agenda interna de citas');
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    public function test_el_visitante_cae_en_su_propio_panel(): void {
+        $usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_VISITANTE, 'Visitante Panel');
+        $cliente = new HttpClient();
+        $token = $cliente->get('/modules/login/auth.php')->extraerCampoOculto('csrf_token');
+
+        try {
+            $entrada = $cliente->post('/modules/login/controller/UsuarioController.php', [
+                'cedula_usuario'     => $usuario['cedula'],
+                'contrasena_usuario' => $usuario['contrasena'],
+                'csrf_token'         => $token,
+            ]);
+            $this->assertStringContainsString('visitante_dashboard.php', (string) $entrada->location,
+                'El Visitante tiene que caer en su panel de citas al entrar');
+
+            $panel = $cliente->get('/modules/inicio/visitante/visitante_dashboard.php');
+            $this->assertSame(200, $panel->status);
+            $this->assertStringContainsString('Citas de cargue y descargue', $panel->body);
+
+            // Las dos cosas que puede hacer, y nada más.
+            $this->assertStringContainsString('/public/agendar_cita.php', $panel->body);
+            $this->assertStringContainsString('/public/estado_cita.php', $panel->body);
+            $this->assertStringContainsString('Primero Bello', $panel->body,
+                'Las reglas de operación también van en su panel: puede no pasar nunca por la pantalla pública');
+
+            // El menú lateral no le ofrece nada: no tiene permisos, así que ningún enlace de
+            // módulo debería pintarse.
+            //
+            // Se buscan las RUTAS y no los rótulos: el sidebar trae comentarios de HTML que
+            // nombran los módulos ("Opción oculta para los roles...") y salen en el cuerpo aunque
+            // el enlace no se haya pintado. Buscando "Administrar Productos" la prueba fallaba
+            // señalando un comentario.
+            foreach ([
+                'Administrar Usuarios'  => '/modules/usuarios/views/usuarios.php',
+                'Administrar Productos' => '/modules/productos/views/productos.php',
+                'Trazabilidad'          => '/modules/trazabilidad/views/trazabilidad.php',
+                'Rendimiento'           => '/modules/rendimiento/views/rendimiento.php',
+                'la agenda interna'     => '/modules/citas/views/citas.php',
+            ] as $enlace => $ruta) {
+                $this->assertStringNotContainsString($ruta, $panel->body,
+                    "El menú del Visitante no debería ofrecer {$enlace}");
+            }
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    // El panel es suyo y de nadie más: los otros roles tienen el propio.
+    public function test_otro_rol_no_entra_al_panel_del_visitante(): void {
+        $usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_EMPLEADO, 'Empleado En Panel Ajeno');
+        $cliente = $this->loguearComo($usuario);
+
+        try {
+            $this->assertStringContainsString('error=acceso_denegado',
+                (string) $cliente->get('/modules/inicio/visitante/visitante_dashboard.php')->location);
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    // LA PREMISA DEL ROL. Su cuenta es una comodidad, no un candado: las dos pantallas siguen
+    // abiertas para cualquiera. Si algún día alguien les pusiera un requierePermiso() "para
+    // ordenar", un transportador nuevo no podría agendar y el módulo dejaría de servir para lo
+    // que se hizo.
+    public function test_las_dos_pantallas_del_visitante_siguen_siendo_publicas(): void {
+        $externo = new HttpClient();
+
+        foreach (['/public/agendar_cita.php', '/public/estado_cita.php'] as $pantalla) {
+            $r = $externo->get($pantalla);
+            $this->assertSame(200, $r->status, "{$pantalla} dejó de abrirse sin iniciar sesión");
+            $this->assertStringNotContainsString('error=no_session', (string) $r->location);
         }
     }
 }

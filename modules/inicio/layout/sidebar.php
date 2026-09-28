@@ -5,8 +5,9 @@ require_once __DIR__ . '/../../inventario/model_conteo_inventario.php';
 // $esElevador y $esDespacho se conservan como comparación directa de rol porque enrutan
 // (a qué dashboard va cada quien), no autorizan una acción de negocio — igual que en los
 // controladores de login. La visibilidad de cada enlace del menú sí usa tienePermiso().
-$esElevador = (($_SESSION['usuario_rol'] ?? 0) == 3);
-$esDespacho = (($_SESSION['usuario_rol'] ?? 0) == 4);
+$esElevador  = (($_SESSION['usuario_rol'] ?? 0) == 3);
+$esDespacho  = (($_SESSION['usuario_rol'] ?? 0) == 4);
+$esVisitante = (($_SESSION['usuario_rol'] ?? 0) == 7);
 
 // "Confirmar Inventario" también aparece sin el permiso 'modulo_inventario' si un administrador
 // asignó a este usuario algún pasillo/sección de conteo (ver Asignación De Personal) — el acceso
@@ -18,14 +19,11 @@ if (!$tieneAccesoInventario) {
     $tieneAccesoInventario = $modeloSidebarInventario->tieneAsignacionActiva($_SESSION['usuario_id'] ?? null, $conteoSidebarActual['id_conteo']);
 }
 
-// Definir dinámicamente la ruta de Inicio según el rol
-if ($esElevador) {
-    $rutaInicio = BASE_URL . '/modules/inicio/elevador/elevador_dashboard.php';
-} else if ($esDespacho) {
-    $rutaInicio = BASE_URL . '/modules/inicio/despacho/despacho_dashboard.php';
-} else {
-    $rutaInicio = BASE_URL . '/modules/inicio/admin/admin_dashboard.php';
-}
+// La ruta de Inicio sale de la misma función que decide a dónde va cada rol al entrar
+// (config/config.php). Escribirla otra vez acá era pedir que un día el logo llevara a un
+// panel y el login a otro.
+$rutaInicio = panelDeInicioDelRol($_SESSION['usuario_rol'] ?? null)
+           ?? BASE_URL . '/modules/inicio/admin/admin_dashboard.php';
 ?>
 
 <!-- Estilos del Sidebar y CDN de FontAwesome -->
@@ -40,8 +38,12 @@ if ($esElevador) {
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>/assets/css/tablet_almacenamiento.css?v=<?php echo assetVersion(ROOT_PATH . '/assets/css/tablet_almacenamiento.css'); ?>">
 <?php endif; ?>
 
-<!-- Campana de notificaciones flotante (visible en todos los módulos) -->
-<?php include __DIR__ . '/../../notificaciones/layout/campana_notificaciones.php'; ?>
+<!-- Campana de notificaciones flotante (visible en todos los módulos menos para el
+     Visitante: es alguien de afuera, no participa de ningún flujo interno y la campana
+     le quedaría siempre vacía). -->
+<?php if (!$esVisitante): ?>
+    <?php include __DIR__ . '/../../notificaciones/layout/campana_notificaciones.php'; ?>
+<?php endif; ?>
 
 <!-- Chatbot flotante con IA (visible en todos los módulos) -->
 <?php include __DIR__ . '/../../chatbot/layouts/chat_widget.php'; ?>

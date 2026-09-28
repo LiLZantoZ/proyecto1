@@ -481,6 +481,7 @@ $roles = [
     4 => ['Despacho',                  'Programación y alistamiento de pedidos; en Bodega es de pura consulta'],
     5 => ['Notificador',               'Registra la producción: productos nuevos y Formato Conciliador'],
     6 => ['Administrador',             'Acceso total al sistema, incluida la administración de usuarios'],
+    7 => ['Visitante',                 'Proveedores y transportadores: solo agendan y consultan citas de cargue y descargue'],
 ];
 foreach ($roles as $id => $datos) {
     $pdo->prepare("INSERT IGNORE INTO roles (id_rol, nombre_rol, descripcion) VALUES (?, ?, ?)")
@@ -553,6 +554,10 @@ $permisosPorRol = [
         'posiciones_mover_estibas', 'posiciones_llevar_a_picking',
         'productos_exportar', 'productos_ver_posicion', 'notificaciones_vencimiento',
     ],
+
+    // El rol 7 (Visitante) NO figura acá y no es un olvido: no recibe ningún permiso. Las dos
+    // pantallas a las que entra son públicas, así que su cuenta no abre nada cerrado — le da
+    // un panel con las dos juntas. Sin permisos, cada requierePermiso() lo rebota solo.
 
     // Notificador: registra la producción del día. Crea y EDITA productos, pero no los elimina,
     // no ve el Kardex y no entra a Posiciones (ver modules/productos/views/productos.php, que

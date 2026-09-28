@@ -785,6 +785,125 @@
 }
 
 /* =========================================
+   PANEL DEL VISITANTE
+   =========================================
+   El panel más chico del sistema: dos tarjetas y las reglas de operación. El Visitante no tiene
+   ningún permiso, así que el menú lateral le queda en "Inicio" y estas dos tarjetas son, para
+   él, el sistema entero. Por eso son grandes y dicen qué pasa al tocarlas, en vez de ser dos
+   enlaces perdidos en una pantalla de bienvenida. */
+
+.visitante-panel {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 34px 30px 40px;
+    background: var(--blanco, #ffffff);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+}
+
+.visitante-cabecera { margin-bottom: 24px; }
+
+.visitante-cabecera h1 {
+    margin: 0 0 6px;
+    font-size: 26px;
+    color: var(--verde-oscuro, #1b4332);
+}
+
+.visitante-cabecera p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.visitante-accesos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+    margin-bottom: 26px;
+}
+
+.visitante-tarjeta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 22px 20px;
+    border: 1px solid #e7eaec;
+    border-radius: 12px;
+    text-decoration: none;
+    background: #fff;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+}
+
+.visitante-tarjeta:hover {
+    border-color: var(--acento, #2e7d32);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
+}
+
+.visitante-tarjeta:active { transform: translateY(1px); }
+
+.visitante-tarjeta:focus-visible {
+    outline: 2px solid var(--acento, #2e7d32);
+    outline-offset: 2px;
+}
+
+/* Un acento por tarjeta, para que se distingan de un vistazo sin tener que leerlas: pedir hora
+   y preguntar por una hora ya pedida son dos cosas distintas y se hacen en momentos distintos. */
+.visitante-agendar   { --acento: #2e7d32; --acento-suave: #e8f3e9; }
+.visitante-consultar { --acento: #6a4c93; --acento-suave: #efe9f6; }
+
+.visitante-icono {
+    width: 46px;
+    height: 46px;
+    margin-bottom: 6px;
+    border-radius: 12px;
+    background: var(--acento-suave);
+    color: var(--acento);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+}
+
+.visitante-titulo {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--gris-texto, #333);
+}
+
+.visitante-texto {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.visitante-entrar {
+    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--acento);
+}
+
+.visitante-tarjeta:hover .visitante-entrar i { transform: translateX(3px); }
+.visitante-entrar i { transition: transform 0.15s ease; }
+
+.visitante-horario {
+    margin: 18px 0 0;
+    font-size: 12.5px;
+    color: #9ca3af;
+}
+
+.visitante-horario > i { margin-right: 5px; }
+
+@media (max-width: 600px) {
+    .visitante-panel { padding: 24px 18px 30px; }
+    .visitante-cabecera h1 { font-size: 21px; }
+}
+
+/* =========================================
    AGENDA INTERNA — CALENDARIO SEMANAL
    =========================================
    Los días en columnas y las horas en filas, con el mini calendario del mes al costado.

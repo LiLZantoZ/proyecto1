@@ -284,6 +284,7 @@ body {
 .perfil-almacen     { --acento: #00796b; --acento-suave: #e0f2f0; }
 .perfil-despacho    { --acento: #1565c0; --acento-suave: #e3eefb; }
 .perfil-notificador { --acento: #c77700; --acento-suave: #fdf0dd; }
+.perfil-visitante   { --acento: #6a4c93; --acento-suave: #efe9f6; }
 
 /* ── Pie ───────────────────────────────────────────────────────────────────── */
 
