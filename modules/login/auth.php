@@ -17,15 +17,9 @@ header("Expires: 0");
 // formulario de login otra vez. sesionUsuarioActiva() ya descarta sesiones vencidas
 // por inactividad, así que en ese caso simplemente se muestra el formulario normal.
 if (sesionUsuarioActiva()) {
-    // El rol 5 (Notificador) usa el mismo panel genérico que Administrador/Empleado
-    if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2 || $_SESSION['usuario_rol'] == 5) {
-        header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
-        exit();
-    } else if ($_SESSION['usuario_rol'] == 3) {
-        header("Location: " . BASE_URL . "/modules/inicio/elevador/elevador_dashboard.php");
-        exit();
-    } else if ($_SESSION['usuario_rol'] == 4) {
-        header("Location: " . BASE_URL . "/modules/inicio/despacho/despacho_dashboard.php");
+    $panel = panelDeInicioDelRol($_SESSION['usuario_rol'] ?? null);
+    if ($panel !== null) {
+        header("Location: " . $panel);
         exit();
     }
 }

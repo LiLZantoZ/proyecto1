@@ -15,15 +15,9 @@ header("Expires: 0");
 // lo devolvemos a su Dashboard. Si la sesión ya venció por inactividad, sesionUsuarioActiva()
 // la destruye y aquí simplemente se muestra la pantalla normal de selección de rol.
 if (sesionUsuarioActiva()) {
-    // El rol 5 (Notificador) usa el mismo panel genérico que Administrador/Empleado
-    if ($_SESSION['usuario_rol'] == 1 || $_SESSION['usuario_rol'] == 2 || $_SESSION['usuario_rol'] == 5) {
-        header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
-        exit();
-    } else if ($_SESSION['usuario_rol'] == 3) {
-        header("Location: " . BASE_URL . "/modules/inicio/elevador/elevador_dashboard.php");
-        exit();
-    } else if ($_SESSION['usuario_rol'] == 4) {
-        header("Location: " . BASE_URL . "/modules/inicio/despacho/despacho_dashboard.php");
+    $panel = panelDeInicioDelRol($_SESSION['usuario_rol'] ?? null);
+    if ($panel !== null) {
+        header("Location: " . $panel);
         exit();
     }
 }
@@ -91,14 +85,20 @@ if (sesionUsuarioActiva()) {
         // (tabla rolespermisos), así que si mañana se le quita un módulo a un rol, esto hay que
         // actualizarlo — o dirá algo que ya no es cierto.
         //
-        // Los cuatro llevan al MISMO formulario: el rol real sale de la cédula con la que se
-        // entra, no del botón que se toque. Las tarjetas son una guía, no cuatro puertas
+        // Todas llevan al MISMO formulario: el rol real sale de la cédula con la que se
+        // entra, no del botón que se toque. Las tarjetas son una guía, no varias puertas
         // distintas; por eso el pie lo aclara en vez de dejar que alguien lo suponga.
         $perfiles = [
             [
+                'icono'       => 'fa-user-shield',
+                'nombre'      => 'Administrador',
+                'descripcion' => 'Todo el sistema, incluidas las cuentas de usuario y los backups.',
+                'color'       => 'administrador',
+            ],
+            [
                 'icono'       => 'fa-user-tie',
                 'nombre'      => 'Administrativo',
-                'descripcion' => 'Acceso completo: usuarios, inventario, trazabilidad y rendimiento.',
+                'descripcion' => 'Inventario, trazabilidad, rendimiento y despacho. No administra cuentas.',
                 'color'       => 'admin',
             ],
             [

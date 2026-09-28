@@ -475,11 +475,12 @@ echo $normalizadas > 0
 // que si en una instalación nueva el Administrador quedara con otro id, nadie entraría a su panel.
 // ==============================================================================================
 $roles = [
-    1 => ['Administrador',             'Acceso total al sistema'],
+    1 => ['Administrativo',            'Acceso a todos los módulos salvo Administrar Usuarios'],
     2 => ['Empleado',                  'Acceso limitado para gestionar creacion de elevadores y acceso a sus funciones'],
     3 => ['Control De Almacenamiento', 'Acceso a la gestión general de ingresar y sacar productos a las posiciones'],
     4 => ['Despacho',                  'Programación y alistamiento de pedidos; en Bodega es de pura consulta'],
     5 => ['Notificador',               'Registra la producción: productos nuevos y Formato Conciliador'],
+    6 => ['Administrador',             'Acceso total al sistema, incluida la administración de usuarios'],
 ];
 foreach ($roles as $id => $datos) {
     $pdo->prepare("INSERT IGNORE INTO roles (id_rol, nombre_rol, descripcion) VALUES (?, ?, ?)")
@@ -534,8 +535,10 @@ echo "permisos  " . count($permisos) . " del núcleo\n";
 // crear_tablas_despacho.php, incluida la consulta de Bodega en solo lectura.
 // ==============================================================================================
 $permisosPorRol = [
-    // Administrador: todo el núcleo.
-    1 => array_keys($permisos),
+    // Administrativo: todo el núcleo MENOS administrar usuarios. Ese permiso abre la pantalla
+    // de cuentas y además deja descargar el backup completo de la base, así que es justo la
+    // línea que lo separa del Administrador de verdad (el rol 6, que recibe todo más abajo).
+    1 => array_values(array_diff(array_keys($permisos), ['modulo_usuarios'])),
 
     // Empleado: consulta de Bodega, sin crear ni borrar nada.
     2 => [
@@ -586,11 +589,22 @@ require __DIR__ . '/crear_tabla_chatbot.php';
 define('EJECUTADO_DESDE_INSTALADOR', true);
 require __DIR__ . '/crear_tabla_citas.php';
 
+// ==============================================================================================
+// EL ADMINISTRADOR RECIBE TODO
+// Va acá abajo, después de que cada módulo sembró los suyos, y por barrido de la tabla entera en
+// vez de con una lista escrita a mano: "acceso a todo" es literalmente eso, y una lista habría
+// que acordarse de ampliarla cada vez que un módulo nuevo agregue un permiso.
+//
+// Si algún día se siembra un permiso DESPUÉS de esta línea, hay que repetir este INSERT o el
+// Administrador se quedaría sin él.
+// ==============================================================================================
+$pdo->exec("INSERT IGNORE INTO rolespermisos (id_rol, id_permiso) SELECT 6, id_permiso FROM permisos");
+echo "\npermisos  rol 6 (Administrador) -> los " . $pdo->query('SELECT COUNT(*) FROM permisos')->fetchColumn() . " que existen\n";
 echo "\n== Base de datos lista ==\n";
 
 // La base queda completa pero SIN usuarios, y no hay pantalla de registro: los usuarios los
 // da de alta un Administrador, así que en una instalación nueva nadie podría entrar.
-$hayAdmin = (int) $pdo->query("SELECT COUNT(*) FROM usuarios WHERE id_rol = 1 AND estado = 'Activo'")->fetchColumn();
+$hayAdmin = (int) $pdo->query("SELECT COUNT(*) FROM usuarios WHERE id_rol = 6 AND estado = 'Activo'")->fetchColumn();
 if ($hayAdmin === 0) {
     echo "\nFalta el primer usuario. Creá el Administrador con:\n";
     echo "  php scripts/crear_usuario_admin.php\n";

@@ -60,7 +60,10 @@ final class PantallasTest extends TestCase {
     protected function setUp(): void {
         global $pdo;
         $this->pdo = $pdo;
-        $this->usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, 1, 'Pantallas Test Admin');
+        // Rol 6 (Administrador) y no 1 (Administrativo): esta prueba abre TODAS las pantallas,
+        // y Administrar Usuarios es la única que el Administrativo no puede ver. Con el rol 1
+        // esa pantalla devolvería un 302 y la prueba diría que está rota cuando funciona bien.
+        $this->usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, 6, 'Pantallas Test Admin');
 
         $this->cliente = new HttpClient();
         $token = $this->cliente->get('/modules/login/auth.php')->extraerCampoOculto('csrf_token');

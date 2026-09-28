@@ -1,7 +1,7 @@
 <?php
 // modules/usuarios/backup_controller.php
 // Genera un backup de la base de datos al momento y lo entrega como descarga directa.
-// Exclusivo del rol Administrador (id_rol=1) — no se lista en accionesRestringidasElevador
+// Exclusivo de quien tenga modulo_usuarios — hoy, solo el rol Administrador (6). No se lista
 // porque no vive dentro de controller_usuarios.php, es un endpoint aparte.
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/auth_guard.php';

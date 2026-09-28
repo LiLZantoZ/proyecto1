@@ -83,16 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             require_once __DIR__ . '/../../../config/helper_actividades.php';
             registrarActividad($pdo, $usuario['id_usuario'], 'Login', 'Inició sesión');
 
-            // El rol 5 (Notificador) usa el mismo panel genérico que Administrador/Empleado
-            if ($usuario['id_rol'] == 1 || $usuario['id_rol'] == 2 || $usuario['id_rol'] == 5) {
-                header("Location: " . BASE_URL . "/modules/inicio/admin/admin_dashboard.php");
-            } else if ($usuario['id_rol'] == 3) {
-                header("Location: " . BASE_URL . "/modules/inicio/elevador/elevador_dashboard.php");
-            } else if ($usuario['id_rol'] == 4) {
-                header("Location: " . BASE_URL . "/modules/inicio/despacho/despacho_dashboard.php");
-            } else {
-                header("Location: " . BASE_URL . "/modules/login/auth.php?error=rol_no_permitido");
-            }
+            $panel = panelDeInicioDelRol($usuario['id_rol']);
+            header("Location: " . ($panel ?? BASE_URL . "/modules/login/auth.php?error=rol_no_permitido"));
             exit();
         }
     }

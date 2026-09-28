@@ -4,13 +4,11 @@ require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../config/auth_guard.php';
 
 // 2. Validar si el rol actual tiene acceso a este panel.
-// OJO: esta lista debe coincidir con el enrutamiento tras el login (UsuarioController.php,
-// auth.php y public/login.php). Si un rol se enruta aquí pero no figura en esta lista, se
-// produce un bucle infinito de redirecciones: el panel lo manda a login.php y login.php,
-// al ver la sesión activa, lo devuelve al panel.
-// 1: Administrador · 2: Empleado · 5: Notificador
-$rolesConAccesoAlPanel = [1, 2, 5];
-if (!in_array(($_SESSION['usuario_rol'] ?? null), $rolesConAccesoAlPanel)) {
+// La lista sale de panelDeInicioDelRol() (config/config.php), la misma función que decide a
+// dónde mandar a cada rol después del login. Antes estaba escrita a mano acá y repetida en
+// otros tres archivos: si un rol se enrutaba a este panel pero faltaba en esta lista, no daba
+// un error sino un bucle infinito — el panel al login, y el login de vuelta al panel.
+if (!in_array((int) ($_SESSION['usuario_rol'] ?? 0), rolesDelPanelGeneral(), true)) {
     header("Location: " . BASE_URL . "/public/login.php?error=acceso_denegado");
     exit();
 }

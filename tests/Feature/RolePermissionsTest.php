@@ -8,7 +8,11 @@
 use PHPUnit\Framework\TestCase;
 
 final class RolePermissionsTest extends TestCase {
-    private const ROL_ADMINISTRADOR = 1;
+    // El rol 1 dejó de ser "el que puede todo": ahora es Administrativo, y el acceso total
+    // vive en el 6. Los dos nombres se parecen y se confunden con facilidad, por eso están
+    // los dos acá arriba y no escritos como números sueltos dentro de cada prueba.
+    private const ROL_ADMINISTRATIVO = 1;
+    private const ROL_ADMINISTRADOR = 6;
     private const ROL_EMPLEADO = 2;
     private const ROL_ELEVADOR = 3;
     private const ROL_DESPACHO = 4;
@@ -32,7 +36,8 @@ final class RolePermissionsTest extends TestCase {
     }
 
     // Endpoints de los 5 gates de módulo completo (todos exigen un permiso "modulo_*" que
-    // hoy solo tiene Administrador) — se reutiliza en las pruebas de Empleado/Elevador/Despacho.
+    // solo tiene el Administrador; el Administrativo tiene cuatro de los cinco) — se reutiliza
+    // en las pruebas de Empleado/Elevador/Despacho.
     private const ENDPOINTS_MODULO_COMPLETO = [
         'Usuarios'      => '/modules/usuarios/controller_usuarios.php',
         'Tienda'        => '/modules/tienda/controller_tienda.php',
@@ -274,6 +279,104 @@ final class RolePermissionsTest extends TestCase {
                     "Despacho Locales SÍ debe poder entrar a {$pantalla}"
                 );
             }
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    // -----------------------------------------------------------------------------
+    // Administrativo y Administrador: la única diferencia
+    // -----------------------------------------------------------------------------
+    // El rol 1 se partió en dos (2026-09-28). Administrativo conserva todos los módulos salvo
+    // uno; Administrador es el que administra cuentas. Estas pruebas fijan esa línea: sin ellas,
+    // devolverle `modulo_usuarios` al rol 1 por descuido no rompería nada visible.
+
+    public function test_administrativo_no_entra_a_administrar_usuarios(): void {
+        $usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_ADMINISTRATIVO, 'Administrativo Sin Usuarios');
+        $cliente = $this->loguearComo($usuario);
+
+        try {
+            foreach ([
+                'Administrar Usuarios' => '/modules/usuarios/controller_usuarios.php',
+                // El backup completo de la base cuelga del MISMO permiso, y es un endpoint
+                // aparte: quien no administra cuentas tampoco se lleva la base entera.
+                'Backup de la base'    => '/modules/usuarios/backup_controller.php',
+            ] as $que => $url) {
+                $this->assertStringContainsString('error=acceso_denegado', (string) $cliente->get($url)->location,
+                    "Administrativo no debe poder entrar a {$que}");
+            }
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    // ...y conserva TODO lo demás. Es la otra mitad: quitarle el permiso de usuarios no puede
+    // haberle quitado de paso ningún módulo más.
+    public function test_administrativo_conserva_los_demas_modulos(): void {
+        $usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_ADMINISTRATIVO, 'Administrativo Con Todo');
+        $cliente = $this->loguearComo($usuario);
+
+        try {
+            foreach (self::ENDPOINTS_MODULO_COMPLETO as $modulo => $url) {
+                if ($modulo === 'Usuarios') {
+                    continue;
+                }
+                $this->assertStringNotContainsString('error=acceso_denegado', (string) $cliente->get($url)->location,
+                    "Administrativo SÍ debe poder entrar a {$modulo}");
+            }
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    public function test_administrador_entra_a_administrar_usuarios(): void {
+        $usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_ADMINISTRADOR, 'Administrador Con Usuarios');
+        $cliente = $this->loguearComo($usuario);
+
+        try {
+            foreach (self::ENDPOINTS_MODULO_COMPLETO as $modulo => $url) {
+                $this->assertStringNotContainsString('error=acceso_denegado', (string) $cliente->get($url)->location,
+                    "Administrador SÍ debe poder entrar a {$modulo}");
+            }
+        } finally {
+            TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
+        }
+    }
+
+    // "Acceso a todo" tiene que seguir siendo cierto cuando aparezca el permiso número 34. Se
+    // comprueba contra la tabla `permisos` entera y no contra una lista escrita acá, porque una
+    // lista envejece en silencio: el módulo nuevo siembra su permiso, nadie se lo da al
+    // Administrador, y la prueba sigue en verde.
+    public function test_el_administrador_tiene_todos_los_permisos_que_existen(): void {
+        $existen = $this->pdo->query("SELECT nombre_permiso FROM permisos ORDER BY 1")
+                             ->fetchAll(PDO::FETCH_COLUMN);
+        $tiene = $this->pdo->query(
+            "SELECT p.nombre_permiso FROM rolespermisos rp
+               JOIN permisos p ON p.id_permiso = rp.id_permiso
+              WHERE rp.id_rol = " . self::ROL_ADMINISTRADOR . " ORDER BY 1"
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        $this->assertSame([], array_values(array_diff($existen, $tiene)),
+            'Al Administrador le faltan permisos: "acceso a todo" dejó de ser cierto');
+    }
+
+    // Y el rol nuevo tiene que llegar a algún panel. Un rol sin panel no es un error visible:
+    // es un bucle de redirecciones entre el panel y el login, o un "rol no permitido" al entrar.
+    public function test_el_administrador_llega_a_un_panel_al_iniciar_sesion(): void {
+        $usuario = TestDataFactory::crearUsuarioPrueba($this->pdo, self::ROL_ADMINISTRADOR, 'Administrador Panel');
+        $cliente = new HttpClient();
+        $token = $cliente->get('/modules/login/auth.php')->extraerCampoOculto('csrf_token');
+
+        try {
+            $r = $cliente->post('/modules/login/controller/UsuarioController.php', [
+                'cedula_usuario'     => $usuario['cedula'],
+                'contrasena_usuario' => $usuario['contrasena'],
+                'csrf_token'         => $token,
+            ]);
+
+            $this->assertStringContainsString('admin_dashboard.php', (string) $r->location,
+                'El Administrador tiene que caer en el panel genérico después de entrar');
+            $this->assertStringNotContainsString('rol_no_permitido', (string) $r->location);
         } finally {
             TestDataFactory::borrarUsuario($this->pdo, $usuario['id_usuario']);
         }
