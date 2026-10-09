@@ -126,7 +126,9 @@ $tablas['productos'] = "
         `id` int(11) NOT NULL AUTO_INCREMENT,
         `Sku` int(11) NOT NULL,
         `nombre_producto` varchar(255) NOT NULL,
-        `lote` varchar(255) NOT NULL,
+        -- El lote puede faltar: un producto entra al catálogo antes de tenerlo (en control
+        -- de calidad, bloqueado). Todo el módulo de Productos lo trata como opcional.
+        `lote` varchar(255) DEFAULT NULL,
         `fecha_vencimiento` date DEFAULT NULL,
         `estado` varchar(50) NOT NULL DEFAULT 'Disponible',
         `cont_neto` varchar(255) DEFAULT NULL,
