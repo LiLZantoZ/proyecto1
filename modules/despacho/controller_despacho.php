@@ -47,6 +47,7 @@ $permisoPorAccion = [
     'exportar_facturacion' => 'modulo_despacho_facturacion',
     'totales_facturacion'  => 'modulo_despacho_facturacion',
     'exportar_pedidos'     => 'modulo_despacho_pedidos',
+    'vaciar_pedidos'       => 'modulo_despacho_pedidos',
     'obtener_formato_a'    => 'modulo_despacho_formato_a',
 ];
 if (isset($permisoPorAccion[$accion])) {
@@ -228,6 +229,38 @@ switch ($accion) {
     // -------------------------------------------------------------
     // Importar el export crudo de SAP de Pedidos (lo que Mike entrega tal cual, sin normalizar)
     // -------------------------------------------------------------
+    // -------------------------------------------------------------
+    // Borrar los pedidos cargados
+    // -------------------------------------------------------------
+    // Pide la contraseña de quien está adentro. No es por desconfianza: borra el trabajo del día
+    // para toda la bodega, y una sesión abierta no prueba quién está en el teclado.
+    //
+    // Es recuperable —el Excel del día es la foto completa y se puede volver a importar—, pero
+    // mientras no se reimporte, Pedidos queda en blanco para todos.
+    case 'vaciar_pedidos':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { break; }
+
+        if (!contrasenaDelUsuarioActualEsValida($pdo, $_POST['contrasena'] ?? '')) {
+            // Un intento fallido queda registrado. Si alguien está probando contraseñas delante
+            // de un borrado, eso tiene que verse en Trazabilidad y no perderse.
+            actualizarDetalleActividad($pdo, $idActividad,
+                'Intentó borrar los pedidos cargados con una contraseña incorrecta');
+            header("Location: {$rutaPedidos}?error=contrasena_incorrecta");
+            exit();
+        }
+
+        $borradas = vaciarPedidosDespacho($pdo);
+
+        if ($borradas === 0) {
+            header("Location: {$rutaPedidos}?error=pedidos_sin_datos");
+            exit();
+        }
+
+        actualizarDetalleActividad($pdo, $idActividad,
+            "Borró los pedidos cargados: {$borradas} líneas");
+        header("Location: {$rutaPedidos}?exito=pedidos_vaciados&lineas={$borradas}");
+        exit();
+
     case 'importar_pedidos':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { break; }
 

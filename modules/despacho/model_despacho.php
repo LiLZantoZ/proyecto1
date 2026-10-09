@@ -1205,6 +1205,28 @@ function obtenerResumenPedidos($pdo) {
     }
 }
 
+// Borra los pedidos cargados y devuelve cuántas líneas se fueron.
+//
+// FILTRA POR TIPO DE DESPACHO, igual que todo lo demás en este módulo, y no es un detalle: quien
+// es de Locales borra los pedidos de Locales y nada más. Sin ese filtro, vaciar desde Locales se
+// llevaría también el día entero de Nacionales, que ni aparece en su pantalla — el peor borrado
+// posible, el que uno no ve.
+//
+// Solo toca `despacho_pedidos`. Lo que ya se pasó al corte, a programación o a un Formato A
+// tiene sus propias filas y se queda: esta pantalla es el export crudo de SAP del día, no la
+// fuente de lo que ya avanzó en el flujo.
+function vaciarPedidosDespacho($pdo) {
+    try {
+        $stmt = $pdo->prepare(
+            "DELETE FROM despacho_pedidos WHERE 1 = 1" . sqlTipoDespacho('', 'td')
+        );
+        $stmt->execute(paramsTipoDespacho('td'));
+        return $stmt->rowCount();
+    } catch (PDOException $e) {
+        error_log('Error en vaciarPedidosDespacho: ' . $e->getMessage());
+        return 0;
+    }
+}
 // Documentos de Pedidos que YA tienen líneas en el corte. Mira la referencia sin importar la
 // `parte`: si un pedido se dividió en varios envíos, sus partes siguen siendo el mismo pedido.
 function documentosYaEnCorte($pdo, array $documentos) {

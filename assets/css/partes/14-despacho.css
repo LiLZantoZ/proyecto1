@@ -1445,3 +1445,57 @@
     .documentos-ruta .fila-planilla td { height: 11mm !important; }
 }
 
+
+/* =========================================
+   VACIAR PEDIDOS
+   =========================================
+   El botón que borra el Excel del día. Comparte la forma de .btn-crear-producto a propósito —es
+   un botón más de la misma barra— y solo cambia de color: lo que lo distingue es el rojo, no un
+   tamaño ni una posición distinta, porque un botón que no se parece a los demás se toca por
+   curiosidad. */
+.btn-eliminar-todo {
+    background-color: var(--rojo-eliminar, #e53935);
+    color: #ffffff;
+    border: 1px solid #b32b28;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+
+.btn-eliminar-todo:hover {
+    background-color: #c62828;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.btn-eliminar-todo:active { transform: translateY(0); }
+
+.btn-eliminar-todo:focus-visible {
+    outline: 2px solid #7f1d1d;
+    outline-offset: 2px;
+}
+
+/* El aviso de arriba del modal dice CUÁNTO se va a borrar, con el número. "¿Seguro?" no informa
+   nada; "se van a borrar 412 líneas de 38 pedidos" sí. */
+.aviso-peligro {
+    background: #fdecea;
+    border: 1px solid #f5c2c0;
+    border-left: 4px solid var(--rojo-eliminar, #e53935);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 0 0 14px;
+    color: #a12b25;
+    font-size: 14.5px;
+    line-height: 1.55;
+}
+
+.aviso-peligro > i { margin-right: 7px; }

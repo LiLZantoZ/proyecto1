@@ -98,6 +98,14 @@ $imagenRuta = rutaImagenPerfil($imagenBD);
                 <button type="button" class="btn-crear-producto" onclick="document.getElementById('modal-importar-pedidos').classList.add('active')">
                     <i class="fa-solid fa-file-excel"></i> Importar Excel
                 </button>
+                <?php if (!empty($pedidos)): ?>
+                    <!-- Solo aparece cuando hay algo que borrar. Un botón rojo que no hace nada
+                         enseña a la gente que los botones rojos no hacen nada. -->
+                    <button type="button" class="btn-eliminar-todo"
+                            onclick="document.getElementById('modal-vaciar-pedidos').classList.add('active')">
+                        <i class="fa-solid fa-trash-can"></i> Vaciar
+                    </button>
+                <?php endif; ?>
             </div>
         </header>
 
@@ -214,6 +222,58 @@ $imagenRuta = rutaImagenPerfil($imagenBD);
                 <div class="modal-footer">
                     <button type="button" class="btn-cerrar" onclick="document.getElementById('modal-importar-pedidos').classList.remove('active')">Cerrar</button>
                     <button type="submit" class="btn-agregar-usuario">Importar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL VACIAR -->
+    <!--
+        Pide la contraseña de quien está adentro, no una clave del sistema. Una sesión abierta no
+        prueba quién está en el teclado, y esto borra el trabajo del día para toda la bodega.
+
+        Se abre con .active, nunca con style.display: hay tres .modal-overlay compitiendo en las
+        hojas de estilo y el que gana trae opacity:0, así que abrirlo de la otra forma deja un
+        modal invisible.
+    -->
+    <div id="modal-vaciar-pedidos" class="modal-overlay">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h2>Vaciar los pedidos cargados</h2>
+                <button type="button" class="modal-close-btn" onclick="document.getElementById('modal-vaciar-pedidos').classList.remove('active')">&times;</button>
+            </div>
+            <form action="<?php echo BASE_URL; ?>/modules/despacho/controller_despacho.php" method="POST" class="modal-form">
+                <?php campoCSRF(); ?>
+                <input type="hidden" name="accion" value="vaciar_pedidos">
+                <div class="modal-body">
+                    <p class="aviso-peligro">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        Se van a borrar <strong><?php echo $resumen['lineas']; ?></strong>
+                        línea<?php echo $resumen['lineas'] === 1 ? '' : 's'; ?> de
+                        <strong><?php echo $resumen['pedidos']; ?></strong>
+                        pedido<?php echo $resumen['pedidos'] === 1 ? '' : 's'; ?>.
+                        La pantalla queda en blanco para todos, no solo para vos.
+                    </p>
+                    <p class="form-text" style="margin-bottom: 16px;">
+                        Se puede deshacer volviendo a importar el Excel del día: ese archivo es la
+                        foto completa. Lo que ya pasó al corte, a programación o a un Formato A no
+                        se toca.
+                    </p>
+                    <div class="form-group">
+                        <label for="vaciar_contrasena">Escribí tu contraseña para confirmar:</label>
+                        <input type="password" id="vaciar_contrasena" name="contrasena"
+                               autocomplete="current-password" required>
+                        <small class="form-text">
+                            La misma con la que entraste al sistema. Queda registrado en
+                            Trazabilidad quién hizo el borrado.
+                        </small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-cerrar" onclick="document.getElementById('modal-vaciar-pedidos').classList.remove('active')">Cancelar</button>
+                    <button type="submit" class="btn-eliminar-todo">
+                        <i class="fa-solid fa-trash-can"></i> Borrar los pedidos
+                    </button>
                 </div>
             </form>
         </div>

@@ -272,6 +272,36 @@ function rolesDelPanelGeneral() {
     }
     return $roles;
 }
+// Comprueba que la contraseña recibida sea la del usuario que tiene la sesión abierta.
+//
+// Para qué: delante de una acción que BORRA datos no alcanza con que haya una sesión válida. Una
+// sesión abierta no prueba quién está en el teclado — alguien se levantó del puesto y la pantalla
+// quedó adentro. Pedir la contraseña otra vez convierte "hay una sesión" en "está esta persona".
+//
+// Se pide la contraseña PROPIA de la cuenta y no una clave fija del sistema: una clave fija hay
+// que guardarla en algún lado, se la terminan pasando entre todos, y el día que se filtra no se
+// puede cambiar sin avisarle a la bodega entera. Además, así el registro de trazabilidad dice
+// quién borró, no solo que alguien sabía la clave.
+//
+// Devuelve false si no hay sesión, si la cuenta ya no existe o si la contraseña no coincide. No
+// distingue entre los tres casos a propósito: quien pregunta no tiene por qué averiguar cuál es.
+function contrasenaDelUsuarioActualEsValida($pdo, $contrasena) {
+    if (!isset($_SESSION['usuario_id']) || $contrasena === '' || $contrasena === null) {
+        return false;
+    }
+
+    try {
+        $stmt = $pdo->prepare("SELECT contrasena_usuario FROM usuarios WHERE id_usuario = :id LIMIT 1");
+        $stmt->execute([':id' => $_SESSION['usuario_id']]);
+        $hash = $stmt->fetchColumn();
+    } catch (PDOException $e) {
+        error_log('Error al verificar la contraseña del usuario actual: ' . $e->getMessage());
+        return false;
+    }
+
+    return $hash !== false && password_verify($contrasena, $hash);
+}
+
 // Devuelve el ID de la fila insertada en historial_actividades (o null si no se registró nada),
 // para que el controlador pueda completarla después con actualizarDetalleActividad() si la acción tiene éxito.
 function registrarRendimientoAutomatico($conexion) {
