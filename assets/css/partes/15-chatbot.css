@@ -357,3 +357,18 @@
     background: #fdecea;
     color: #a1291f;
 }
+
+/* =========================================
+   EL ASISTENTE NO SE IMPRIME
+   =========================================
+   La burbuja flotante salía en TODAS las hojas que se mandan a imprimir —el rutero, el informe,
+   las prioridades, la trazabilidad—, encima de la tabla y tapando filas. No es parte de ningún
+   documento: es un botón.
+
+   Va acá y no en las reglas de impresión del módulo de Despacho a propósito. El widget lo incluye
+   el sidebar, o sea que está en todas las pantallas del sistema; arreglarlo solo donde se notó
+   dejaría el mismo problema esperando en la próxima pantalla que alguien imprima. */
+@media print {
+    .chatbot-burbuja,
+    .chatbot-panel { display: none !important; }
+}

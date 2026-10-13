@@ -4,6 +4,14 @@
 // producto, ¿en qué camión salió y para qué cliente?", que es lo que se pregunta cuando hay un
 // reclamo o una devolución. Admite filtrar por varios vehículos a la vez, como el Excel.
 // Espera $trazabilidad, $placasProgramadas y $placasTraza del archivo que lo incluye.
+$tituloDocumento = 'TRAZABILIDAD DE DESPACHO';
+// Esta pestaña admite varios vehículos a la vez. Si se filtró, el papel dice cuáles —sin eso,
+// una hoja filtrada y una completa salen idénticas y no hay forma de distinguirlas después—.
+// Sin filtro no se escribe nada: son todos, y enumerarlos ocuparía el encabezado entero.
+$datosDocumento  = !empty($placasTraza)
+    ? ['Vehículos' => implode(', ', $placasTraza)]
+    : [];
+include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
 <section class="filtro-consolidado no-imprimir">
     <form method="GET" id="form-trazabilidad">

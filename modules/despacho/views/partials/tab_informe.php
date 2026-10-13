@@ -3,6 +3,9 @@
 // La misma ruta que el Rutero pero con la mirada comercial: agrega el vendedor y el VALOR de cada
 // pedido, y cierra con el "Total general" de la hoja.
 // Espera $ruta, $totalesRuta, $placaSeleccionada y $placasProgramadas del archivo que lo incluye.
+$tituloDocumento = 'INFORME DE DESPACHO';
+$placaDocumento  = $placaSeleccionada;
+include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
 <section class="table-container-productos">
     <table class="tabla-productos tabla-ancha">

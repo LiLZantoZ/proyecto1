@@ -7,8 +7,15 @@
 // 3.220 kg va primero y el WMP883 con 7.074 kg segundo — así que es criterio del encargado).
 // "Destino" sí se deduce: el municipio que concentra más peso del vehículo.
 // Espera $prioridades del archivo que lo incluye.
+$tituloDocumento = 'PRIORIDADES PARA CARGUE';
+// Este papel es del DÍA y no de un vehículo —lista los tres o cuatro que cargan hoy—, así que
+// donde los otros documentos ponen la placa, acá va la fecha.
+$datosDocumento  = ['Fecha' => date('d/m/Y')];
+include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
-<section class="prioridades-titulo">
+<!-- La banda de título es la de PANTALLA y por eso no se imprime: en el papel el mismo título
+     ya lo pone el encabezado de marca, y salían los dos, uno debajo del otro. -->
+<section class="prioridades-titulo no-imprimir">
     <span class="prioridades-titulo-texto">PRIORIDADES PARA CARGUE</span>
     <span class="prioridades-fecha">Fecha: <?php echo date('d/m/Y'); ?></span>
 </section>
