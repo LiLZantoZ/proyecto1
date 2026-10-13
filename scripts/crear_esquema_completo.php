@@ -596,6 +596,11 @@ require __DIR__ . '/crear_tabla_chatbot.php';
 define('EJECUTADO_DESDE_INSTALADOR', true);
 require __DIR__ . '/crear_tabla_citas.php';
 
+// La campana y la pantalla de Notificaciones son de todos los roles internos; lo que cada quien
+// ve adentro lo deciden los otros permisos. Va acá abajo porque necesita que los roles y el
+// permiso ya estén sembrados.
+require __DIR__ . '/notificaciones_para_todos_los_roles.php';
+
 // ==============================================================================================
 // EL ADMINISTRADOR RECIBE TODO
 // Va acá abajo, después de que cada módulo sembró los suyos, y por barrido de la tabla entera en

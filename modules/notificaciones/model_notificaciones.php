@@ -3,6 +3,50 @@
  * Modelo para gestionar las consultas de notificaciones y alertas de bodega
  */
 
+// tienePermiso() se usa acá abajo para decidir qué notificaciones puede ver cada quien. Se exige
+// desde el propio modelo y no se confía en que lo haya cargado el controlador: si mañana otra
+// pantalla incluye este archivo sin permisos.php, el filtro se caería en silencio y todos verían
+// todo, que es justo lo contrario de lo que hace falta.
+require_once __DIR__ . '/../../config/permisos.php';
+
+// QUÉ NOTIFICACIÓN PUEDE VER CADA QUIEN.
+//
+// La campana es la misma para todos los roles, pero su contenido no: a quien registra producción
+// no le sirve —ni le corresponde— enterarse de cuántos pedidos quedaron sin despachar, y a quien
+// arma rutas no le dice nada un producto pendiente de pasar al Formato Conciliador.
+//
+// Cada tipo pide el permiso del módulo del que habla. Así la regla no se escribe dos veces: si un
+// rol pierde el acceso a Despacho, sus avisos de despacho desaparecen de la campana sin tocar
+// nada más.
+//
+// `asignacion` va en null A PROPÓSITO, y es el caso que hay que no romper: Confirmación de
+// Inventario le da acceso a quien tenga una zona asignada AUNQUE no tenga `modulo_inventario`
+// (ver modules/inventario/views/conteo_inventario.php). Filtrarla por ese permiso escondería
+// justamente el aviso que le dice a la persona que acaba de recibir ese acceso.
+const PERMISO_POR_TIPO_NOTIFICACION = [
+    'pedidos_pendientes' => 'modulo_despacho_pedidos',
+    'cita'               => 'modulo_citas',
+    'producto_nuevo'     => 'notificaciones_productos_nuevos',
+    'asignacion'         => null,
+];
+
+// Los tipos que este usuario NO puede ver.
+//
+// Se calcula lo que se OCULTA y no lo que se muestra, para que un tipo nuevo que alguien agregue
+// y se olvide de mapear siga llegando a la campana. Entre las dos formas de equivocarse —que se
+// vea algo de más o que una notificación desaparezca sin que nadie se entere— la segunda es peor:
+// de la primera alguien se queja, de la segunda no se entera nadie. Hay una prueba que avisa si
+// un tipo en uso quedó sin mapear.
+function tiposDeNotificacionOcultos() {
+    $ocultos = [];
+    foreach (PERMISO_POR_TIPO_NOTIFICACION as $tipo => $permiso) {
+        if ($permiso !== null && !tienePermiso($permiso)) {
+            $ocultos[] = $tipo;
+        }
+    }
+    return $ocultos;
+}
+
 function obtenerNotificacionesVencimiento($pdo) {
     // Consulta productos que están en rojo (ya vencidos) o en amarillo (entre 6 meses y 1 año
     // de vida útil) según el mismo semáforo de Administrar Productos — clasificarSemaforoVencimiento()
@@ -83,16 +127,36 @@ function crearNotificacion($pdo, $idEmisor, $idReceptor, $mensaje, $tipo = 'inte
 }
 
 // Notificaciones personales no leídas de un usuario (a diferencia de las de vencimiento,
-// que son ambientales y no tienen un destinatario específico)
+// que son ambientales y no tienen un destinatario específico).
+//
+// Filtradas por lo que ese usuario puede ver (ver PERMISO_POR_TIPO_NOTIFICACION). Las que no le
+// corresponden ni se traen de la base: una notificación que llega al navegador y se esconde con
+// JavaScript no está escondida.
 function obtenerNotificacionesPersonales($pdo, $idUsuario) {
     try {
+        $ocultos = tiposDeNotificacionOcultos();
+
+        // El `IS NULL OR` no es un adorno: en SQL, `NULL NOT IN (...)` no da verdadero sino NULL,
+        // así que sin eso una notificación vieja sin tipo quedaría fuera por accidente.
+        $filtro = '';
+        $params = [':id_usuario' => $idUsuario];
+        if (!empty($ocultos)) {
+            $marcadores = [];
+            foreach ($ocultos as $i => $tipo) {
+                $marcadores[] = ':oculto' . $i;
+                $params[':oculto' . $i] = $tipo;
+            }
+            $filtro = ' AND (tipo_notificacion IS NULL OR tipo_notificacion NOT IN ('
+                    . implode(', ', $marcadores) . '))';
+        }
+
         $stmt = $pdo->prepare(
             "SELECT id, mensaje, tipo_notificacion, fecha
              FROM notificaciones
-             WHERE id_usuario_receptor = :id_usuario AND leido = 0
+             WHERE id_usuario_receptor = :id_usuario AND leido = 0" . $filtro . "
              ORDER BY fecha DESC"
         );
-        $stmt->execute([':id_usuario' => $idUsuario]);
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
         error_log("Error en obtenerNotificacionesPersonales: " . $e->getMessage());
