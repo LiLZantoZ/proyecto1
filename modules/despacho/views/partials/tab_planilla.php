@@ -10,7 +10,6 @@
 // formal aparece en el papel, que es donde importa.
 $tituloDocumento = 'SEGUIMIENTO ENTREGAS';
 $placaDocumento  = $placaSeleccionada;
-include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
 <section class="planilla-cabecera">
     <div class="planilla-campo">
@@ -22,6 +21,7 @@ include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 <section class="table-container-productos">
     <table class="tabla-productos tabla-ancha">
         <thead>
+            <?php include __DIR__ . '/../../layouts/encabezado_documento_ruta.php'; ?>
             <tr>
                 <th class="text-center">Secuencia</th>
                 <th>Razón Social</th>

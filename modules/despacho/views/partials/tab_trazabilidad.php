@@ -11,7 +11,6 @@ $tituloDocumento = 'TRAZABILIDAD DE DESPACHO';
 $datosDocumento  = !empty($placasTraza)
     ? ['Vehículos' => implode(', ', $placasTraza)]
     : [];
-include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
 <section class="filtro-consolidado no-imprimir">
     <form method="GET" id="form-trazabilidad">
@@ -55,6 +54,7 @@ include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 <section class="table-container-productos">
     <table class="tabla-productos tabla-ancha" id="tabla-trazabilidad">
         <thead>
+            <?php include __DIR__ . '/../../layouts/encabezado_documento_ruta.php'; ?>
             <tr>
                 <th>Placa</th>
                 <th class="text-center">Secuencia</th>
