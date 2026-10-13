@@ -1067,3 +1067,364 @@ input[type="checkbox"]:disabled {
     opacity: 0.7;
 }
 
+/* =============================================================================================
+   VISTA DE PLANO DEL RACK
+   =============================================================================================
+   Las mismas posiciones de la grilla de tarjetas, dibujadas donde están: una fila por nivel (el
+   más alto arriba, como se ve el rack estando parado enfrente) y una columna por módulo·puesto.
+
+   Qué vista se ve lo decide una sola clase en <body> (`vista-plano`), puesta por scripts_plano.js.
+   Así no hay style.display repartido por el JS y cada bloque de acá dice en una línea qué se
+   esconde en cada modo. */
+
+.toggle-vista-posiciones {
+    display: inline-flex;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    overflow: hidden;
+    background-color: #ffffff;
+}
+
+.btn-toggle-vista {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 16px;
+    border: none;
+    background-color: transparent;
+    color: #4b5563;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.btn-toggle-vista + .btn-toggle-vista {
+    border-left: 1px solid #d1d5db;
+}
+
+.btn-toggle-vista:hover {
+    background-color: #f3f4f6;
+}
+
+/* Cuál de los dos botones se ve elegido lo decide la misma clase de <body> que decide qué
+   vista se muestra, no una clase propia puesta por el JS. Así no pueden contradecirse: el botón
+   verde y la vista visible salen siempre del mismo dato. */
+body:not(.vista-plano) .btn-toggle-vista[data-vista="tarjetas"],
+body.vista-plano .btn-toggle-vista[data-vista="plano"] {
+    background-color: #2e7d32;
+    color: #ffffff;
+}
+
+/* El plano solo existe cuando está elegido, y entonces se van la grilla, la paginación y los tres
+   buscadores: esos buscan sobre páginas de 50 filas, y el plano trae el pasillo entero con su
+   propio selector. Dejarlos a la vista sin que afecten a lo que se muestra sería peor que no
+   tenerlos. */
+body:not(.vista-plano) .plano-posiciones {
+    display: none;
+}
+
+body.vista-plano .grid-posiciones,
+body.vista-plano .paginacion-controles,
+body.vista-plano .search-container-posiciones-grupo {
+    display: none;
+}
+
+.plano-posiciones {
+    width: 100%;
+}
+
+.plano-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.plano-pasillos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.btn-pasillo-plano {
+    padding: 7px 13px;
+    border: 1px solid #d1d5db;
+    border-radius: 999px;
+    background-color: #ffffff;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-pasillo-plano:hover {
+    border-color: #2e7d32;
+    color: #1b4d1f;
+}
+
+.btn-pasillo-plano.activo {
+    background-color: #2e7d32;
+    border-color: #1b4d1f;
+    color: #ffffff;
+}
+
+.plano-seccion-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #4b5563;
+}
+
+.plano-seccion-select {
+    padding: 7px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background-color: #ffffff;
+    font-size: 13px;
+    color: #374151;
+    cursor: pointer;
+}
+
+/* --- Leyenda: mismos colores y mismos nombres que las píldoras de arriba --- */
+.plano-leyenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background-color: #fafafa;
+}
+
+.plano-leyenda-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: #4b5563;
+}
+
+.plano-muestra {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    border: 2px solid #e5e7eb;
+    background-color: #ffffff;
+    flex-shrink: 0;
+}
+
+.plano-muestra-libre               { border-color: #d1d5db; background-color: #ffffff; }
+.plano-muestra-disponible          { border-color: #2e7d32; background-color: #e8f5e9; }
+.plano-muestra-bloqueado           { border-color: #1f2937; background-color: #e4e4e7; }
+.plano-muestra-en-control-de-calidad { border-color: #1565c0; background-color: #dbeafe; }
+.plano-muestra-defectuoso          { border-color: #c62828; background-color: #fee2e2; }
+.plano-muestra-producto-vencido    { border-color: #7f1d1d; background-color: #fecaca; }
+.plano-muestra-inexistente         { border-style: dashed; border-color: #d1d5db; background-color: transparent; }
+
+/* --- Una sección = un rack, con sus dos lados --- */
+.plano-contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+.plano-seccion {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background-color: #ffffff;
+    padding: 14px 16px 18px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.plano-seccion-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #f3f4f6;
+}
+
+.plano-seccion-header h4 {
+    margin: 0;
+    font-size: 16px;
+    color: #1f2937;
+}
+
+.plano-seccion-conteo {
+    font-size: 12px;
+    color: #6b7280;
+}
+
+.plano-lado + .plano-lado {
+    margin-top: 16px;
+}
+
+.plano-lado-titulo {
+    margin: 0 0 7px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7280;
+}
+
+/* La rejilla: la primera columna son las etiquetas de nivel, el resto una por módulo·puesto
+   (grid-template-columns lo escribe el JS, que es el que sabe cuántas columnas tiene el rack).
+   overflow-x por si una sección ancha no entra: se desplaza la rejilla, no la pantalla. */
+.plano-rejilla {
+    display: grid;
+    gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+
+.plano-eje-esquina {
+    display: block;
+}
+
+.plano-eje-columna,
+.plano-eje-nivel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #9ca3af;
+}
+
+.plano-eje-nivel {
+    justify-content: flex-end;
+    padding-right: 6px;
+}
+
+/* --- La celda: una posición --- */
+.plano-celda {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 2px;
+    border: 2px solid #e5e7eb;
+    border-radius: 6px;
+    background-color: #ffffff;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #6b7280;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.15s ease;
+}
+
+.plano-celda:hover {
+    transform: scale(1.08);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+    z-index: 1;
+}
+
+.plano-celda-texto {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plano-celda-libre {
+    border-color: #d1d5db;
+    background-color: #ffffff;
+}
+
+/* Un hueco del layout: en esa sección no existe una posición con esas coordenadas. Pasa de verdad
+   (el módulo 4 de la sección H del pasillo 5 no tiene niveles 1 a 3), y se dibuja el hueco en vez
+   de correr las celdas — si se corrieran, el plano dejaría de coincidir con el rack. */
+.plano-celda-inexistente {
+    border-style: dashed;
+    border-color: #e5e7eb;
+    background-color: transparent;
+    cursor: default;
+}
+
+.plano-celda-inexistente:hover {
+    transform: none;
+    box-shadow: none;
+}
+
+/* Colores por estado del producto: los MISMOS que las tarjetas (ver "COLOR DE LA TARJETA DE
+   POSICIÓN SEGÚN EL ESTADO DEL PRODUCTO" en 14-despacho.css) y que las píldoras de filtro de más
+   arriba en este archivo. La clase sale de `plano-estado-` + el estado en minúsculas con guiones,
+   igual que en la tarjeta: sumar un estado a obtenerEstadosProducto() pide una línea acá y una en
+   la leyenda, nada de lógica de color en el JS. */
+.plano-celda-ocupada.plano-estado-disponible {
+    border-color: #2e7d32;
+    background-color: #e8f5e9;
+    color: #1b4d1f;
+}
+
+.plano-celda-ocupada.plano-estado-bloqueado {
+    border-color: #1f2937;
+    background-color: #e4e4e7;
+    color: #1f2937;
+}
+
+.plano-celda-ocupada.plano-estado-en-control-de-calidad {
+    border-color: #1565c0;
+    background-color: #dbeafe;
+    color: #0f4c8a;
+}
+
+.plano-celda-ocupada.plano-estado-defectuoso {
+    border-color: #c62828;
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.plano-celda-ocupada.plano-estado-producto-vencido {
+    border-color: #7f1d1d;
+    background-color: #fecaca;
+    color: #7f1d1d;
+}
+
+/* Filtrar en el plano apaga lo que no calza en vez de quitarlo: la forma del rack es el dato. */
+.plano-celda-atenuada {
+    opacity: 0.18;
+}
+
+.plano-celda-atenuada:hover {
+    opacity: 0.5;
+}
+
+/* --- Posiciones que no entran en ninguna cuadrícula --- */
+.plano-sueltas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.plano-celda-suelta {
+    min-width: 92px;
+    padding: 7px 10px;
+    font-size: 12px;
+}
+
+.plano-aviso {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 16px 0 0;
+    padding: 10px 14px;
+    border: 1px solid #fcd34d;
+    border-radius: 8px;
+    background-color: #fffbeb;
+    color: #92400e;
+    font-size: 13px;
+}

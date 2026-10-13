@@ -478,6 +478,16 @@ document.addEventListener('DOMContentLoaded', function () {
             document.querySelectorAll('.stat-pill.stat-clicable').forEach(p => p.classList.remove('activo'));
             this.classList.add('activo');
 
+            // La vista de plano escucha este aviso para atenuar las celdas que no calzan, en vez
+            // de quitarlas: sacar celdas deformaría el rack, que es lo único que el plano aporta.
+            // Se avisa siempre (aunque no haya plano) para no tener que preguntar si existe.
+            document.dispatchEvent(new CustomEvent('posiciones:filtro-estado', {
+                detail: { estado: filtroEstadoActual }
+            }));
+
+            // En el plano no hay páginas que recargar: se ve el pasillo completo.
+            if (document.body.classList.contains('vista-plano')) return;
+
             cargarPaginaPosiciones(1);
         });
     });

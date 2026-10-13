@@ -831,5 +831,205 @@ class PosicionModel {
             return false;
         }
     }
+
+    // =========================================================================================
+    // PLANO DEL RACK
+    // =========================================================================================
+
+    // Las 5 coordenadas que ya esconde el código de una ubicación: `HM5N1A2` es la sección H,
+    // módulo 5, nivel 1, lado A, puesto 2. El layout real que se importó respeta este formato en
+    // las 6.357 filas, así que el plano no necesita datos nuevos — solo leer lo que ya está.
+    //
+    // Devuelve null si el código no sigue el patrón. No es un error: `importarUbicaciones()`
+    // acepta texto libre, así que una ubicación escrita a mano puede no tener coordenadas. Esas
+    // quedan FUERA de la cuadrícula, y obtenerPlano() las devuelve aparte para poder listarlas en
+    // vez de esconderlas (una posición que no se dibuja y tampoco se avisa es una posición
+    // perdida).
+    const PATRON_UBICACION_PLANO = '/^([A-Z]{1,2})M(\d+)N(\d+)([A-Z])(\d+)$/';
+
+    public static function coordenadasDeUbicacion($ubicacion) {
+        if (!preg_match(self::PATRON_UBICACION_PLANO, strtoupper(trim((string) $ubicacion)), $m)) {
+            return null;
+        }
+        return [
+            'seccion' => $m[1],
+            'modulo'  => (int) $m[2],
+            'nivel'   => (int) $m[3],
+            'lado'    => $m[4],
+            'puesto'  => (int) $m[5],
+        ];
+    }
+
+    // Pasillos disponibles para el selector del plano, con sus secciones y su conteo.
+    //
+    // `sin_pasillo` va aparte por la misma razón que `sin_coordenadas`: una posición sin pasillo
+    // no se puede ubicar en ninguna cuadrícula, y hay que decirlo en pantalla.
+    public function pasillosDelPlano() {
+        try {
+            $sql = "SELECT pasillo, seccion_fisica, COUNT(*) AS total
+                      FROM posiciones
+                     WHERE pasillo IS NOT NULL AND pasillo <> ''
+                     GROUP BY pasillo, seccion_fisica
+                     ORDER BY CAST(pasillo AS UNSIGNED) ASC, pasillo ASC, seccion_fisica ASC";
+            $filas = $this->db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+
+            $sinPasillo = (int) $this->db->query(
+                "SELECT COUNT(*) FROM posiciones WHERE pasillo IS NULL OR pasillo = ''"
+            )->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("Error en pasillosDelPlano: " . $e->getMessage());
+            return ['pasillos' => [], 'sin_pasillo' => 0];
+        }
+
+        $pasillos = [];
+        foreach ($filas as $fila) {
+            $clave = $fila['pasillo'];
+            if (!isset($pasillos[$clave])) {
+                $pasillos[$clave] = ['pasillo' => $clave, 'total' => 0, 'secciones' => []];
+            }
+            $pasillos[$clave]['total'] += (int) $fila['total'];
+            if ($fila['seccion_fisica'] !== null && $fila['seccion_fisica'] !== '') {
+                $pasillos[$clave]['secciones'][] = $fila['seccion_fisica'];
+            }
+        }
+        foreach ($pasillos as &$pasillo) {
+            usort($pasillo['secciones'], 'strnatcasecmp');
+        }
+        unset($pasillo);
+
+        return ['pasillos' => array_values($pasillos), 'sin_pasillo' => $sinPasillo];
+    }
+
+    // Un pasillo entero (o una sola de sus secciones) listo para dibujar como cuadrícula.
+    //
+    // Trae EXACTAMENTE los mismos campos agregados que la grilla de tarjetas —incluido
+    // `estado_producto`, que sale de la misma sqlEstadoProducto()— para que una celda del plano y
+    // la tarjeta de esa misma posición no puedan contar cosas distintas.
+    //
+    // Sin paginar a propósito: el pasillo más grande son 1.080 posiciones, y partir una
+    // cuadrícula en páginas destruiría justamente lo que la hace útil (ver el rack completo).
+    public function obtenerPlano($pasillo, $seccion = '') {
+        $pasillo = trim((string) $pasillo);
+        $seccion = trim((string) $seccion);
+
+        if ($pasillo === '') {
+            return ['pasillo' => '', 'secciones' => [], 'sin_coordenadas' => [], 'total' => 0];
+        }
+
+        $condiciones = ['pos.pasillo = :pasillo'];
+        $params = [':pasillo' => $pasillo];
+        if ($seccion !== '') {
+            $condiciones[] = 'pos.seccion_fisica = :seccion';
+            $params[':seccion'] = $seccion;
+        }
+        $whereSql = 'WHERE ' . implode(' AND ', $condiciones);
+
+        try {
+            $sql = "SELECT
+                        pos.id_posicion,
+                        pos.ubicacion,
+                        pos.pasillo,
+                        pos.seccion_fisica,
+                        {$this->sqlEstadoProducto()} AS estado_producto,
+                        GROUP_CONCAT(DISTINCT dp.sku_producto SEPARATOR ', ') AS skus_asignados,
+                        MAX(dp.cantidad_cajas) AS cantidad_cajas,
+                        MAX(dp.lote) AS lote,
+                        MAX(dp.fecha_vencimiento) AS fecha_vencimiento,
+                        MAX(dp.estiba_completa) AS estiba_completa
+                    FROM posiciones pos
+                    LEFT JOIN detalle_posiciones dp ON pos.id_posicion = dp.id_posicion
+                    LEFT JOIN productos p ON p.id = dp.id_producto
+                    {$whereSql}
+                    GROUP BY pos.id_posicion
+                    ORDER BY pos.ubicacion ASC";
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute($params);
+            $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log("Error en obtenerPlano: " . $e->getMessage());
+            return ['pasillo' => $pasillo, 'secciones' => [], 'sin_coordenadas' => [], 'total' => 0];
+        }
+
+        return $this->armarPlano($pasillo, $filas);
+    }
+
+    // Agrupa las filas por sección y calcula los ejes de cada cuadrícula.
+    //
+    // Los ejes los arma el servidor y no el navegador porque son una propiedad del rack, no del
+    // dibujo: qué niveles y qué módulos existen en esa sección sale de las posiciones que hay, y
+    // así el JS solo coloca celdas en una rejilla que ya viene definida.
+    private function armarPlano($pasillo, array $filas) {
+        $secciones = [];
+        $sinCoordenadas = [];
+
+        foreach ($filas as $fila) {
+            $coord = self::coordenadasDeUbicacion($fila['ubicacion']);
+            if ($coord === null) {
+                $sinCoordenadas[] = $fila;
+                continue;
+            }
+
+            // La letra del código y la columna `seccion_fisica` coinciden en todas las filas
+            // reales, pero manda la columna: es por la que se busca, se importa y se agrupa en el
+            // resto del módulo. La del código solo sirve de respaldo si la columna está vacía.
+            $claveSeccion = ($fila['seccion_fisica'] !== null && $fila['seccion_fisica'] !== '')
+                ? $fila['seccion_fisica']
+                : $coord['seccion'];
+
+            $fila['modulo'] = $coord['modulo'];
+            $fila['nivel']  = $coord['nivel'];
+            $fila['lado']   = $coord['lado'];
+            $fila['puesto'] = $coord['puesto'];
+
+            if (!isset($secciones[$claveSeccion])) {
+                $secciones[$claveSeccion] = [
+                    'seccion'    => $claveSeccion,
+                    'niveles'    => [],
+                    'columnas'   => [],
+                    'lados'      => [],
+                    'posiciones' => [],
+                ];
+            }
+
+            $secciones[$claveSeccion]['niveles'][$coord['nivel']] = true;
+            $secciones[$claveSeccion]['lados'][$coord['lado']] = true;
+            $secciones[$claveSeccion]['columnas'][$coord['modulo'] . '-' . $coord['puesto']] = [
+                'modulo' => $coord['modulo'],
+                'puesto' => $coord['puesto'],
+            ];
+            $secciones[$claveSeccion]['posiciones'][] = $fila;
+        }
+
+        uksort($secciones, 'strnatcasecmp');
+
+        $total = 0;
+        foreach ($secciones as &$seccion) {
+            // Los niveles se dibujan de arriba hacia abajo: el nivel más alto va en la primera
+            // fila, como se ve el rack estando parado enfrente.
+            $niveles = array_keys($seccion['niveles']);
+            rsort($niveles, SORT_NUMERIC);
+            $seccion['niveles'] = $niveles;
+
+            $columnas = array_values($seccion['columnas']);
+            usort($columnas, function ($a, $b) {
+                return $a['modulo'] <=> $b['modulo'] ?: $a['puesto'] <=> $b['puesto'];
+            });
+            $seccion['columnas'] = $columnas;
+
+            $lados = array_keys($seccion['lados']);
+            sort($lados);
+            $seccion['lados'] = $lados;
+
+            $total += count($seccion['posiciones']);
+        }
+        unset($seccion);
+
+        return [
+            'pasillo'         => $pasillo,
+            'secciones'       => array_values($secciones),
+            'sin_coordenadas' => $sinCoordenadas,
+            'total'           => $total + count($sinCoordenadas),
+        ];
+    }
 }
 ?>

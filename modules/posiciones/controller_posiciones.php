@@ -422,6 +422,16 @@ switch ($accion) {
         echo json_encode($model->obtenerTodasPaginado($busquedaPasillo, $busquedaSeccion, $busquedaUbicacion, $estadoFiltro, $pagina));
         exit();
 
+    // --- PLANO DE UN PASILLO (JSON para la vista de cuadrícula) ---
+    // Solo lectura, igual que 'obtener_pagina': no lleva permiso propio porque el plano no
+    // muestra ni habilita nada que la grilla de tarjetas no muestre ya.
+    case 'plano':
+        header('Content-Type: application/json');
+        $pasilloPlano = trim($_GET['pasillo'] ?? '');
+        $seccionPlano = trim($_GET['seccion'] ?? '');
+        echo json_encode($model->obtenerPlano($pasilloPlano, $seccionPlano));
+        exit();
+
     // --- OBTENER DETALLE (JSON para modales) ---
     case 'obtener_detalle':
         header('Content-Type: application/json');

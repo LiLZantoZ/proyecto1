@@ -223,6 +223,10 @@ final class TestDataFactory {
         }
         $pdo->exec("DELETE FROM detalle_posiciones WHERE id_posicion IN (SELECT id_posicion FROM posiciones WHERE ubicacion LIKE 'test_auto_%')");
         $pdo->exec("DELETE FROM posiciones WHERE ubicacion LIKE 'test_auto_%'");
+        // Las posiciones del plano (PlanoPosicionesTest) no pueden llevar el prefijo en la
+        // ubicación: tienen que respetar el formato de coordenadas que la prueba ejercita
+        // (`ZZM1N1A1`). Lo llevan en el pasillo, que es varchar(10) y entra justo.
+        $pdo->exec("DELETE FROM posiciones WHERE pasillo = 'test_auto_'");
         $pdo->exec("DELETE FROM intentos_login_cuenta WHERE cedula_usuario LIKE 'test_auto_%'");
 
         // Datos del módulo Despacho (ver crearDatosDespacho). Se barre siempre por una columna

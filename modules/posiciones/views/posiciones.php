@@ -30,6 +30,11 @@ $resumenCajas = $model->obtenerResumenCajasEstibas();
 $totalCajas = $resumenCajas['cajas'];
 $totalEstibas = $resumenCajas['estibas'];
 
+// Pasillos y secciones para el selector del plano (ver "VISTA DE PLANO" más abajo). Es un
+// GROUP BY sobre las 6.357 posiciones, no las posiciones mismas: la cuadrícula se pide por AJAX
+// recién cuando se entra al plano, así que abrir Posiciones sigue costando lo mismo que antes.
+$selectorPlano = $model->pasillosDelPlano();
+
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
@@ -47,6 +52,19 @@ $imagenRuta = rutaImagenPerfil($imagenBD);
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+
+<script>
+    // La vista elegida se aplica ANTES de pintar nada. Si se dejara para scripts_plano.js (que
+    // corre con DOMContentLoaded, o sea después del primer dibujo), cada vuelta del servidor
+    // —y hay una después de cargar o sacar cada estiba— mostraría la grilla de tarjetas por un
+    // instante antes de saltar al plano.
+    try {
+        if (localStorage.getItem('posiciones_vista') === 'plano') {
+            document.body.classList.add('vista-plano');
+        }
+    } catch (e) { /* almacenamiento bloqueado: se abre en tarjetas, que es el modo por defecto */ }
+</script>
+
 
 <?php
 // Sidebar incluido DESPUÉS de <body> a propósito — evita el Quirks Mode que causaba incluirlo
@@ -84,6 +102,18 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
             </div>
 
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <!-- Tarjetas / Plano: las dos formas de ver las MISMAS posiciones. El plano no es
+                     otra pantalla ni otro permiso, es la misma lista dibujada donde está cada
+                     estiba en el rack. La elección se recuerda en el navegador, así que después de
+                     cargar o sacar una estiba (que vuelve a esta vista) el plano sigue puesto. -->
+                <div class="toggle-vista-posiciones" role="group" aria-label="Forma de ver las posiciones">
+                    <button type="button" class="btn-toggle-vista" data-vista="tarjetas">
+                        <i class="fa-solid fa-table-cells-large"></i> Tarjetas
+                    </button>
+                    <button type="button" class="btn-toggle-vista" data-vista="plano">
+                        <i class="fa-solid fa-border-all"></i> Plano
+                    </button>
+                </div>
                 <a href="<?php echo BASE_URL; ?>/modules/posiciones/controller_posiciones.php?accion=exportar_excel" class="btn-crear-posicion" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-file-excel"></i> Exportar Excel
                 </a>
@@ -112,6 +142,62 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
                 <i class="fa-solid fa-magnifying-glass search-icon-posiciones"></i>
                 <input type="text" id="buscador-ubicacion" class="search-input-posiciones" placeholder="Buscar por ubicación o SKU...">
             </div>
+        </section>
+
+        <!-- 2.5 VISTA DE PLANO: el rack dibujado como cuadrícula nivel × módulo.
+             Las coordenadas no son datos nuevos: ya estaban dentro del código de cada ubicación
+             (HM5N1A2 = sección H, módulo 5, nivel 1, lado A, puesto 2), solo no se dibujaban.
+             El contenido lo arma scripts_plano.js con lo que devuelve accion=plano. -->
+        <section class="plano-posiciones" id="plano-posiciones">
+
+            <div class="plano-controles">
+                <div class="plano-pasillos" id="plano-pasillos" role="group" aria-label="Pasillo a dibujar">
+                    <?php foreach ($selectorPlano['pasillos'] as $pasilloPlano): ?>
+                        <button type="button" class="btn-pasillo-plano"
+                                data-pasillo="<?php echo htmlspecialchars($pasilloPlano['pasillo']); ?>"
+                                title="<?php echo (int) $pasilloPlano['total']; ?> posiciones · secciones <?php echo htmlspecialchars(implode(', ', $pasilloPlano['secciones'])); ?>">
+                            Pasillo <?php echo htmlspecialchars($pasilloPlano['pasillo']); ?>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+
+                <label class="plano-seccion-wrap">
+                    <span>Sección</span>
+                    <select id="plano-seccion" class="plano-seccion-select">
+                        <option value="">Todas</option>
+                    </select>
+                </label>
+            </div>
+
+            <!-- Mismos colores y mismos nombres que las píldoras de arriba y que las tarjetas:
+                 la leyenda sale de estadosGrilla(), así que un estado nuevo aparece acá solo. -->
+            <div class="plano-leyenda">
+                <span class="plano-leyenda-item">
+                    <span class="plano-muestra plano-muestra-libre"></span> Libre
+                </span>
+                <?php foreach (PosicionModel::estadosGrilla() as $etiquetaLeyenda): ?>
+                    <span class="plano-leyenda-item">
+                        <span class="plano-muestra plano-muestra-<?php echo PosicionModel::slugEstado($etiquetaLeyenda); ?>"></span>
+                        <?php echo htmlspecialchars($etiquetaLeyenda); ?>
+                    </span>
+                <?php endforeach; ?>
+                <span class="plano-leyenda-item">
+                    <span class="plano-muestra plano-muestra-inexistente"></span> No existe en el layout
+                </span>
+            </div>
+
+            <div class="plano-contenido" id="plano-contenido"></div>
+
+            <?php if ($selectorPlano['sin_pasillo'] > 0): ?>
+                <!-- Una posición sin pasillo no se puede ubicar en ninguna cuadrícula. Se avisa en
+                     vez de dejarla desaparecer en silencio del plano. -->
+                <p class="plano-aviso">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <?php echo (int) $selectorPlano['sin_pasillo']; ?> posición(es) sin pasillo asignado no entran al plano.
+                    Se siguen viendo en la vista de tarjetas.
+                </p>
+            <?php endif; ?>
+
         </section>
 
         <!-- 3. GRID DE TARJETAS (ESTANTERÍAS DINÁMICAS) -->
@@ -223,11 +309,17 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
         const POSICIONES_PAGINA_ACTUAL = <?php echo (int) $resultado['pagina_actual']; ?>;
         const POSICIONES_TOTAL_PAGINAS = <?php echo (int) $resultado['total_paginas']; ?>;
         const POSICIONES_PUEDE_EDITAR = <?php echo tienePermiso('posiciones_crear') ? 'true' : 'false'; ?>;
+        // Secciones de cada pasillo, para llenar el <select> del plano sin ir al servidor
+        const PLANO_SECCIONES_POR_PASILLO = <?php echo json_encode(
+            array_column($selectorPlano['pasillos'], 'secciones', 'pasillo'),
+            JSON_UNESCAPED_UNICODE
+        ); ?>;
     </script>
 
     <!-- 5. ARCHIVOS JAVASCRIPT EXTERNOS -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="<?php echo BASE_URL; ?>/modules/posiciones/layouts/scripts_posiciones.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/posiciones/layouts/scripts_posiciones.js'); ?>"></script>
+    <script src="<?php echo BASE_URL; ?>/modules/posiciones/layouts/scripts_plano.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/posiciones/layouts/scripts_plano.js'); ?>"></script>
 
 </body>
 </html>
