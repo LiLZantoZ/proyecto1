@@ -126,6 +126,107 @@ function crearNotificacion($pdo, $idEmisor, $idReceptor, $mensaje, $tipo = 'inte
     }
 }
 
+// A dónde lleva cada tipo de notificación, para el botón "ver" del detalle.
+//
+// El aviso dice QUÉ pasó; esto lleva a DONDE pasó, que es lo que la persona va a querer hacer
+// después de leerlo. El permiso se vuelve a comprobar antes de dibujar el botón: un aviso puede
+// seguir siendo visible y el módulo de destino no estarlo, y un botón que lleva a una pantalla
+// que rebota es peor que no tener botón.
+const DESTINO_POR_TIPO_NOTIFICACION = [
+    'pedidos_pendientes' => [
+        'texto'   => 'Ver los pedidos pendientes',
+        'ruta'    => '/modules/despacho/views/pendientes.php',
+        'permiso' => 'modulo_despacho_pedidos',
+    ],
+    'cita' => [
+        'texto'   => 'Ver la cita en la agenda',
+        'ruta'    => '/modules/citas/views/citas.php',
+        'permiso' => 'modulo_citas',
+    ],
+    'producto_nuevo' => [
+        'texto'   => 'Ver el producto en el catálogo',
+        'ruta'    => '/modules/productos/views/productos.php',
+        'permiso' => 'modulo_productos',
+    ],
+    'asignacion' => [
+        'texto'   => 'Ir a Confirmación de Inventario',
+        'ruta'    => '/modules/inventario/views/conteo_inventario.php',
+        // Sin permiso a propósito: el acceso a esa pantalla lo da la asignación misma, no
+        // `modulo_inventario` (ver la nota de PERMISO_POR_TIPO_NOTIFICACION).
+        'permiso' => null,
+    ],
+];
+
+// El destino concreto de UNA notificación, ya resuelto y comprobado, o null si no hay a dónde ir.
+//
+// Donde el mensaje trae un dato que identifica la cosa, se usa para caer en ella y no en la
+// pantalla entera: la agenda de citas sabe abrirse en una cita por su código (?codigo=), y el
+// catálogo sabe buscar por SKU. Llevar a la lista completa y que la persona busque a mano lo que
+// el aviso ya nombraba es hacerle repetir el trabajo.
+function destinoDeNotificacion(array $notificacion) {
+    $tipo = $notificacion['tipo_notificacion'] ?? '';
+    $destino = DESTINO_POR_TIPO_NOTIFICACION[$tipo] ?? null;
+
+    if ($destino === null) {
+        return null;
+    }
+    if ($destino['permiso'] !== null && !tienePermiso($destino['permiso'])) {
+        return null;
+    }
+
+    $mensaje = $notificacion['mensaje'] ?? '';
+    $ruta = $destino['ruta'];
+
+    // Solo la agenda de citas sabe abrirse en un registro concreto (?codigo=, que además salta a
+    // su semana y abre la ficha). Administrar Productos no lee ningún parámetro —su buscador es
+    // del lado del navegador—, así que ahí se va a la lista y punto: agregarle un ?busqueda= que
+    // el servidor ignora sería prometer algo que no pasa.
+    if ($tipo === 'cita' && preg_match('/\bC-[A-Z0-9]{6}\b/', $mensaje, $m) === 1) {
+        $ruta .= '?codigo=' . urlencode($m[0]);
+    }
+
+    return ['texto' => $destino['texto'], 'ruta' => $ruta];
+}
+
+// UNA notificación personal, para la pantalla de detalle.
+//
+// Se exige que sea del usuario que pregunta Y que su tipo le esté permitido: sin lo segundo,
+// escribir ?notificacion=123 a mano sería la puerta de atrás al filtro de la campana.
+//
+// A diferencia de la lista, acá NO se exige que esté sin leer: se llega por un enlace, y que el
+// detalle desaparezca porque alguien la descartó en otra pestaña sería desconcertante.
+function obtenerNotificacionPersonal($pdo, $idNotificacion, $idUsuario) {
+    $ocultos = tiposDeNotificacionOcultos();
+
+    $filtro = '';
+    $params = [':id' => $idNotificacion, ':id_usuario' => $idUsuario];
+    if (!empty($ocultos)) {
+        $marcadores = [];
+        foreach ($ocultos as $i => $tipo) {
+            $marcadores[] = ':oculto' . $i;
+            $params[':oculto' . $i] = $tipo;
+        }
+        $filtro = ' AND (tipo_notificacion IS NULL OR tipo_notificacion NOT IN ('
+                . implode(', ', $marcadores) . '))';
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT n.id, n.mensaje, n.tipo_notificacion, n.fecha, n.leido,
+                    COALESCE(u.nombreCompleto, u.nombre_usuario) AS emisor
+               FROM notificaciones n
+               LEFT JOIN usuarios u ON u.id_usuario = n.id_usuario_emisor
+              WHERE n.id = :id AND n.id_usuario_receptor = :id_usuario" . $filtro . "
+              LIMIT 1"
+        );
+        $stmt->execute($params);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (PDOException $e) {
+        error_log('Error en obtenerNotificacionPersonal: ' . $e->getMessage());
+        return null;
+    }
+}
+
 // Notificaciones personales no leídas de un usuario (a diferencia de las de vencimiento,
 // que son ambientales y no tienen un destinatario específico).
 //

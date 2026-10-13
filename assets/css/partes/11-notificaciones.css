@@ -187,3 +187,150 @@
     opacity: 0.65;
 }
 
+
+/* =========================================
+   AVISOS PERSONALES EN EL PANEL
+   =========================================
+   Los mismos avisos que muestra la campana, pero acá se pueden leer enteros. En la campana el
+   mensaje va recortado al ancho del panel y no tiene a dónde ir; tocarlo trae a esta pantalla con
+   el detalle abierto arriba. */
+
+.aviso-detalle {
+    background: #f4fbf5;
+    border: 1px solid var(--verde-borde, #cfe8d2);
+    border-left: 4px solid var(--verde-primario, #2e7d32);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 22px;
+}
+
+.aviso-detalle-categoria {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--verde-primario, #2e7d32);
+}
+
+/* El mensaje entero, sin recortar: es la razón de haber venido hasta acá. */
+.aviso-detalle-mensaje {
+    margin: 0 0 16px;
+    font-size: 18px;
+    line-height: 1.5;
+    font-weight: 600;
+    color: var(--gris-texto, #333);
+}
+
+.aviso-detalle-datos {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 6px 16px;
+    margin: 0 0 18px;
+    font-size: 14px;
+}
+
+.aviso-detalle-datos dt { color: var(--gris-suave, #6b6b6b); }
+.aviso-detalle-datos dd { margin: 0; font-weight: 600; color: var(--gris-texto, #333); }
+
+.aviso-detalle-ir { text-decoration: none; }
+
+/* Cuando el enlace trae un id que ya no existe o que no es de esta persona */
+.aviso-detalle-vacio {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #f7f9fa;
+    border-color: #e4e9ec;
+    border-left-color: #9ca3af;
+    color: var(--gris-suave, #6b6b6b);
+}
+
+.aviso-detalle-vacio > i { font-size: 22px; }
+.aviso-detalle-vacio p { margin: 0; font-size: 15px; }
+
+/* ── La lista ───────────────────────────────────────────────────────────── */
+.avisos-lista {
+    list-style: none;
+    margin: 0 0 10px;
+    padding: 0;
+}
+
+.avisos-lista li + li { margin-top: 8px; }
+
+.avisos-lista .aviso-fila {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border: 1px solid #e7eaec;
+    border-radius: 10px;
+    text-decoration: none;
+    background: #ffffff;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.avisos-lista .aviso-fila:hover {
+    border-color: var(--verde-borde, #cfe8d2);
+    background: #f7fbf8;
+}
+
+/* El que se está mirando queda marcado: al volver de un salto hay que poder ver en qué parte de
+   la lista se quedó uno. */
+.avisos-lista .aviso-fila-abierto {
+    border-color: var(--verde-primario, #2e7d32);
+    background: #eef6f0;
+}
+
+.aviso-fila-icono {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: #eef4ef;
+    color: var(--verde-primario, #2e7d32);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+}
+
+.aviso-fila-texto {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.aviso-fila-categoria {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--verde-primario, #2e7d32);
+}
+
+/* En la lista sí se recorta: son renglones de un vistazo. El texto entero está en el detalle. */
+.aviso-fila-mensaje {
+    font-size: 14.5px;
+    color: var(--gris-texto, #333);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.aviso-fila-fecha {
+    flex-shrink: 0;
+    font-size: 12.5px;
+    color: #9ca3af;
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    .aviso-detalle-datos { grid-template-columns: 1fr; }
+    .aviso-fila-fecha { display: none; }
+}

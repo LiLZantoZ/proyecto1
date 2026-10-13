@@ -132,6 +132,21 @@ document.addEventListener('DOMContentLoaded', function () {
                 window.location.href = CAMPANA_BASE_URL + '/modules/notificaciones/views/notificaciones.php';
             });
         });
+
+        // Un aviso personal lleva al panel ABIERTO EN ESE AVISO, no a la lista. El mensaje de la
+        // campana está recortado al ancho del panel y no tiene a dónde ir; el detalle lo muestra
+        // entero, dice cuándo y quién lo generó, y ofrece el botón para ir a donde pasó.
+        //
+        // La X de descartar ya corta la propagación, así que cerrar un aviso no navega.
+        body.querySelectorAll('.campana-notif-card.personal').forEach(tarjeta => {
+            tarjeta.setAttribute('role', 'button');
+            tarjeta.setAttribute('title', 'Ver el detalle');
+            tarjeta.addEventListener('click', function () {
+                window.location.href = CAMPANA_BASE_URL
+                    + '/modules/notificaciones/views/notificaciones.php?notificacion='
+                    + encodeURIComponent(this.dataset.id);
+            });
+        });
     }
 
     function actualizarNotificaciones() {

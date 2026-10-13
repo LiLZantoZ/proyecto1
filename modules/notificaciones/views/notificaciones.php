@@ -34,6 +34,28 @@ foreach ($productosNuevos as $pn) {
     if (empty($pn['en_conciliador'])) $pendientesConciliador++;
 }
 
+// Avisos dirigidos a esta persona (los mismos que muestra la campana, con el mismo filtro por
+// permiso). Hasta ahora la campana era el único lugar donde se veían: al descartarlos ahí no
+// quedaba dónde volver a leerlos, y el panel de Notificaciones no los mostraba.
+$avisosPersonales = obtenerNotificacionesPersonales($pdo, $_SESSION['usuario_id'] ?? 0);
+
+// Si se llegó tocando un aviso en la campana, viene su id y se muestra el detalle arriba.
+// obtenerNotificacionPersonal() comprueba que sea de esta persona y de un tipo que le
+// corresponda: escribir ?notificacion=123 a mano no alcanza para ver el aviso de otro.
+$idAvisoPedido = (int) ($_GET['notificacion'] ?? 0);
+$avisoDetalle  = $idAvisoPedido > 0
+    ? obtenerNotificacionPersonal($pdo, $idAvisoPedido, $_SESSION['usuario_id'] ?? 0)
+    : null;
+$destinoAviso  = $avisoDetalle ? destinoDeNotificacion($avisoDetalle) : null;
+
+// Los mismos rótulos que usa la campana, para que el aviso se llame igual en los dos lados.
+$ROTULO_POR_TIPO = [
+    'asignacion'         => ['Gestión De Inventario', 'fa-user-check'],
+    'producto_nuevo'     => ['Producto Nuevo',        'fa-box-open'],
+    'pedidos_pendientes' => ['Despacho',              'fa-truck-fast'],
+    'cita'               => ['Cita',                  'fa-calendar-check'],
+];
+
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
 $imagenBD      = $_SESSION['usuario_imagen'] ?? '';
@@ -60,6 +82,74 @@ include __DIR__ . '/../../inicio/layout/sidebar.php';
 
     <!-- TARJETA CONTENEDORA FLOTANTE -->
     <div class="card-productos-container">
+
+        <?php if ($idAvisoPedido > 0): ?>
+            <!-- DETALLE DE UN AVISO: se llegó acá tocándolo en la campana. -->
+            <?php if ($avisoDetalle === null): ?>
+                <section class="aviso-detalle aviso-detalle-vacio">
+                    <i class="fa-solid fa-circle-question"></i>
+                    <p>Ese aviso ya no está disponible. Puede que se haya borrado, o que no sea tuyo.</p>
+                </section>
+            <?php else:
+                $rotulo = $ROTULO_POR_TIPO[$avisoDetalle['tipo_notificacion']] ?? ['Notificación', 'fa-bell'];
+            ?>
+                <section class="aviso-detalle">
+                    <p class="aviso-detalle-categoria">
+                        <i class="fa-solid <?php echo $rotulo[1]; ?>"></i>
+                        <?php echo htmlspecialchars($rotulo[0]); ?>
+                    </p>
+                    <p class="aviso-detalle-mensaje"><?php echo htmlspecialchars($avisoDetalle['mensaje']); ?></p>
+                    <dl class="aviso-detalle-datos">
+                        <dt>Cuándo</dt>
+                        <dd><?php echo date('d/m/Y \a \l\a\s H:i', strtotime($avisoDetalle['fecha'])); ?></dd>
+                        <dt>Quién lo generó</dt>
+                        <dd><?php echo htmlspecialchars($avisoDetalle['emisor'] ?: 'El sistema'); ?></dd>
+                        <dt>Estado</dt>
+                        <dd><?php echo $avisoDetalle['leido'] ? 'Ya marcado como leído' : 'Sin leer'; ?></dd>
+                    </dl>
+                    <?php if ($destinoAviso !== null): ?>
+                        <a class="btn-crear-producto aviso-detalle-ir"
+                           href="<?php echo BASE_URL . $destinoAviso['ruta']; ?>">
+                            <i class="fa-solid fa-arrow-right"></i>
+                            <?php echo htmlspecialchars($destinoAviso['texto']); ?>
+                        </a>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
+        <?php endif; ?>
+
+        <!-- AVISOS PARA VOS: los mismos de la campana, para poder volver a leerlos acá. -->
+        <header class="productos-header">
+            <h2>Avisos para vos</h2>
+            <span class="stat-pill <?php echo count($avisosPersonales) > 0 ? 'stat-estado-disponible' : 'stat-total'; ?>">
+                Sin leer: <?php echo count($avisosPersonales); ?>
+            </span>
+        </header>
+
+        <?php if (empty($avisosPersonales)): ?>
+            <p class="sin-registros" style="text-align: center; padding: 24px;">
+                No tenés avisos sin leer.
+            </p>
+        <?php else: ?>
+            <ul class="avisos-lista">
+                <?php foreach ($avisosPersonales as $aviso):
+                    $rot = $ROTULO_POR_TIPO[$aviso['tipo_notificacion']] ?? ['Notificación', 'fa-bell'];
+                    $esElAbierto = $avisoDetalle && (int) $avisoDetalle['id'] === (int) $aviso['id'];
+                ?>
+                    <li>
+                        <a class="aviso-fila<?php echo $esElAbierto ? ' aviso-fila-abierto' : ''; ?>"
+                           href="?notificacion=<?php echo (int) $aviso['id']; ?>">
+                            <span class="aviso-fila-icono"><i class="fa-solid <?php echo $rot[1]; ?>"></i></span>
+                            <span class="aviso-fila-texto">
+                                <span class="aviso-fila-categoria"><?php echo htmlspecialchars($rot[0]); ?></span>
+                                <span class="aviso-fila-mensaje"><?php echo htmlspecialchars($aviso['mensaje']); ?></span>
+                            </span>
+                            <span class="aviso-fila-fecha"><?php echo date('d/m/Y H:i', strtotime($aviso['fecha'])); ?></span>
+                        </a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
 
         <?php if ($verProductosNuevos): ?>
             <!-- BANDEJA DEL NOTIFICADOR: productos nuevos que todavía no se pasaron al conciliador.
