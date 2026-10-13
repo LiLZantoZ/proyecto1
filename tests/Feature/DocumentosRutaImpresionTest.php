@@ -82,11 +82,11 @@ final class DocumentosRutaImpresionTest extends TestCase {
         // Se mira SOLO la fila de datos del encabezado. Buscar "Placa" suelto en el cuerpo daría
         // un falso positivo: la tabla de prioridades tiene su propia columna Placa, con las
         // placas de los vehículos del día, que sí corresponde.
-        preg_match('/<tr class="doc-ruta-fila-datos">(.*?)<\/tr>/s', $cuerpo, $m);
+        preg_match('/<table class="doc-ruta-datos">(.*?)<\/table>/s', $cuerpo, $m);
         $this->assertNotEmpty($m, 'El encabezado de Prioridades no trae fila de datos');
 
-        $this->assertStringContainsString('>Fecha<', $m[1]);
-        $this->assertStringNotContainsString('>Placa<', $m[1],
+        $this->assertStringContainsString('<th>Fecha</th>', $m[1]);
+        $this->assertStringNotContainsString('<th>Placa</th>', $m[1],
             'Prioridades no es de un vehículo: no debe pedir una placa que no existe');
     }
 
@@ -113,49 +113,4 @@ final class DocumentosRutaImpresionTest extends TestCase {
         );
         $this->assertStringContainsString('.chatbot-panel', $css);
     }
-
-    // -----------------------------------------------------------------------------
-    // Que la marca salga en TODAS las hojas, no solo en la primera
-    // -----------------------------------------------------------------------------
-    // Lo único que un navegador repite solo en cada hoja impresa son las filas del <thead>. Si
-    // alguien saca el encabezado de ahí y lo vuelve a poner antes de la tabla, la Trazabilidad
-    // —veinte hojas— vuelve a salir identificada solo en la primera, y eso no se nota hasta
-    // tener el taco de hojas en la mano.
-    public function test_la_marca_va_dentro_del_thead_para_repetirse_en_cada_hoja(): void {
-        $cliente = $this->sesionDespacho();
-
-        foreach (['rutero', 'planilla', 'informe', 'prioridades', 'trazabilidad'] as $tab) {
-            $cuerpo = $cliente->get('/modules/despacho/views/documentos_ruta.php?tab=' . $tab)->body;
-
-            preg_match('/<thead>(.*?)<\/thead>/s', $cuerpo, $m);
-            $this->assertNotEmpty($m, "La tabla de {$tab} no tiene thead");
-            $this->assertStringContainsString('doc-ruta-fila-marca', $m[1],
-                "En {$tab} la marca quedó fuera del thead: saldría solo en la primera hoja");
-        }
-    }
-
-    // El pie con el número de hoja va en un @page CON NOMBRE. Sin nombre sería global y le
-    // cambiaría los márgenes al rótulo del Conciliador y al Formato A, que están calibrados al
-    // milímetro; el propio archivo lo advertía antes de que esto existiera.
-    public function test_el_numero_de_hoja_usa_una_pagina_con_nombre(): void {
-        $css = file_get_contents(dirname(__DIR__, 2) . '/assets/css/partes/14-despacho.css');
-
-        $this->assertStringContainsString('@page hoja-ruta', $css,
-            'El número de hoja tiene que vivir en un @page con nombre');
-        $this->assertMatchesRegularExpression('/@page hoja-ruta\s*\{[^@]*@bottom-right\s*\{[^}]*counter\(page\)/s', $css);
-        $this->assertStringContainsString('.documentos-ruta { page: hoja-ruta; }', $css,
-            'Sin la propiedad page, la página con nombre no se aplica a ninguna hoja');
-    }
-
-    // El ancho fijo de tabla es incompatible con la banda de marca: con table-layout:fixed el
-    // navegador saca los anchos de la PRIMERA fila, que ahora es una celda con colspan, y todas
-    // las columnas quedaban de un carácter de ancho con el texto en vertical. Pasó de verdad.
-    public function test_las_tablas_no_usan_ancho_fijo_al_imprimir(): void {
-        $css = file_get_contents(dirname(__DIR__, 2) . '/assets/css/partes/14-despacho.css');
-
-        $this->assertDoesNotMatchRegularExpression(
-            '/\.documentos-ruta \.tabla-productos \{[^}]*table-layout:\s*fixed/s',
-            $css,
-            'Con table-layout:fixed las columnas colapsan debajo de la banda de marca'
-        );
-    }}
+}

@@ -11,6 +11,7 @@ $tituloDocumento = 'PRIORIDADES PARA CARGUE';
 // Este papel es del DÍA y no de un vehículo —lista los tres o cuatro que cargan hoy—, así que
 // donde los otros documentos ponen la placa, acá va la fecha.
 $datosDocumento  = ['Fecha' => date('d/m/Y')];
+include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
 <!-- La banda de título es la de PANTALLA y por eso no se imprime: en el papel el mismo título
      ya lo pone el encabezado de marca, y salían los dos, uno debajo del otro. -->
@@ -22,7 +23,6 @@ $datosDocumento  = ['Fecha' => date('d/m/Y')];
 <section class="table-container-productos">
     <table class="tabla-productos tabla-ancha">
         <thead>
-            <?php include __DIR__ . '/../../layouts/encabezado_documento_ruta.php'; ?>
             <tr>
                 <th class="text-center">Orden de Cargue</th>
                 <th>Placa</th>

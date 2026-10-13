@@ -11,11 +11,11 @@
 // Espera $ruta, $totalesRuta y $placaSeleccionada del archivo que lo incluye.
 $tituloDocumento = 'RUTERO DE ENTREGA';
 $placaDocumento  = $placaSeleccionada;
+include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
 <section class="table-container-productos">
     <table class="tabla-productos tabla-ancha">
         <thead>
-            <?php include __DIR__ . '/../../layouts/encabezado_documento_ruta.php'; ?>
             <tr>
                 <th class="text-center">Secuencia</th>
                 <th>Observación</th>

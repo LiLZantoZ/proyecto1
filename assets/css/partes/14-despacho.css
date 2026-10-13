@@ -1235,10 +1235,9 @@
    Nace oculto: en pantalla la pestaña ya tiene su propio título y sus filtros, y repetir la
    marca ahí sería ruido. Solo aparece dentro del @media print de más abajo.
    ========================================================================================= */
-/* En pantalla no se ven: la pestaña ya tiene su título y sus filtros arriba. Viven dentro del
-   <thead> de cada tabla, que es lo único que el navegador repite en cada hoja al imprimir. */
-.doc-ruta-fila-marca,
-.doc-ruta-fila-datos { display: none; }
+.doc-ruta-encabezado { display: none; }
+
+.doc-ruta-datos { display: none; }
 
 @media print {
 
@@ -1266,26 +1265,13 @@
        ya van en la fila "Total general". Va acotado a esta pantalla para no tocar el resto. */
     .documentos-ruta .productos-header { display: none !important; }
 
-    /* El <thead> se repite solo en cada hoja, así que estas dos filas llevan la marca a todas.
-       Antes el encabezado era un bloque antes de la tabla: salía en la primera hoja y las otras
-       diecinueve de la Trazabilidad quedaban anónimas. */
-    .doc-ruta-fila-marca,
-    .doc-ruta-fila-datos { display: table-row; }
-
-    /* La celda que sostiene la banda no es una celda de datos: sin cuadro, sin relleno y sin
-       el fondo verde de los encabezados de columna. */
-    .doc-ruta-fila-marca > th {
-        border: none !important;
-        background: transparent !important;
-        padding: 0 0 8px !important;
-    }
-
     .doc-ruta-encabezado {
         display: block;
         position: relative;
         width: 100%;
         /* 188/2217 del ancho: mantiene la proporción de la imagen sin fijar una altura */
         aspect-ratio: 2217 / 188;
+        margin-bottom: 10px;
     }
 
     /* El fondo verde de la píldora y el blanco del título son parte del documento, no
@@ -1332,33 +1318,23 @@
         object-fit: contain;
     }
 
-    /* Fila "Placa | XXX" debajo de la píldora, como en la hoja. Va alineada a la izquierda y
-       sin ocupar el ancho entero: es un dato, no un título. */
-    .doc-ruta-fila-datos > th {
-        border: none !important;
-        background: transparent !important;
-        padding: 0 0 8px !important;
-        text-align: left;
-        font-weight: 400;
+    /* Fila "Placa | XXX" debajo de la píldora, como en la hoja */
+    .doc-ruta-datos {
+        display: table;
+        border-collapse: collapse;
+        margin-bottom: 8px;
     }
 
-    .doc-ruta-dato {
-        display: inline-flex;
-        margin-right: 14px;
+    .doc-ruta-datos th,
+    .doc-ruta-datos td {
         border: 1px solid #000000;
+        padding: 3px 14px;
         font-size: 10pt;
+        text-align: left;
     }
 
-    .doc-ruta-dato-rotulo,
-    .doc-ruta-dato-valor { padding: 3px 14px; }
-
-    .doc-ruta-dato-rotulo {
-        background: #C5E0B4;
-        font-weight: 700;
-        border-right: 1px solid #000000;
-    }
-
-    .doc-ruta-dato-valor { min-width: 110px; font-weight: 600; }
+    .doc-ruta-datos th { background: #C5E0B4; font-weight: 700; }
+    .doc-ruta-datos td { min-width: 130px; font-weight: 600; }
 
     /* En pantalla la tabla scrollea de costado dentro de su caja; en papel eso RECORTA las
        últimas columnas (se perdía "Cajas"). Al imprimir se suelta el desbordamiento y se saca
@@ -1369,15 +1345,10 @@
     }
 
     .documentos-ruta .tabla-ancha,
-    /* OJO: nada de table-layout:fixed acá. Con el ancho fijo, el navegador saca el ancho de
-       cada columna de la PRIMERA fila de la tabla, y esa fila es ahora la banda de marca:
-       una sola celda con colspan. Resultado, todas las columnas quedaban de un carácter de
-       ancho y el texto salía en vertical, letra por letra. Con el ancho automático las
-       columnas se reparten por contenido, y el word-wrap de abajo evita que una
-       denominación larga desborde la hoja. */
     .documentos-ruta .tabla-productos {
         min-width: 0 !important;
         width: 100% !important;
+        table-layout: fixed;
     }
 
     .documentos-ruta .tabla-productos th,
@@ -1460,34 +1431,10 @@
     .documentos-ruta .tabla-productos thead { display: table-header-group; }
     .documentos-ruta .tabla-productos tr { page-break-inside: avoid; }
 
-    /* ---- Número de hoja ----
-       Un @page SIN NOMBRE habría sido el problema que advertía la nota anterior: es global, y el
-       archivo ya trae dos calibrados (el rótulo del Conciliador, que mide 27.7 x 17.6 cm exactos,
-       y el Formato A). Un tercero les habría cambiado el margen por orden de aparición.
-
-       Con NOMBRE no: `@page hoja-ruta` solo aplica a los elementos que piden `page: hoja-ruta`,
-       o sea únicamente a esta pantalla. Los otros dos siguen intactos.
-
-       El margen de abajo sube a 16mm para dejarle lugar al pie; los otros los hereda del @page sin
-       nombre, incluido `size: landscape`, que estas hojas necesitan igual.
-
-       Comprobado en Chromium 152, que es lo que corre acá: los margin boxes del papel (@bottom-*)
-       existen desde Chrome 131. En un navegador más viejo la regla se descarta sin romper nada —
-       la hoja sale igual, solo que sin el número. */
-    @page hoja-ruta {
-        margin-bottom: 16mm;
-
-        @bottom-right {
-            content: "Hoja " counter(page) " de " counter(pages);
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            font-size: 9pt;
-            color: #333333;
-        }
-    }
-
-    .documentos-ruta { page: hoja-ruta; }
-
-    /* El resto de la nota original sigue valiendo para el @page SIN nombre:
+    /* NO se declara un @page acá. `@page` es GLOBAL: no se puede acotar a una pantalla, y el
+       archivo ya trae dos (el del rótulo del Conciliador y el del Formato A), los dos con
+       `size: landscape; margin: 8mm`. Uno tercero acá ganaría por orden y les cambiaría el
+       margen a los otros dos, que están calibrados —el rótulo mide 27.7 x 17.6 cm exactos—.
        Como los dos que hay ya piden horizontal, estas hojas salen horizontales igual, que es
        lo que necesitan: el rutero lleva 8 columnas y en vertical quedan ilegibles.
 
@@ -1552,30 +1499,3 @@
 }
 
 .aviso-peligro > i { margin-right: 7px; }
-
-/* =========================================
-   REJILLA EN PANTALLA (Documentos de Ruta)
-   =========================================
-   En el papel estas tablas salen con el cuadro completo, como la hoja del Excel; en pantalla se
-   leían solo por bandas de color, con una línea gris clarísima entre filas y ninguna vertical.
-   Comparar la pantalla con la hoja impresa era comparar dos cosas distintas, y en una tabla de
-   nueve columnas seguir un renglón con la vista sin líneas verticales es difícil.
-
-   Va acotado a .documentos-ruta: el resto del sistema sigue con su tabla limpia de bandas, que
-   ahí funciona porque son tablas de pocas columnas donde se busca una fila, no se cruza un dato.
-   Las líneas son grises y finas, no negras: en pantalla el cuadro negro del papel resulta pesado. */
-.documentos-ruta .tabla-productos {
-    border-collapse: collapse;
-    border: 1px solid #d6dcd8;
-}
-
-.documentos-ruta .tabla-productos th,
-.documentos-ruta .tabla-productos td {
-    border: 1px solid #e3e8e5;
-}
-
-/* El encabezado de columnas se separa del cuerpo con una línea más marcada, como en la hoja */
-.documentos-ruta .tabla-productos thead th {
-    border-color: #cbd5d0;
-    border-bottom: 2px solid #b9c6c0;
-}

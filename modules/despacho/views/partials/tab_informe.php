@@ -5,11 +5,11 @@
 // Espera $ruta, $totalesRuta, $placaSeleccionada y $placasProgramadas del archivo que lo incluye.
 $tituloDocumento = 'INFORME DE DESPACHO';
 $placaDocumento  = $placaSeleccionada;
+include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
 <section class="table-container-productos">
     <table class="tabla-productos tabla-ancha">
         <thead>
-            <?php include __DIR__ . '/../../layouts/encabezado_documento_ruta.php'; ?>
             <tr>
                 <th>Fecha de Liberación</th>
                 <th>Documento Comercial</th>
