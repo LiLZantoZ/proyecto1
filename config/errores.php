@@ -113,6 +113,16 @@ function responderFalloInesperado($referencia, $detalleTecnico) {
     $aviso = textoDeFalloInesperado($referencia);
     $detalle = detalleVisibleEnDesarrollo($detalleTecnico);
 
+    // Los scripts de scripts/ corren por consola: ahí una página HTML no se lee, se ve como una
+    // sopa de etiquetas encima del error de verdad. El mismo contenido, en texto.
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, "\n" . $aviso['mensaje'] . "\n" . $aviso['recomendacion'] . "\n");
+        if ($detalle !== null) {
+            fwrite(STDERR, "\n" . $detalle . "\n");
+        }
+        return;
+    }
+
     if (!headers_sent()) {
         http_response_code(500);
     }

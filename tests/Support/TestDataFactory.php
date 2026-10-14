@@ -111,10 +111,21 @@ final class TestDataFactory {
     // que crea la prueba quedaría atrapada para siempre por el mismo bloqueo de integridad que
     // 'tiene_kardex' en eliminarProducto() (movimientos.id_producto -> productos.Sku, por VALOR,
     // no por fila puntual — bloquea aunque haya otras filas con ese mismo Sku).
+    // Se excluyen los SKU que no son un código de producto real ('0' y el vacío). El catálogo
+    // tiene una fila con sku='0' y nombre='0' —basura de alguna importación vieja, sin ninguna
+    // referencia en el resto de las tablas— y devolverla rompía cuatro pruebas de una forma que no
+    // se entiende mirando el error: `agregar_detalle` contesta `error=vacio` y no
+    // `sku_no_catalogado`, porque en PHP `empty('0')` es true y el chequeo de campos obligatorios
+    // da el SKU por no enviado.
+    //
+    // Estuvo tapado mientras el SKU '0' tenía filas en `productos` (el NOT IN lo descartaba). Al
+    // quedar sin ellas pasó a ser el primer "libre" de la lista y empezó a salir elegido.
     public static function obtenerSkuRealExistente(PDO $pdo): ?string {
         $sku = $pdo->query(
             "SELECT sku FROM catalogo_sku
-             WHERE sku NOT IN (SELECT DISTINCT Sku FROM productos)
+             WHERE sku IS NOT NULL AND TRIM(sku) <> '' AND TRIM(sku) <> '0'
+               AND sku NOT IN (SELECT DISTINCT Sku FROM productos)
+             ORDER BY sku
              LIMIT 1"
         )->fetchColumn();
         return $sku !== false ? (string) $sku : null;
