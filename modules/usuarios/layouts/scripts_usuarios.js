@@ -143,7 +143,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const params = new URLSearchParams({ accion: 'obtener_pagina', pagina: pagina, busqueda: buscador.value.trim() });
 
         fetch(`${BASE_URL}/modules/usuarios/controller_usuarios.php?${params.toString()}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 paginaActual = data.pagina_actual;
                 totalPaginas = data.total_paginas;
@@ -154,7 +154,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 btnPaginaAnterior.disabled = paginaActual <= 1;
                 btnPaginaSiguiente.disabled = paginaActual >= totalPaginas;
             })
-            .catch(error => console.error('Error al cargar usuarios:', error));
+            .catch(error => avisarFalloDeOperacion('Error al cargar usuarios:', error));
     }
 
     if (buscador) {
@@ -293,21 +293,12 @@ function abrirModalRendimiento(idUsuario, nombreCompleto) {
         modal.classList.add('active');
 
         fetch(BASE_URL + `/modules/usuarios/controller_usuarios.php?accion=ver_rendimiento&id_usuario=${idUsuario}`)
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Error HTTP: ' + response.status);
-                }
-                return response.text(); // Leemos como texto primero para detectar si PHP devolvió HTML o errores
-            })
-            .then(text => {
-                let data;
-                try {
-                    data = JSON.parse(text);
-                } catch (e) {
-                    console.error("El servidor no devolvió un JSON válido. Respuesta recibida:", text);
-                    throw new Error("El archivo PHP devolvió un error de sintaxis o HTML (revisa la consola F12).");
-                }
-
+            // Esta pantalla ya hacía a mano lo que ahora hace leerJson() para todas: leer como
+            // texto, revisar el estado HTTP y avisar si llegó HTML en vez de JSON. Se reemplaza
+            // por el helper común para que el mensaje y la recomendación sean los mismos en todo
+            // el sistema (ver assets/js/avisos.js).
+            .then(leerJson)
+            .then(data => {
                 tbody.innerHTML = '';
                 if (data.success && data.data && data.data.length > 0) {
                     data.data.forEach(item => {
@@ -324,8 +315,8 @@ function abrirModalRendimiento(idUsuario, nombreCompleto) {
                 }
             })
             .catch(error => {
-                console.error('Error al obtener el rendimiento:', error);
-                tbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: red; padding: 20px;">${error.message}</td></tr>`;
+                avisarFalloDeOperacion('Error al obtener el rendimiento:', error);
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: #c62828; padding: 20px;">No se pudo cargar el rendimiento de este usuario.</td></tr>';
             });
     }
 }

@@ -111,7 +111,7 @@ function abrirModalDetallesTienda(posicion) {
         const url = '../controller_tienda.php?accion=obtener_detalle&id_posicion=' + posicion.id_posicion;
 
         fetch(url)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 if (data && Object.keys(data).length > 0 && data.sku_producto) {
                     if (inputSku) inputSku.value = data.sku_producto || '';
@@ -143,7 +143,7 @@ function abrirModalDetallesTienda(posicion) {
                     if (btnEliminarDetalle) btnEliminarDetalle.style.display = 'none';
                 }
             })
-            .catch(error => console.error('Error al consultar detalles:', error));
+            .catch(error => avisarFalloDeOperacion('Error al consultar detalles:', error));
     }
 
     modal.classList.add('active');
@@ -250,14 +250,14 @@ document.addEventListener('DOMContentLoaded', function () {
     function actualizarResumenCajasEstibasTienda(filtro) {
         const url = '../controller_tienda.php?accion=resumen_busqueda' + (filtro ? '&busqueda=' + encodeURIComponent(filtro) : '');
         fetch(url)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 const elCajas = document.getElementById('stat-cajas-tienda');
                 const elEstibas = document.getElementById('stat-estibas-tienda');
                 if (elCajas) elCajas.textContent = data.cajas;
                 if (elEstibas) elEstibas.textContent = data.estibas;
             })
-            .catch(error => console.error('Error al actualizar resumen de cajas/estibas de tienda:', error));
+            .catch(error => avisarFalloDeOperacion('Error al actualizar resumen de cajas/estibas de tienda:', error));
     }
 
     // --- BÚSQUEDA EN TIEMPO REAL (ubicación o SKU) + FILTRO POR ESTADO (Total/Libres/Ocupadas) ---
@@ -358,7 +358,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // --- ESTADÍSTICAS DE OCUPACIÓN EN TIEMPO REAL ---
     function actualizarEstadisticasTienda() {
         fetch('../controller_tienda.php?accion=estadisticas')
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 const elTotal = document.getElementById('stat-total-tienda');
                 const elLibres = document.getElementById('stat-libres-tienda');
@@ -372,7 +372,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (elOcupadas) elOcupadas.textContent = data.ocupadas;
                 if (elOcupadasPct) elOcupadasPct.textContent = data.porcentaje_ocupadas.toFixed(2);
             })
-            .catch(error => console.error('Error al actualizar estadísticas de tienda:', error));
+            .catch(error => avisarFalloDeOperacion('Error al actualizar estadísticas de tienda:', error));
     }
 
     if (document.getElementById('stats-tienda')) {

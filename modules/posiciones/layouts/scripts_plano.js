@@ -222,10 +222,10 @@
         });
 
         fetch(`../controller_posiciones.php?${params.toString()}`)
-            .then(respuesta => respuesta.json())
+            .then(leerJson)
             .then(dibujarPlano)
             .catch(error => {
-                console.error('Error al cargar el plano:', error);
+                avisarFalloDeOperacion('Error al cargar el plano:', error);
                 contenedor.innerHTML = '<p class="sin-registros">No se pudo cargar el plano.</p>';
             });
     }

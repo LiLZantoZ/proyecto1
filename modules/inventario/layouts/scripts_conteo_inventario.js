@@ -86,7 +86,7 @@ function abrirModalConteo(datos) {
     fijarModoSoloLecturaConteo(false);
 
     fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=obtener_registro&id_posicion=' + datos.id_posicion + '&numero_conteo=' + datos.numero_conteo)
-        .then(response => response.json())
+        .then(leerJson)
         .then(reg => {
             if (reg && reg.id) {
                 document.getElementById('conteo_sku').value = reg.sku_contado || '';
@@ -98,7 +98,7 @@ function abrirModalConteo(datos) {
                 fijarModoSoloLecturaConteo(true);
             }
         })
-        .catch(error => console.error('Error al consultar el conteo:', error));
+        .catch(error => avisarFalloDeOperacion('Error al consultar el conteo:', error));
 
     const modal = document.getElementById('modalConteo');
     if (modal) modal.classList.add('active');
@@ -128,7 +128,7 @@ function guardarConteoActual() {
         method: 'POST',
         body: formData
     })
-        .then(response => response.json())
+        .then(leerJson)
         .then(data => {
             if (data.exito) {
                 Swal.fire({
@@ -143,7 +143,7 @@ function guardarConteoActual() {
             }
         })
         .catch(error => {
-            console.error('Error al guardar el conteo:', error);
+            avisarFalloDeOperacion('Error al guardar el conteo:', error);
             Swal.fire({ icon: 'error', title: 'Atención', text: 'Ocurrió un error de conexión.', confirmButtonColor: '#d33' });
         });
 }
@@ -166,7 +166,7 @@ function eliminarConteoActual() {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: 'id_posicion=' + encodeURIComponent(modalConteoContexto.id_posicion) + '&numero_conteo=' + encodeURIComponent(modalConteoContexto.numero_conteo) + '&csrf_token=' + encodeURIComponent(CSRF_TOKEN)
         })
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 if (data.exito) {
                     Swal.fire({ icon: 'success', title: 'Eliminado', timer: 1300, confirmButtonColor: '#2e7d32' }).then(() => location.reload());
@@ -174,7 +174,7 @@ function eliminarConteoActual() {
                     Swal.fire({ icon: 'error', title: 'Atención', text: data.error || 'No se pudo eliminar el conteo.', confirmButtonColor: '#d33' });
                 }
             })
-            .catch(error => console.error('Error al eliminar el conteo:', error));
+            .catch(error => avisarFalloDeOperacion('Error al eliminar el conteo:', error));
     });
 }
 
@@ -184,13 +184,13 @@ function toggleAsignacionCompletada(idAsignacion, completado) {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'id_asignacion=' + encodeURIComponent(idAsignacion) + '&completado=' + (completado ? '1' : '0') + '&csrf_token=' + encodeURIComponent(CSRF_TOKEN)
     })
-        .then(response => response.json())
+        .then(leerJson)
         .then(data => {
             if (!data.exito) {
                 Swal.fire({ icon: 'error', title: 'Atención', text: 'No se pudo actualizar el estado.', confirmButtonColor: '#d33' });
             }
         })
-        .catch(error => console.error('Error al actualizar asignación:', error));
+        .catch(error => avisarFalloDeOperacion('Error al actualizar asignación:', error));
 }
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -246,7 +246,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // --- ESTADÍSTICAS Y DÍAS RESTANTES DEL CONTEO EN TIEMPO REAL ---
     function actualizarEstadisticasInventario() {
         fetch(BASE_URL + '/modules/inventario/controller_conteo_inventario.php?accion=estadisticas')
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 const elTotal = document.getElementById('stat-total');
                 const elLibres = document.getElementById('stat-libres');
@@ -272,7 +272,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (elConflictos) elConflictos.textContent = data.conflictos_pendientes;
                 if (elDiasRestantes && data.info_conteo) elDiasRestantes.textContent = data.info_conteo.dias_restantes;
             })
-            .catch(error => console.error('Error al actualizar estadísticas de inventario:', error));
+            .catch(error => avisarFalloDeOperacion('Error al actualizar estadísticas de inventario:', error));
     }
 
     if (document.getElementById('stats-inventario')) {

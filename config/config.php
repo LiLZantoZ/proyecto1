@@ -28,6 +28,13 @@ if (APP_ENV === 'production') {
     error_reporting(E_ALL);
 }
 
+// Red de seguridad para lo IMPREVISTO. Va acá arriba, antes que cualquier otra cosa que pueda
+// fallar (incluida la conexión a la base), porque a partir de esta línea ningún error llega crudo
+// al usuario: todos terminan en un aviso que dice qué pasó, qué hacer y con qué código reclamar.
+// Los errores PREVISTOS siguen su camino de siempre (?error=codigo → config/mensajes.php).
+require_once __DIR__ . '/errores.php';
+registrarManejadoresDeError();
+
 // Cookies de sesión seguras. Deben configurarse ANTES de la primera llamada a session_start()
 // en toda la aplicación; por eso viven aquí, en el primer archivo que todos los módulos cargan.
 if (session_status() === PHP_SESSION_NONE) {
@@ -151,9 +158,29 @@ try {
     arrancarEloquent($pdo);
     
 } catch (PDOException $e) {
-    // No exponer el detalle de la excepción (puede incluir host/usuario/nombre de BD) al usuario final
-    error_log("Error de conexión a la base de datos: " . $e->getMessage());
-    die("Error de conexión a la base de datos. Por favor, contacta al administrador del sistema.");
+    // El detalle (host, usuario, nombre de la base) no se le muestra a nadie: va al log junto a
+    // la referencia. Antes esto era un die() con una línea de texto suelta sobre fondo blanco;
+    // ahora sale en la misma pantalla que el resto de los cortes, y con un mensaje propio: que la
+    // base no responda no es lo mismo que un fallo cualquiera, y lo que hay que hacer tampoco.
+    $referenciaBD = referenciaDeError();
+    registrarFalloEnLog($referenciaBD, 'Error de conexión a la base de datos', $e->getMessage());
+
+    http_response_code(503);
+    $avisoBD = [
+        'mensaje'       => 'El sistema no se puede conectar a la base de datos.',
+        'recomendacion' => 'Esto no es algo que se arregle reintentando: casi siempre es que el '
+                         . 'servidor de base de datos (MySQL en XAMPP) está apagado. Avisale al '
+                         . "administrador con este código: {$referenciaBD}.",
+        'referencia'    => $referenciaBD,
+    ];
+
+    if (peticionEsperaJson()) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['error_app' => true] + $avisoBD, JSON_UNESCAPED_UNICODE);
+    } else {
+        imprimirPaginaDeFallo($avisoBD, detalleVisibleEnDesarrollo($e->getMessage()));
+    }
+    exit();
 }
 
 // Ruta absoluta en disco a la raíz del proyecto (carpeta que contiene /assets, /modules,

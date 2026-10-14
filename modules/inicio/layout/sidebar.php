@@ -48,6 +48,13 @@ $rutaInicio = panelDeInicioDelRol($_SESSION['usuario_rol'] ?? null)
 <!-- Chatbot flotante con IA (visible en todos los módulos) -->
 <?php include __DIR__ . '/../../chatbot/layouts/chat_widget.php'; ?>
 
+<!-- Red de seguridad del navegador: deja en window las funciones leerJson() y
+     avisarFalloDeOperacion() que usan los scripts de cada módulo, y atrapa los errores de
+     JavaScript que nadie atrapó. Va acá, y no al final de cada vista, por dos motivos: tiene que
+     estar definida ANTES que el script del módulo que la llama, y tiene que cargarse en todas las
+     pantallas sin depender de que alguien se acuerde de agregarla. -->
+<script src="<?php echo BASE_URL; ?>/assets/js/avisos.js?v=<?php echo assetVersion(ROOT_PATH . '/assets/js/avisos.js'); ?>"></script>
+
 <!-- Aviso flotante del resultado de la última acción (guardado, error, permiso denegado...).
      Va acá porque el sidebar lo incluyen todas las vistas: así cualquier controlador que redirija
      con ?error= o ?exito= muestra el aviso sin que haya que tocar su pantalla. -->

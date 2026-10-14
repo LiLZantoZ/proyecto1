@@ -255,6 +255,52 @@
     color: #1f2937;
 }
 
+/* --- EL AVISO AHORA TRAE DOS COSAS: QUÉ PASÓ Y QUÉ HACER ---
+   El mensaje solo contestaba "¿qué falló?". La recomendación contesta la pregunta que de verdad
+   tiene quien lo lee, que es "¿y ahora qué hago?". Van en el mismo recuadro pero separadas, con
+   la recomendación en un gris más suave: primero se lee lo que pasó, después qué hacer.
+   El mismo recuadro lo arma config/errores.php (servidor) y assets/js/avisos.js (navegador), así
+   que un fallo se ve igual venga de donde venga. */
+.mensaje-sistema-cuerpo {
+    flex: 1;
+    min-width: 0;
+}
+
+.mensaje-sistema-recomendacion {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #4b5563;
+}
+
+/* El código de referencia del fallo. Monoespaciado y seleccionable de un clic porque su único
+   propósito es que alguien lo copie o lo dicte: con él, quien administra encuentra en el registro
+   del servidor el caso exacto, con archivo, línea y traza. */
+.mensaje-sistema-referencia {
+    display: inline-block;
+    margin: 8px 0 0;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background-color: #f1f5f9;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    color: #334155;
+    user-select: all;
+}
+
+/* Detalle técnico. Solo sale en desarrollo (ver detalleVisibleEnDesarrollo() en
+   config/errores.php): en producción nadie lo ve, porque puede traer rutas del servidor. */
+.mensaje-sistema-detalle {
+    margin: 8px 0 0;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #64748b;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
 .mensaje-sistema-cerrar {
     flex: none;
     border: none;

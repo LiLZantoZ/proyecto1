@@ -746,7 +746,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!placa) { previaWrap.style.display = 'none'; return; }
 
                 fetch(BASE_URL + '/modules/despacho/controller_despacho.php?accion=pedidos_por_placa&placa=' + encodeURIComponent(placa))
-                    .then(function (r) { return r.json(); })
+                    .then(leerJson)
                     .then(function (pedidos) {
                         if (!Array.isArray(pedidos) || pedidos.length === 0) {
                             previaTbody.innerHTML = '<tr><td colspan="6" class="sin-registros">Sin pedidos para esta placa.</td></tr>';
@@ -764,7 +764,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         }
                         previaWrap.style.display = '';
                     })
-                    .catch(function (e) { console.error('Error al previsualizar pedidos de la placa:', e); });
+                    .catch(function (e) { avisarFalloDeOperacion('Error al previsualizar pedidos de la placa:', e); });
             });
 
             const cerrarCrear = function () { modalCrear.classList.remove('active'); };
@@ -786,7 +786,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     fetch(BASE_URL + '/modules/despacho/controller_despacho.php?accion=obtener_formato_a&id=' +
                           encodeURIComponent(this.dataset.id))
-                        .then(function (r) { return r.json(); })
+                        .then(leerJson)
                         .then(function (f) {
                             if (!f || f.error) { return; }
 
@@ -806,7 +806,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                             modalEditar.classList.add('active');
                         })
-                        .catch(function (err) { console.error('Error al cargar el Formato A para editar:', err); });
+                        .catch(function (err) { avisarFalloDeOperacion('Error al cargar el Formato A para editar:', err); });
                 });
             });
 
@@ -821,7 +821,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             function abrirModalVer(id) {
                 fetch(BASE_URL + '/modules/despacho/controller_despacho.php?accion=obtener_formato_a&id=' + encodeURIComponent(id))
-                    .then(function (r) { return r.json(); })
+                    .then(leerJson)
                     .then(function (f) {
                         if (!f || f.error) { return; }
 
@@ -964,7 +964,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                         modalVer.classList.add('active');
                     })
-                    .catch(function (e) { console.error('Error al cargar el Formato A:', e); });
+                    .catch(function (e) { avisarFalloDeOperacion('Error al cargar el Formato A:', e); });
             }
 
             document.querySelectorAll('.btn-ver-formato-a').forEach(function (boton) {
@@ -1266,16 +1266,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 btnAplicar.disabled = true;
                 fetch(BASE_URL + '/modules/despacho/controller_despacho.php', { method: 'POST', body: datos })
-                    .then(function (res) { return res.json().then(function (j) { return { ok: res.ok, j: j }; }); })
-                    .then(function (r) {
-                        if (!r.ok) { throw new Error(r.j.error || 'No se pudo guardar.'); }
+                    // leerJson() ya revisa el estado HTTP y arma el error con su recomendación,
+                    // así que acá no hace falta cargar el `{ok, j}` a mano.
+                    .then(leerJson)
+                    .then(function () {
                         // Se recarga UNA vez al final, no una por pedido: los pedidos cambian de
                         // banda y la tabla tiene que reflejar placa y consecutivo.
                         window.location.reload();
                     })
                     .catch(function (e) {
                         btnAplicar.disabled = false;
-                        Swal.fire({ title: 'No se pudo guardar', text: e.message, icon: 'error' });
+                        avisarFalloDeOperacion('No se pudo guardar la ruta:', e);
                     });
             });
         });

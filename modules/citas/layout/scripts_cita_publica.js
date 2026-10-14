@@ -59,7 +59,7 @@
         mensaje('Buscando horas libres…');
 
         fetch(`${BASE_URL}/public/agendar_cita.php?accion=franjas&fecha=${encodeURIComponent(fecha)}`)
-            .then(r => r.json())
+            .then(leerJson)
             .then(datos => {
                 if (datos.error) { mensaje('No se pudieron cargar las horas.'); return; }
                 pintarFranjas(datos);

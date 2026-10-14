@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const params = new URLSearchParams({ accion: 'buscar_producto', sku: sku, lote: lote });
         fetch(`${BASE_URL}/modules/formato_conciliador/controller_formato_conciliador.php?${params.toString()}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 if (data.encontrado) {
                     inputDescripcion.value = data.descripcion || '';
@@ -62,7 +62,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     mensajeBusqueda.style.color = '#c77700';
                 }
             })
-            .catch(error => console.error('Error al buscar el producto:', error));
+            .catch(error => avisarFalloDeOperacion('Error al buscar el producto:', error));
     }
 
     inputSku?.addEventListener('blur', buscarProductoParaAutocompletar);
@@ -237,7 +237,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         fetch(`${BASE_URL}/modules/formato_conciliador/controller_formato_conciliador.php?${params.toString()}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 paginaActual = data.pagina_actual;
                 totalPaginas = data.total_paginas;
@@ -247,7 +247,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 btnAnterior.disabled = paginaActual <= 1;
                 btnSiguiente.disabled = paginaActual >= totalPaginas;
             })
-            .catch(error => console.error('Error al cargar el Formato Conciliador:', error));
+            .catch(error => avisarFalloDeOperacion('Error al cargar el Formato Conciliador:', error));
     }
 
     // Cualquiera de las cinco cajas vuelve a pedir la primera página. El mismo retardo de 300 ms

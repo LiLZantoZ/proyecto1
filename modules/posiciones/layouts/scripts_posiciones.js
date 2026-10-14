@@ -109,7 +109,7 @@ function abrirModalDetalles(posicion) {
             const url = `../controller_posiciones.php?accion=obtener_detalle&id_posicion=${posicion.id_posicion}`;
 
             fetch(url)
-                .then(response => response.json())
+                .then(leerJson)
                 .then(data => {
                     if (data && Object.keys(data).length > 0 && data.sku_producto) {
                         // Si tiene datos: Rellenar, bloquear campos y mostrar botones de Editar/Eliminar, ocultar Agregar
@@ -145,7 +145,7 @@ function abrirModalDetalles(posicion) {
                         if (btnLlevarPicking) btnLlevarPicking.style.display = 'none';
                     }
                 })
-                .catch(error => console.error('Error al consultar detalles:', error));
+                .catch(error => avisarFalloDeOperacion('Error al consultar detalles:', error));
         }
 
         modal.classList.add('active');
@@ -403,7 +403,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         fetch(`../controller_posiciones.php?${params.toString()}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 paginaActual = data.pagina_actual;
                 totalPaginas = data.total_paginas;
@@ -416,7 +416,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 actualizarResumenCajasEstibas();
             })
-            .catch(error => console.error('Error al cargar la página de posiciones:', error));
+            .catch(error => avisarFalloDeOperacion('Error al cargar la página de posiciones:', error));
     }
 
     // --- RESUMEN DE CAJAS Y ESTIBAS (recalculado en tiempo real según los 3 buscadores + estado) ---
@@ -445,14 +445,14 @@ document.addEventListener('DOMContentLoaded', function () {
         if (pillEstibas) pillEstibas.style.display = 'inline-flex';
 
         fetch(`../controller_posiciones.php?${params.toString()}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 const elCajas = document.getElementById('stat-cajas');
                 const elEstibas = document.getElementById('stat-estibas');
                 if (elCajas) elCajas.textContent = data.cajas;
                 if (elEstibas) elEstibas.textContent = data.estibas;
             })
-            .catch(error => console.error('Error al actualizar resumen de cajas/estibas:', error));
+            .catch(error => avisarFalloDeOperacion('Error al actualizar resumen de cajas/estibas:', error));
     }
 
     [buscadorPasillo, buscadorSeccion, buscadorUbicacion].forEach(input => {
@@ -545,7 +545,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         fetch(`../controller_posiciones.php?${params.toString()}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 filaCupo.style.display = '';
 
@@ -565,7 +565,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 textoCupo.style.color = '#2e7d32';
             })
             .catch(error => {
-                console.error('Error al consultar el cupo del conciliador:', error);
+                avisarFalloDeOperacion('Error al consultar el cupo del conciliador:', error);
                 filaCupo.style.display = 'none';
             });
     }
@@ -583,7 +583,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // --- ESTADÍSTICAS DE OCUPACIÓN EN TIEMPO REAL ---
     function actualizarEstadisticasPosiciones() {
         fetch('../controller_posiciones.php?accion=estadisticas')
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 const elTotal = document.getElementById('stat-total');
                 const elLibres = document.getElementById('stat-libres');
@@ -605,7 +605,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (elEstado) elEstado.textContent = cantidad;
                 });
             })
-            .catch(error => console.error('Error al actualizar estadísticas de posiciones:', error));
+            .catch(error => avisarFalloDeOperacion('Error al actualizar estadísticas de posiciones:', error));
     }
 
     if (document.getElementById('stats-posiciones')) {

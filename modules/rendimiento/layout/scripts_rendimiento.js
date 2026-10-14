@@ -386,14 +386,14 @@ function cargarAnalisisDetallado(dias) {
     panel.classList.add('cargando');
 
     fetch(`${BASE_URL}/modules/rendimiento/controller_rendimiento.php?accion=analisis_detallado&dias=${encodeURIComponent(dias)}`)
-        .then(r => r.json())
+        .then(leerJson)
         .then(datos => {
             panel.classList.remove('cargando');
             pintarAnalisisDetallado(datos);
         })
         .catch(error => {
             panel.classList.remove('cargando');
-            console.error('Error al cargar el análisis detallado:', error);
+            avisarFalloDeOperacion('Error al cargar el análisis detallado:', error);
             const tbody = document.getElementById('tbody-top-acciones');
             if (tbody) {
                 tbody.innerHTML = '<tr><td colspan="6" class="sin-registros">No se pudo cargar el análisis.</td></tr>';
@@ -540,18 +540,25 @@ function cargarAnalisisUsuario(idUsuario, dias) {
     const params = new URLSearchParams({ accion: 'analisis_usuario', id_usuario: idUsuario, dias: dias });
 
     fetch(`${BASE_URL}/modules/rendimiento/controller_rendimiento.php?${params.toString()}`)
-        .then(r => r.json())
+        .then(leerJson)
         .then(datos => {
             panel.classList.remove('cargando');
+            // El servidor contesta 200 con un `error` adentro cuando el pedido llegó bien pero no
+            // se pudo resolver. Antes solo quedaba en la consola y el panel se vaciaba sin decir
+            // por qué; ahora se avisa, que es la diferencia entre "no hay datos" y "falló".
             if (datos.error) {
-                console.error('Análisis del usuario:', datos.error);
+                avisarFallo({
+                    mensaje: 'No se pudo cargar el análisis de ese usuario.',
+                    recomendacion: 'Probá con otro rango de fechas. Si tampoco carga, puede que ese '
+                                 + 'usuario todavía no tenga actividad registrada en el período.'
+                });
                 return;
             }
             pintarAnalisisUsuario(datos);
         })
         .catch(error => {
             panel.classList.remove('cargando');
-            console.error('Error al cargar el análisis del usuario:', error);
+            avisarFalloDeOperacion('Error al cargar el análisis del usuario:', error);
             const tbody = document.getElementById('tbody-acciones-usuario');
             if (tbody) {
                 tbody.innerHTML = '<tr><td colspan="6" class="sin-registros">No se pudo cargar el detalle.</td></tr>';
@@ -702,10 +709,14 @@ document.addEventListener('DOMContentLoaded', function () {
         usuarioActualId = idUsuario;
 
         fetch(`${BASE_URL}/modules/rendimiento/controller_rendimiento.php?accion=estadisticas_usuario&id_usuario=${encodeURIComponent(idUsuario)}&rango=${encodeURIComponent(rango)}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 if (data.error) {
-                    console.error('Error al cargar estadísticas del usuario:', data.error);
+                    avisarFallo({
+                        mensaje: 'No se pudieron cargar las estadísticas de ese usuario.',
+                        recomendacion: 'Volvé a elegirlo en la lista. Si sigue sin cargar, probá con '
+                                     + 'otro rango (día, semana, mes) para ver si el problema es del período.'
+                    });
                     return;
                 }
 
@@ -779,7 +790,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 vistaGeneral.style.display = 'none';
                 vistaUsuario.style.display = 'block';
             })
-            .catch(error => console.error('Error al consultar estadísticas del usuario:', error));
+            .catch(error => avisarFalloDeOperacion('Error al consultar estadísticas del usuario:', error));
     }
 
     if (buscador) {

@@ -91,7 +91,8 @@
             try {
                 abrirDetalle(JSON.parse(bloque.dataset.cita));
             } catch (e) {
-                console.error('No se pudo leer la cita del bloque:', e);
+                // Si esto falla, tocar la cita no abre nada y no hay forma de saber por qué.
+                avisarFalloDeOperacion('No se pudo leer la cita del bloque:', e);
             }
             return;
         }
@@ -112,7 +113,7 @@
         try {
             abrirDetalle(JSON.parse(buscada.dataset.cita));
         } catch (e) {
-            console.error('No se pudo leer la cita buscada:', e);
+            avisarFalloDeOperacion('No se pudo leer la cita buscada:', e);
         }
     }
 
@@ -229,7 +230,7 @@
     function revisarCambios() {
         if (!aviso) return;
         fetch(BASE_URL + '/modules/citas/controller_citas.php?accion=semana&fecha=' + encodeURIComponent(CITAS_LUNES))
-            .then(function (r) { return r.json(); })
+            .then(leerJson)
             .then(function (datos) {
                 const firma = firmaDeLaSemana(datos);
                 if (firmaInicial === null) {

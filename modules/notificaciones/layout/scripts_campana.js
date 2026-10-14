@@ -40,14 +40,14 @@ document.addEventListener('DOMContentLoaded', function () {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: params.toString(),
         })
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 if (data.exito) {
                     ultimaListaPersonales = ultimaListaPersonales.filter(n => String(n.id) !== String(idNotificacion));
                     renderizarNotificaciones();
                 }
             })
-            .catch(error => console.error('Error al marcar notificación como leída:', error));
+            .catch(error => avisarFalloDeOperacion('Error al marcar notificación como leída:', error));
     }
 
     // Título de categoría por tipo de notificación personal (hoy solo existe 'asignacion',
@@ -151,20 +151,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function actualizarNotificaciones() {
         fetch(CAMPANA_BASE_URL + '/modules/notificaciones/controller_notificaciones.php?accion=obtener_notificaciones')
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 ultimaListaNotificaciones = Array.isArray(data) ? data : [];
                 renderizarNotificaciones();
             })
-            .catch(error => console.error('Error al actualizar notificaciones de la campana:', error));
+            .catch(error => avisarFalloDeOperacion('Error al actualizar notificaciones de la campana:', error));
 
         fetch(CAMPANA_BASE_URL + '/modules/notificaciones/controller_notificaciones.php?accion=obtener_notificaciones_personales')
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 ultimaListaPersonales = Array.isArray(data) ? data : [];
                 renderizarNotificaciones();
             })
-            .catch(error => console.error('Error al actualizar notificaciones personales:', error));
+            .catch(error => avisarFalloDeOperacion('Error al actualizar notificaciones personales:', error));
     }
 
     renderizarNotificaciones();

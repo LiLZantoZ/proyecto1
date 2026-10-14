@@ -347,6 +347,9 @@ function valorCampo($datos, $campo) {
     const BASE_URL = '<?php echo BASE_URL; ?>';
     const HORA_ELEGIDA = <?php echo json_encode($datos['hora'] ?? ''); ?>;
 </script>
+<!-- Red de seguridad del navegador: las pantallas públicas no llevan sidebar, así que
+     acá se carga aparte (ver la nota en modules/inicio/layout/sidebar.php). -->
+<script src="<?php echo BASE_URL; ?>/assets/js/avisos.js?v=<?php echo assetVersion(ROOT_PATH . '/assets/js/avisos.js'); ?>"></script>
 <script src="<?php echo BASE_URL; ?>/modules/citas/layout/scripts_cita_publica.js?v=<?php echo assetVersion(ROOT_PATH . '/modules/citas/layout/scripts_cita_publica.js'); ?>"></script>
 
 </body>

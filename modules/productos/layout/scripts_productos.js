@@ -55,7 +55,7 @@ function cargarKardex() {
     if (fechaFin) params.set('fecha_fin', fechaFin);
 
     fetch(`${BASE_URL}/modules/productos/controller_productos.php?${params.toString()}`)
-        .then(response => response.json())
+        .then(leerJson)
         .then(data => {
             if (!data.success) {
                 tbody.innerHTML = `<tr><td colspan="5" class="sin-registros">${data.message || 'No se pudo cargar el kardex.'}</td></tr>`;
@@ -127,7 +127,7 @@ function configurarAutocompletadoSku(inputSku, inputNombre, inputContNeto, estad
         }
 
         fetch(`${BASE_URL}/modules/catalogo_sku/controller_catalogo_sku.php?accion=obtener_por_sku&sku=${encodeURIComponent(sku)}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 if (inputSku.value.trim() !== sku) return; // el usuario ya siguió escribiendo, esta respuesta quedó obsoleta
 
@@ -433,13 +433,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function actualizarPosicionesAsignadas() {
         fetch(`${BASE_URL}/modules/productos/controller_productos.php?accion=posiciones_asignadas`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 PRODUCTOS_FILAS_ACTUALES = data;
                 renderizarFilasProductos(data);
                 aplicarFiltrosProductos();
             })
-            .catch(error => console.error('Error al actualizar la tabla de productos:', error));
+            .catch(error => avisarFalloDeOperacion('Error al actualizar la tabla de productos:', error));
     }
 
     if (tbodyProductos) {

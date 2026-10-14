@@ -97,7 +97,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const params = new URLSearchParams({ accion: 'obtener_pagina', pagina: pagina, busqueda: buscadorSku.value.trim() });
 
         fetch(`${BASE_URL}/modules/catalogo_sku/controller_catalogo_sku.php?${params.toString()}`)
-            .then(response => response.json())
+            .then(leerJson)
             .then(data => {
                 catalogoPaginaActual = data.pagina_actual;
                 catalogoTotalPaginas = data.total_paginas;
@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 btnCatalogoPaginaAnterior.disabled = catalogoPaginaActual <= 1;
                 btnCatalogoPaginaSiguiente.disabled = catalogoPaginaActual >= catalogoTotalPaginas;
             })
-            .catch(error => console.error('Error al cargar el catálogo de SKU:', error));
+            .catch(error => avisarFalloDeOperacion('Error al cargar el catálogo de SKU:', error));
     }
 
     if (buscadorSku) {

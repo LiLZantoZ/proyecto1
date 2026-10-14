@@ -15,7 +15,14 @@ if ($mensajeSistema):
 <div class="mensaje-sistema <?php echo $esExito ? 'mensaje-exito' : 'mensaje-error'; ?>"
      id="mensaje-sistema" role="status" aria-live="polite">
     <i class="fa-solid <?php echo $esExito ? 'fa-circle-check' : 'fa-circle-exclamation'; ?> mensaje-sistema-icono" aria-hidden="true"></i>
-    <p class="mensaje-sistema-texto"><?php echo htmlspecialchars($mensajeSistema['texto']); ?></p>
+    <div class="mensaje-sistema-cuerpo">
+        <p class="mensaje-sistema-texto"><?php echo htmlspecialchars($mensajeSistema['texto']); ?></p>
+        <?php if (!empty($mensajeSistema['recomendacion'])): ?>
+            <!-- Qué hacer ahora. Va en su propia línea y no mezclado con el mensaje: la pregunta
+                 que tiene quien lee esto no es "¿qué falló?" sino "¿y ahora qué hago?". -->
+            <p class="mensaje-sistema-recomendacion"><?php echo htmlspecialchars($mensajeSistema['recomendacion']); ?></p>
+        <?php endif; ?>
+    </div>
     <button type="button" class="mensaje-sistema-cerrar" id="mensaje-sistema-cerrar" aria-label="Cerrar aviso">&times;</button>
 </div>
 
@@ -24,9 +31,10 @@ if ($mensajeSistema):
         var aviso = document.getElementById('mensaje-sistema');
         if (!aviso) return;
 
-        // Los errores se quedan más tiempo: suelen pedir leer y volver a intentar algo, mientras
-        // que un "guardado" se entiende de un vistazo.
-        var MILISEGUNDOS = <?php echo $esExito ? 3500 : 6000; ?>;
+        // Los errores se quedan bastante más tiempo: ahora traen la recomendación de qué hacer, y
+        // un aviso que se va mientras lo estás leyendo no sirve de nada. Un "guardado", en cambio,
+        // se entiende de un vistazo.
+        var MILISEGUNDOS = <?php echo $esExito ? 3500 : 12000; ?>;
         var temporizador;
 
         function cerrar() {

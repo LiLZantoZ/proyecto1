@@ -156,5 +156,8 @@ if (sesionUsuarioActiva()) {
         </div><!-- /.portada-contenido -->
     </div>
 
+    <!-- Red de seguridad del navegador: las pantallas públicas no llevan sidebar, así que
+         acá se carga aparte (ver la nota en modules/inicio/layout/sidebar.php). -->
+    <script src="<?php echo BASE_URL; ?>/assets/js/avisos.js?v=<?php echo assetVersion(ROOT_PATH . '/assets/js/avisos.js'); ?>"></script>
 </body>
 </html>
