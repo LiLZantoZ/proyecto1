@@ -258,6 +258,101 @@
     }
 
     // -----------------------------------------------------------------------------------------
+    // Abrir la ficha dejando el cursor encima, o manteniendo el dedo apretado
+    // -----------------------------------------------------------------------------------------
+    // En el computador, quedarse 3 segundos sobre una celda abre su ficha. En la tablet, lo mismo
+    // pero manteniendo el dedo apretado. El clic/toque corto sigue funcionando igual que siempre:
+    // esto no reemplaza nada, es una segunda forma de llegar.
+    //
+    // Por qué 3 segundos y no menos: recorrer la cuadrícula con el mouse pasa por decenas de
+    // celdas, y una ficha que se abre sola al pasar por encima sería inutilizable. Tres segundos
+    // sobre la misma celda ya no es un accidente, es intención.
+
+    const MILISEGUNDOS_SOSTENIDO = 3000;
+
+    let temporizadorSostenido = null;
+    let celdaSostenida = null;
+    let abrioPorPulsacion = false;
+
+    function abrirFichaDeLaCelda(celda) {
+        if (!celda) return false;
+        const posicion = posicionesDelPlano.get(String(celda.dataset.id));
+        if (!posicion || typeof abrirModalDetalles !== 'function') return false;
+        abrirModalDetalles(posicion);
+        return true;
+    }
+
+    function cancelarSostenido() {
+        clearTimeout(temporizadorSostenido);
+        temporizadorSostenido = null;
+        if (celdaSostenida) {
+            celdaSostenida.classList.remove('plano-celda-sostenida');
+            celdaSostenida = null;
+        }
+    }
+
+    function empezarSostenido(celda) {
+        if (!celda || celda === celdaSostenida) return;
+        cancelarSostenido();
+
+        // Con la ficha ya abierta no hay nada que contar: la celda de abajo ni siquiera se ve.
+        if (document.getElementById('modalDetallesPosicion')?.classList.contains('active')) return;
+
+        celdaSostenida = celda;
+        // La clase enciende la barrita que avanza en los 3 segundos. Sin esa señal, el rato de
+        // espera se siente como que la pantalla no responde.
+        celda.classList.add('plano-celda-sostenida');
+
+        temporizadorSostenido = setTimeout(function () {
+            const celdaDelTurno = celdaSostenida;
+            cancelarSostenido();
+            if (abrirFichaDeLaCelda(celdaDelTurno)) abrioPorPulsacion = true;
+        }, MILISEGUNDOS_SOSTENIDO);
+    }
+
+    // El `click` que el navegador dispara al soltar el dedo llega DESPUÉS de que la pulsación
+    // larga ya abrió la ficha. Se descarta una sola vez.
+    function consumirClicDeLaPulsacion() {
+        if (!abrioPorPulsacion) return false;
+        abrioPorPulsacion = false;
+        return true;
+    }
+
+    function habilitarAperturaSostenida(contenedor) {
+        if (!contenedor) return;
+
+        // mouseenter/mouseleave no burbujean, así que con celdas que se redibujan hay que delegar
+        // con mouseover/mouseout y preguntar por la celda de destino.
+        contenedor.addEventListener('mouseover', function (evento) {
+            empezarSostenido(evento.target.closest('.plano-celda[data-id]'));
+        });
+        contenedor.addEventListener('mouseout', function (evento) {
+            if (evento.target.closest('.plano-celda') === celdaSostenida) cancelarSostenido();
+        });
+
+        contenedor.addEventListener('touchstart', function (evento) {
+            abrioPorPulsacion = false;
+            empezarSostenido(evento.target.closest('.plano-celda[data-id]'));
+        }, { passive: true });
+
+        // Soltar, arrastrar (empezó a desplazar la lista) o que el sistema cancele el toque:
+        // cualquiera de las tres deja de ser una pulsación sostenida.
+        ['touchend', 'touchmove', 'touchcancel'].forEach(function (evento) {
+            contenedor.addEventListener(evento, cancelarSostenido, { passive: true });
+        });
+
+        // En una tablet, mantener apretado abre el menú del sistema y selecciona el texto de la
+        // celda. Las dos cosas tapan la ficha justo cuando termina de abrirse.
+        contenedor.addEventListener('contextmenu', function (evento) {
+            if (evento.target.closest('.plano-celda')) evento.preventDefault();
+        });
+
+        // Si la ventana pierde el foco o se desplaza la página, el cursor ya no está donde estaba.
+        window.addEventListener('blur', cancelarSostenido);
+        window.addEventListener('scroll', cancelarSostenido, { passive: true });
+    }
+
+    // -----------------------------------------------------------------------------------------
     // Controles
     // -----------------------------------------------------------------------------------------
 
@@ -350,12 +445,16 @@
         // Tocar una celda abre el MISMO modal que una tarjeta. abrirModalDetalles() solo necesita
         // id_posicion y ubicacion: el resto lo pide por su cuenta, así que lo que se guardó del
         // plano alcanza de sobra.
-        document.getElementById('plano-contenido')?.addEventListener('click', function (evento) {
-            const celda = evento.target.closest('.plano-celda[data-id]');
-            if (!celda) return;
-            const posicion = posicionesDelPlano.get(String(celda.dataset.id));
-            if (posicion && typeof abrirModalDetalles === 'function') abrirModalDetalles(posicion);
+        const contenedor = document.getElementById('plano-contenido');
+
+        contenedor?.addEventListener('click', function (evento) {
+            // Un clic que viene de soltar una pulsación larga ya abrió la ficha: si no se corta
+            // acá, la volvería a abrir de inmediato.
+            if (consumirClicDeLaPulsacion()) return;
+            abrirFichaDeLaCelda(evento.target.closest('.plano-celda[data-id]'));
         });
+
+        habilitarAperturaSostenida(contenedor);
 
         // Las píldoras de estado avisan por acá (scripts_posiciones.js las dispara) en vez de que
         // este archivo les ponga su propio listener: así el orden en que se cargan los dos
