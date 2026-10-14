@@ -1440,11 +1440,11 @@ body.vista-plano .search-container-posiciones-grupo {
     color: #7f1d1d;
 }
 
-/* --- CELDA SOSTENIDA: la ficha se abre sola a los 3 segundos ---
+/* --- CELDA SOSTENIDA: la ficha se abre sola a los 2 segundos ---
    Dejar el cursor encima (computador) o el dedo apretado (tablet) sobre una celda abre su ficha
-   sin hacer clic. La barrita de abajo avanza durante esos 3 segundos.
+   sin hacer clic. La barrita de abajo avanza durante esos 2 segundos.
 
-   La señal no es decoración: tres segundos sin que pase nada se leen como que la pantalla se
+   La señal no es decoración: un par de segundos sin que pase nada se leen como que la pantalla se
    colgó. Mostrando el avance, la espera se entiende — y se ve que soltar antes la cancela.
 
    La animación dura lo mismo que el temporizador de scripts_plano.js (MILISEGUNDOS_SOSTENIDO).
@@ -1463,7 +1463,7 @@ body.vista-plano .search-container-posiciones-grupo {
     width: 0;
     background-color: #2563eb;
     border-radius: 0 3px 3px 0;
-    animation: plano-sostenida-avanza 3s linear forwards;
+    animation: plano-sostenida-avanza 2s linear forwards;
 }
 
 @keyframes plano-sostenida-avanza {

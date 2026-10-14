@@ -260,15 +260,15 @@
     // -----------------------------------------------------------------------------------------
     // Abrir la ficha dejando el cursor encima, o manteniendo el dedo apretado
     // -----------------------------------------------------------------------------------------
-    // En el computador, quedarse 3 segundos sobre una celda abre su ficha. En la tablet, lo mismo
+    // En el computador, quedarse 2 segundos sobre una celda abre su ficha. En la tablet, lo mismo
     // pero manteniendo el dedo apretado. El clic/toque corto sigue funcionando igual que siempre:
     // esto no reemplaza nada, es una segunda forma de llegar.
     //
-    // Por qué 3 segundos y no menos: recorrer la cuadrícula con el mouse pasa por decenas de
-    // celdas, y una ficha que se abre sola al pasar por encima sería inutilizable. Tres segundos
+    // Por qué una espera y no al instante: recorrer la cuadrícula con el mouse pasa por decenas
+    // de celdas, y una ficha que se abriera al pasar por encima sería inutilizable. Quedarse quieto
     // sobre la misma celda ya no es un accidente, es intención.
 
-    const MILISEGUNDOS_SOSTENIDO = 3000;
+    const MILISEGUNDOS_SOSTENIDO = 2000;
 
     let temporizadorSostenido = null;
     let celdaSostenida = null;
@@ -299,7 +299,7 @@
         if (document.getElementById('modalDetallesPosicion')?.classList.contains('active')) return;
 
         celdaSostenida = celda;
-        // La clase enciende la barrita que avanza en los 3 segundos. Sin esa señal, el rato de
+        // La clase enciende la barrita que avanza en esos 2 segundos. Sin esa señal, el rato de
         // espera se siente como que la pantalla no responde.
         celda.classList.add('plano-celda-sostenida');
 
