@@ -13,6 +13,8 @@ $datosDocumento  = !empty($placasTraza)
     : [];
 include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 ?>
+<?php // Desde el Historial el documento es de UN despacho ya cerrado: no hay vehículos que elegir ?>
+<?php if (empty($documentoDelHistorial)): ?>
 <section class="filtro-consolidado no-imprimir">
     <form method="GET" id="form-trazabilidad">
         <input type="hidden" name="tab" value="trazabilidad">
@@ -45,6 +47,7 @@ include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
         <?php endif; ?>
     </form>
 </section>
+<?php endif; ?>
 
 <section class="search-container-productos no-imprimir">
     <i class="fa-solid fa-magnifying-glass search-icon-productos"></i>

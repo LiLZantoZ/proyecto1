@@ -112,7 +112,7 @@ switch ($error) {
                     <label for="cedula">Cédula</label>
                     <div class="campo-con-icono">
                         <i class="fa-solid fa-id-card"></i>
-                        <input type="number" id="cedula" name="cedula_usuario" required
+                        <input type="text" id="cedula" name="cedula_usuario" required
                                placeholder="Ingrese su cédula" autocomplete="off" autofocus>
                     </div>
                 </div>

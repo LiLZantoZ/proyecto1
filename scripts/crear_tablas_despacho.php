@@ -286,6 +286,38 @@ foreach ($columnasFormatoA as $columna => $sql) {
     echo "creada    columna despacho_formato_a.{$columna}\n";
 }
 
+// --- Lo que necesitan los Documentos de Ruta y el Picking para rehacerse desde el Historial ---
+// Los dos se calculan en vivo sobre el corte y la programación, y despachar borra esas filas: una
+// vez que el camión salió, ni Picking ni Documentos de Ruta tienen ya de dónde sacarlo. El Formato
+// A congela casi todo lo que hace falta (cliente, destino, peso, cajas y el desglose por producto);
+// estas columnas completan lo que faltaba para que el Historial pueda volver a entregar los mismos
+// papeles: barrio y observación (Rutero), vendedor, fecha y valor (Informe), M. Pago y posición
+// (Picking). Los controles registrados antes de esto las tienen en NULL y salen en blanco ahí.
+$columnasDocumentosHistorial = [
+    'despacho_formato_a_detalle' => [
+        'barrio'           => "ALTER TABLE despacho_formato_a_detalle ADD COLUMN barrio VARCHAR(120) DEFAULT NULL COMMENT 'Barrio del cliente (Rutero)'",
+        'observacion'      => "ALTER TABLE despacho_formato_a_detalle ADD COLUMN observacion VARCHAR(255) DEFAULT NULL COMMENT 'Observación de Programación (Rutero)'",
+        'vendedor'         => "ALTER TABLE despacho_formato_a_detalle ADD COLUMN vendedor VARCHAR(120) DEFAULT NULL COMMENT 'Asesor comercial (Informe)'",
+        'fecha_liberacion' => "ALTER TABLE despacho_formato_a_detalle ADD COLUMN fecha_liberacion DATE DEFAULT NULL COMMENT 'Fecha del documento (Informe)'",
+        'valor_pedido'     => "ALTER TABLE despacho_formato_a_detalle ADD COLUMN valor_pedido DECIMAL(16,2) DEFAULT NULL COMMENT 'Valor neto del pedido (Informe)'",
+        'medio_pago'       => "ALTER TABLE despacho_formato_a_detalle ADD COLUMN medio_pago VARCHAR(20) DEFAULT NULL COMMENT 'Columna M. Pago del Picking'",
+    ],
+    'despacho_formato_a_productos' => [
+        'posicion' => "ALTER TABLE despacho_formato_a_productos ADD COLUMN posicion VARCHAR(50) DEFAULT NULL COMMENT 'Posición exacta (Picking de Nacionales)' AFTER ubicacion",
+    ],
+];
+foreach ($columnasDocumentosHistorial as $tabla => $columnas) {
+    foreach ($columnas as $columna => $sql) {
+        $existe = $pdo->query("SHOW COLUMNS FROM {$tabla} LIKE " . $pdo->quote($columna))->fetch();
+        if ($existe) {
+            echo "ya existía columna {$tabla}.{$columna}\n";
+            continue;
+        }
+        $pdo->exec($sql);
+        echo "creada    columna {$tabla}.{$columna}\n";
+    }
+}
+
 // --- Tipo de despacho del usuario -------------------------------------------------------------
 // Un usuario con rol Despacho atiende Nacionales o Locales. Se guarda en la propia tabla de
 // usuarios porque es un atributo de la persona, no del pedido, y así viaja con la sesión sin

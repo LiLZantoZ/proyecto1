@@ -13,8 +13,11 @@ $busqueda = trim($_GET['busqueda'] ?? '');
 $pagina   = (int) ($_GET['pagina'] ?? 1);
 $resultado = obtenerClientesDespachoPaginado($pdo, $busqueda, $pagina);
 
-$totalClientes = (int) $pdo->query("SELECT COUNT(*) FROM despacho_clientes")->fetchColumn();
-$totalZonas    = (int) $pdo->query("SELECT COUNT(DISTINCT denominacion) FROM despacho_clientes WHERE denominacion IS NOT NULL")->fetchColumn();
+// Recortados por tipo de despacho, igual que la tabla de abajo: un total también es un dato
+// (ver contarClientesDespacho() en el modelo).
+$totalesClientes = contarClientesDespacho($pdo);
+$totalClientes   = (int) $totalesClientes['clientes'];
+$totalZonas      = (int) $totalesClientes['zonas'];
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';

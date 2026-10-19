@@ -117,8 +117,15 @@ table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 CSS;
 }
 
-// Arma el documento HTML completo. $grupos viene de obtenerPickingPorPlaca().
-function htmlFormatoPParaPdf($placa, array $grupos) {
+// Arma el documento HTML completo. $grupos viene de obtenerPickingPorPlaca() o, para un
+// despacho que ya salió, de pickingDeFormatoA().
+//
+// $opciones solo hace falta al rehacer la hoja desde el Historial:
+//   'fecha'      -> la fecha de programación del control (AAAA-MM-DD) en vez de la de hoy, para
+//                   que la hoja reimpresa diga el día en que se armó y no el día en que se bajó.
+//   'nacionales' -> el tipo del control. Sin esto manda el de la sesión, que para quien ve los
+//                   dos tipos (Administrador) no dice nada del despacho que se está reimprimiendo.
+function htmlFormatoPParaPdf($placa, array $grupos, array $opciones = []) {
     $img = imagenesFormatoPDataUri();
     $esc = function ($v) { return htmlspecialchars((string) $v); };
 
@@ -138,7 +145,7 @@ function htmlFormatoPParaPdf($placa, array $grupos) {
         . '<th class="fp-rotulo">PROCESO</th>'
         . '<td class="fp-valor fp-destacado">PICKING</td>'
         . '<th class="fp-rotulo">FECHA DE PROGRAMACION</th>'
-        . '<td class="fp-valor fp-destacado">' . date('d/m/Y') . '</td>'
+        . '<td class="fp-valor fp-destacado">' . fechaFormatoPPdf($opciones, 'd/m/Y') . '</td>'
         . '</tr></table>';
 
     // ---------------- Datos del alistamiento (se llenan a mano) ----------------
@@ -176,7 +183,7 @@ function htmlFormatoPParaPdf($placa, array $grupos) {
     // Los anchos salen de medir la hoja de referencia columna por columna. Importan: con los
     // anteriores, PLACA (7%) y TEXTO (21%) partían su contenido en tres renglones y las filas
     // quedaban altísimas. Con PLACA al 20% y TEXTO al 21% cada línea entra en un solo renglón.
-    $esNacionales = tipoDespachoActual() === 'Nacionales';
+    $esNacionales = $opciones['nacionales'] ?? (tipoDespachoActual() === 'Nacionales');
     $anchos = $esNacionales
         ? ['5%', '20%', '4%', '4%', '14%', '20%', '6%', '6%', '7%', '5%', '4%', '5%']
         : ['7%', '7%',  '5%', '5%', '9%',  '21%', '7%', '8%', '8%', '8%', '7%', '8%'];
@@ -280,19 +287,25 @@ function htmlFormatoPParaPdf($placa, array $grupos) {
         . cssFormatoPPdf() . '</style></head><body>' . $html . '</body></html>';
 }
 
-function nombreArchivoFormatoPPdf($placa) {
-    return 'FORMATO_P_' . preg_replace('/[^A-Za-z0-9]/', '', (string) $placa) . '_' . date('Y-m-d') . '.pdf';
+// La fecha que lleva la hoja: la del control si se rehace desde el Historial, si no la de hoy.
+function fechaFormatoPPdf(array $opciones, $formato) {
+    $fecha = !empty($opciones['fecha']) ? strtotime($opciones['fecha']) : false;
+    return date($formato, $fecha !== false ? $fecha : time());
+}
+
+function nombreArchivoFormatoPPdf($placa, array $opciones = []) {
+    return 'FORMATO_P_' . preg_replace('/[^A-Za-z0-9]/', '', (string) $placa) . '_' . fechaFormatoPPdf($opciones, 'Y-m-d') . '.pdf';
 }
 
 // Construye el PDF en memoria. Separado del envío al navegador a propósito: así se puede generar y
 // revisar el archivo sin emitir cabeceras (que en CLI ensucian la salida y corrompen el binario).
-function construirFormatoPPdf($placa, array $grupos) {
+function construirFormatoPPdf($placa, array $grupos, array $opcionesHoja = []) {
     $opciones = new Options();
     $opciones->set('isRemoteEnabled', false);   // las imágenes van como data URI, no hace falta red
     $opciones->set('defaultFont', 'Helvetica');
 
     $dompdf = new Dompdf($opciones);
-    $dompdf->loadHtml(htmlFormatoPParaPdf($placa, $grupos), 'UTF-8');
+    $dompdf->loadHtml(htmlFormatoPParaPdf($placa, $grupos, $opcionesHoja), 'UTF-8');
     // Horizontal, como el Formato A: en vertical las 12 columnas quedan ilegibles
     $dompdf->setPaper('letter', 'landscape');
     $dompdf->render();
@@ -301,11 +314,11 @@ function construirFormatoPPdf($placa, array $grupos) {
 }
 
 // Genera el PDF y lo manda al navegador como descarga.
-function generarFormatoPPdfDescargable($placa, array $grupos) {
-    $dompdf = construirFormatoPPdf($placa, $grupos);
+function generarFormatoPPdfDescargable($placa, array $grupos, array $opciones = []) {
+    $dompdf = construirFormatoPPdf($placa, $grupos, $opciones);
 
     // Cualquier byte emitido antes (un aviso, un espacio suelto) corrompe el PDF
     while (ob_get_level() > 0) { ob_end_clean(); }
 
-    $dompdf->stream(nombreArchivoFormatoPPdf($placa), ['Attachment' => true]);
+    $dompdf->stream(nombreArchivoFormatoPPdf($placa, $opciones), ['Attachment' => true]);
 }

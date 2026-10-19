@@ -17,7 +17,7 @@ $resultado = obtenerFormatoAPaginado($pdo, $busqueda, $pagina);
 $placas    = obtenerPlacasProgramadas($pdo);
 
 // Sin contar los eliminados: acá se listan solo los vigentes (los anulados siguen en el Historial)
-$totalRegistros = (int) $pdo->query("SELECT COUNT(*) FROM despacho_formato_a WHERE anulado = 0")->fetchColumn();
+$totalRegistros = contarFormatoAVigentes($pdo);
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';

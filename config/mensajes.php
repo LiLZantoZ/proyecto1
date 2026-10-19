@@ -168,6 +168,10 @@ function catalogoMensajesSistema() {
                 'Ese despacho todavía está en el flujo de trabajo, así que no hay nada que rehacer.',
                 'Buscalo en Formato A o en Programación: ahí se edita directamente.',
             ],
+            'sin_productos' => [
+                'Ese despacho no tiene productos guardados, así que no hay Formato P que armar.',
+                'Sus Documentos de Ruta sí se pueden ver desde el mismo Historial. El picking solo existe para los controles que se registraron con productos en el corte.',
+            ],
             'pedidos_sin_datos' => [
                 'No hay pedidos cargados para borrar.',
                 'Subí el Excel del día antes de intentar vaciarlo.',

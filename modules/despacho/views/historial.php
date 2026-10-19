@@ -32,14 +32,7 @@ $pagina   = (int) ($_GET['pagina'] ?? 1);
 // se despachó: borrar en Formato A los saca de ESA pantalla, no de acá.
 $resultado = obtenerFormatoAPaginado($pdo, $busqueda, $pagina, 20, true);
 
-$resumen = $pdo->query(
-    "SELECT COUNT(DISTINCT f.id_formato_a) AS registros,
-            COUNT(d.id_detalle)            AS pedidos,
-            COALESCE(SUM(d.peso), 0)       AS peso,
-            COUNT(DISTINCT CASE WHEN f.anulado = 1 THEN f.id_formato_a END) AS anulados
-     FROM despacho_formato_a f
-     LEFT JOIN despacho_formato_a_detalle d ON d.id_formato_a = f.id_formato_a"
-)->fetch(PDO::FETCH_ASSOC);
+$resumen = resumenHistorialDespacho($pdo);
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';
@@ -147,6 +140,21 @@ $imagenRuta = rutaImagenPerfil($imagenBD);
                                 <td class="actions-cell">
                                     <a href="#" class="btn-action btn-ver-formato-a" title="Ver / Imprimir" data-id="<?php echo (int) $f['id_formato_a']; ?>">
                                         <i class="fa-solid fa-eye"></i>
+                                    </a>
+                                    <?php
+                                    // Los papeles de Picking y Documentos de Ruta de ESTE despacho. Esas
+                                    // pantallas ya no los tienen una vez que el camión salió (despachar
+                                    // borra el corte); acá se rehacen desde lo que congeló el Formato A.
+                                    ?>
+                                    <span class="separator">|</span>
+                                    <a href="<?php echo BASE_URL; ?>/modules/despacho/views/documentos_ruta_historial.php?id=<?php echo (int) $f['id_formato_a']; ?>"
+                                       class="btn-action" title="Documentos de Ruta: Rutero, Planilla, Informe y Trazabilidad">
+                                        <i class="fa-solid fa-route"></i>
+                                    </a>
+                                    <span class="separator">|</span>
+                                    <a href="<?php echo BASE_URL; ?>/modules/despacho/controller_despacho.php?accion=descargar_formato_p_historial&id=<?php echo (int) $f['id_formato_a']; ?>"
+                                       class="btn-action" title="Descargar Formato P (Picking) en PDF">
+                                        <i class="fa-solid fa-file-pdf"></i>
                                     </a>
                                     <?php
                                     // El botón sale cuando el despacho ya salió del flujo, sea porque se

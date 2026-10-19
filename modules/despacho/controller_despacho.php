@@ -43,6 +43,9 @@ $permisoPorAccion = [
     'pedidos_por_placa'    => 'modulo_despacho_formato_a',
     'descargar_formato_p'  => 'modulo_despacho_picking',
     'descargar_formato_p_pdf' => 'modulo_despacho_picking',
+    // El Formato P de un despacho que ya salió se baja desde el Historial y es de consulta: pide
+    // el permiso del Historial, no el de Picking.
+    'descargar_formato_p_historial' => 'modulo_despacho_historial',
     'descargar_programacion_pdf' => 'modulo_despacho_programacion',
     'exportar_facturacion' => 'modulo_despacho_facturacion',
     'totales_facturacion'  => 'modulo_despacho_facturacion',
@@ -735,6 +738,36 @@ switch ($accion) {
             "Descargó el Formato P de la placa {$placaPicking} (" . count($grupos) . " cliente(s))");
 
         generarFormatoPDescargable($placaPicking, $grupos);
+        exit();
+
+    // -------------------------------------------------------------
+    // Volver a descargar el FORMATO P de un despacho del Historial. Picking ya no lo puede armar
+    // (despachar borra el corte), así que sale del desglose que congeló su Formato A.
+    // -------------------------------------------------------------
+    case 'descargar_formato_p_historial':
+        $idHistorial   = (int) ($_GET['id'] ?? 0);
+        $rutaHistorial = BASE_URL . '/modules/despacho/views/historial.php';
+        $formatoP      = $idHistorial > 0 ? obtenerFormatoAPorId($pdo, $idHistorial) : null;
+
+        if (!$formatoP) {
+            header("Location: {$rutaHistorial}?error=invalid_id");
+            exit();
+        }
+
+        $grupos = pickingDeFormatoA($formatoP);
+        if (!$grupos) {
+            header("Location: {$rutaHistorial}?error=sin_productos");
+            exit();
+        }
+
+        require_once __DIR__ . '/helper_formato_p_pdf.php';
+        actualizarDetalleActividad($pdo, $idActividad,
+            "Descargó desde el Historial el Formato P de la placa {$formatoP['placa']} (#{$idHistorial})");
+
+        generarFormatoPPdfDescargable($formatoP['placa'], $grupos, [
+            'fecha'      => $formatoP['fecha_programacion'] ?: $formatoP['fecha_registro'],
+            'nacionales' => ($formatoP['tipo_despacho'] ?? '') === 'Nacionales',
+        ]);
         exit();
 
     // -------------------------------------------------------------

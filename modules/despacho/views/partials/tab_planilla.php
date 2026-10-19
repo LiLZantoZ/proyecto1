@@ -15,7 +15,8 @@ include __DIR__ . '/../../layouts/encabezado_documento_ruta.php';
 <section class="planilla-cabecera">
     <div class="planilla-campo">
         <span class="planilla-rotulo">FECHA RUTA</span>
-        <span class="planilla-valor"><?php echo date('d/m/Y'); ?></span>
+        <!-- $fechaRuta la pone el Historial con el día del despacho; en vivo la ruta es la de hoy -->
+        <span class="planilla-valor"><?php echo htmlspecialchars($fechaRuta ?? date('d/m/Y')); ?></span>
     </div>
 </section>
 

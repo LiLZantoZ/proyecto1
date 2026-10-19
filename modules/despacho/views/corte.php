@@ -18,15 +18,7 @@ $resultado = obtenerCortePaginado($pdo, $busqueda, $pagina);
 $ubicaciones = ubicacionesPorSku($pdo, array_column($resultado['filas'], 'material'));
 
 // Totales de TODO el corte cargado (no solo de la página que se está viendo)
-$totales = $pdo->query(
-    "SELECT COUNT(*) AS lineas,
-            COUNT(DISTINCT CONCAT(c.referencia, '|', c.parte)) AS pedidos,
-            COALESCE(SUM(CASE WHEN cs.unidades_por_caja > 0
-                              THEN (c.cantidad / cs.unidades_por_caja) * cs.peso_bruto_kg END), 0) AS peso,
-            SUM(CASE WHEN cs.sku IS NULL THEN 1 ELSE 0 END) AS sin_maestra
-     FROM despacho_corte c
-     LEFT JOIN catalogo_sku cs ON cs.sku = c.material"
-)->fetch(PDO::FETCH_ASSOC);
+$totales = totalesCorteDespacho($pdo);
 
 $nombreUsuario = $_SESSION['usuario_nombre'] ?? 'Usuario';
 $rolUsuario    = $_SESSION['nombre_rol'] ?? 'Rol no asignado';

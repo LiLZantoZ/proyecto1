@@ -246,6 +246,9 @@ final class TestDataFactory {
         // esto: barrer por un patrón de placa creíble ('TA%') podría borrar un camión de verdad.
         // El deudor no puede llevar el prefijo (la columna es VARCHAR(20)), así que los clientes
         // se barren por nombre1, que sí lo lleva.
+        // Controles de despacho de prueba (DocumentosHistorialTest). El detalle y los productos
+        // se van en cascada.
+        $pdo->exec("DELETE FROM despacho_formato_a WHERE placa LIKE 'test_auto_%'");
         $pdo->exec("DELETE FROM despacho_programacion WHERE referencia LIKE 'test_auto_%'");
         $pdo->exec("DELETE FROM despacho_corte WHERE referencia LIKE 'test_auto_%'");
         $pdo->exec("DELETE FROM despacho_vehiculos WHERE placa LIKE 'test_auto_%'");
