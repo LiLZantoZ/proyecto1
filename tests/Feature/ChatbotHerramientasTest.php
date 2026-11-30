@@ -205,7 +205,17 @@ final class ChatbotHerramientasTest extends TestCase {
         $respuesta = herramientaEjecutar($this->pdo, 'consultar_programacion', ['grupo' => 'pendientes']);
 
         if ($pendientesEnPantalla === 0) {
-            $this->assertStringContainsString('ninguno', mb_strtolower($respuesta));
+            // Con cero pendientes hay dos respuestas correctas: "Pendientes: ninguno." cuando hay
+            // pedidos pero todos ya tienen programación, y "No hay pedidos cargados…" cuando la
+            // tabla está vacía (una base de pruebas recién creada, o antes del corte del día).
+            // Lo que no puede pasar es que nombre una cantidad de pedidos pendientes.
+            $texto = mb_strtolower($respuesta);
+            $this->assertTrue(
+                str_contains($texto, 'ninguno') || str_contains($texto, 'no hay pedidos cargados'),
+                "Con cero pendientes en pantalla, el bot tiene que decir que no hay ninguno. Dijo: {$respuesta}"
+            );
+            $this->assertDoesNotMatchRegularExpression('/\b[1-9]\d* pedido\(s\)/', $respuesta,
+                'La pantalla no tiene pendientes y el bot nombró una cantidad');
             return;
         }
 

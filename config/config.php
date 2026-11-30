@@ -16,6 +16,13 @@ require_once __DIR__ . '/../vendor/autoload.php';
 // Controla si se muestran los errores de PHP en pantalla o se ocultan y quedan solo en el log.
 define('APP_ENV', getenv('APP_ENV') ?: 'development');
 
+// Zona horaria de la operación. Sin esto PHP usa la del php.ini, y el de XAMPP trae Europe/Berlin:
+// de las 5 p. m. en adelante PHP creía que ya era el día siguiente (7 horas antes que MySQL, que
+// está en hora de Colombia), y eso corría las fechas de "hoy": Día Juliano de los rótulos, citas,
+// documentos de ruta y vencimientos. Lo detectó la suite (CitasTest). Igual que en Monterojo.
+define('ZONA_HORARIA', getenv('ZONA_HORARIA') ?: 'America/Bogota');
+date_default_timezone_set(ZONA_HORARIA);
+
 if (APP_ENV === 'production') {
     ini_set('display_errors', '0');
     ini_set('display_startup_errors', '0');
