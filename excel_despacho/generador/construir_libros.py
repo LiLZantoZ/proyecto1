@@ -825,6 +825,7 @@ class Libro:
             if m == "modConfig":
                 code = code.replace("{{TIPO}}", self.tipo)
             code.encode("cp1252")   # falla si hay caracteres que el VBA no puede guardar
+            verificar_orden(m, code)
             mods.append({"name": m, "type": "std", "code": code})
         if self.nac:
             # Nacionales no tiene CONSOLIDADO / DOC. RUTA / CLIENTES: se dejan stubs para que compile
@@ -834,6 +835,23 @@ class Libro:
             fh.write(vba_project.build_vba_project(mods))
         self.wb.add_vba_project(ruta_bin)
         self._bin = ruta_bin
+
+
+def verificar_orden(nombre, code):
+    """Excel exige que las declaraciones del módulo (Const, Dim, Public, Type) vayan antes del primer
+    procedimiento; LibreOffice no lo exige, así que se comprueba aquí."""
+    import re
+    dentro = visto = False
+    for i, linea in enumerate(code.splitlines(), 1):
+        s = linea.split("'")[0].strip()
+        if not s:
+            continue
+        if re.match(r"(?i)^(public |private |friend )?(static )?(sub|function|property) ", s):
+            dentro = visto = True
+        elif re.match(r"(?i)^end (sub|function|property)\b", s):
+            dentro = False
+        elif visto and not dentro:
+            raise SystemExit("%s línea %d: declaración después de un procedimiento (Excel no compila): %s" % (nombre, i, s))
 
 
 STUB_LOCALES = """Option Explicit

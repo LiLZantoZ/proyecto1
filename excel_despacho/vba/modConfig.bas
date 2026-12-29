@@ -6,10 +6,6 @@ Option Explicit
 
 Public Const TIPO_DESPACHO As String = "{{TIPO}}"
 
-Public Function EsNacionales() As Boolean
-    EsNacionales = (TIPO_DESPACHO = "Nacionales")
-End Function
-
 ' ---- Pantallas --------------------------------------------------------------------------------
 Public Const H_INICIO As String = "INICIO"
 Public Const H_PEDIDOS As String = "PEDIDOS"
@@ -226,4 +222,8 @@ Public Function VE_CAP() As Long
 End Function
 Public Function VE_ESTADO() As Long
     VE_ESTADO = VE_TIPO() + 4
+End Function
+
+Public Function EsNacionales() As Boolean
+    EsNacionales = (TIPO_DESPACHO = "Nacionales")
 End Function
