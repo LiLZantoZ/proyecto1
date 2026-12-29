@@ -107,8 +107,9 @@ def ocultar_banners(ruta):
 
 # ------------------------------------------------------------------------------------------------
 class Libro:
-    def __init__(self, tipo, ruta, con_pruebas=False):
+    def __init__(self, tipo, ruta, con_pruebas=False, datos=None):
         self.tipo = tipo
+        self.reales = datos or {}         # filas reales por hoja (opción --datos); sin ellas, filas de EJEMPLO
         self.nac = tipo == "Nacionales"
         self.con_pruebas = con_pruebas
         self.wb = xlsxwriter.Workbook(ruta, {"default_format_properties": {"font_name": "Arial", "font_size": 10}})
@@ -233,7 +234,36 @@ class Libro:
         return v
 
     # ---- tabla de datos (encabezado en la fila 1) -----------------------------------------------
-    def tabla_datos(self, nombre, codename, columnas, filas=(), formatos=None, nota=None):
+    def filas_reales(self, nombre, tipos):
+        """Filas de --datos para la hoja, con el tipo de cada columna (t texto, n número, d fecha AAAA-MM-DD)."""
+        if nombre not in self.reales:
+            return None
+        res = []
+        for fila in self.reales[nombre]:
+            out = []
+            for v, t in zip(list(fila) + [""] * len(tipos), tipos):
+                v = "" if v is None else v
+                if t == "n" and v != "":
+                    try:
+                        x = float(v)
+                        v = int(x) if x == int(x) else x
+                    except ValueError:
+                        pass
+                elif t == "d" and v != "":
+                    try:
+                        v = dt.date.fromisoformat(str(v)[:10])
+                    except ValueError:
+                        pass
+                out.append(v)
+            res.append(tuple(out))
+        return res
+
+    def tabla_datos(self, nombre, codename, columnas, filas=(), formatos=None, nota=None, tipos=None):
+        reales = self.filas_reales(nombre, tipos) if tipos else None
+        if reales is not None:
+            filas = reales
+            if nota:
+                nota = nota.split(" Filas de EJEMPLO")[0].split(" Pedidos de EJEMPLO")[0] + " Datos reales cargados al generar el libro."
         ws = self.hoja(nombre, codename, eventos=False, color="#6B7280")
         for i, (enc, ancho) in enumerate(columnas):
             ws.set_column(i, i, ancho, (formatos or {}).get(i))
@@ -861,6 +891,9 @@ class Libro:
             cols = [("Sel", 5), ("Placa", 12), ("Tipo", 16), ("Capacidad (kg)", 14), ("Margen (kg)", 13), ("Carga útil (kg)", 15),
                     ("Estado", 13), ("Pedidos en el corte", 14)]
             filas = [("EJM001", "Turbo", 5500), ("EJM002", "Sencillo", 9300)]
+        if "VEHÍCULOS" in self.reales:
+            filas = [tuple(v[:2]) + ((float(v[2]) if v[2] not in ("", None) else None),) if not self.nac else
+                     (v[0], float(v[1]) if v[1] not in ("", None) else None) for v in self.reales["VEHÍCULOS"]]
         bot = [("Actualizar", "ActualizarPantalla", 80), ("Agregar vehículo", "AgregarVehiculo", 110),
                ("Eliminar seleccionado", "EliminarVehiculo", 135), ("Ir a Programación", "IrProgramacion", 115),
                ("Parámetros", "IrParametros", 80), ("Inicio", "IrInicio", 60)]
@@ -878,18 +911,18 @@ class Libro:
             if ex < len(filas):
                 t_ej, c_ej = filas[ex][-2], filas[ex][-1]
                 m_ej = margen_ej.get(t_ej, 3000)
-                vals_cache = (m_ej, max(0, c_ej - m_ej))
+                vals_cache = (m_ej, max(0, c_ej - m_ej)) if c_ej is not None else ("", "")
             else:
                 vals_cache = ("", "")
             if ex < len(filas):
                 vals = filas[ex]
                 if self.nac:
                     ws.write(r, 1, vals[0], self.f["dato"])
-                    ws.write(r, 2, vals[1], self.f["dato_num"])
+                    ws.write(r, 2, vals[1] if vals[1] is not None else "", self.f["dato_num"])
                 else:
                     ws.write(r, 1, vals[0], self.f["dato_txt"])
                     ws.write(r, 2, vals[1], self.f["dato"])
-                    ws.write(r, 3, vals[2], self.f["dato_num"])
+                    ws.write(r, 3, vals[2] if vals[2] is not None else "", self.f["dato_num"])
                 ws.write(r, c_cap + 3, "Disponible", self.f["dato"])
             else:
                 for c in range(1, c_cap + 1):
@@ -920,7 +953,8 @@ class Libro:
                           ("1001002", "GRANOLA FRUTOS ROJOS 400G (EJEMPLO)", "7701234000024", 20, 50, 8.6, 400),
                           ("1001003", "CEREAL ARROZ INFLADO 250G (EJEMPLO)", "7701234000031", 30, 40, 7.9, 250)],
                          {0: f["dato_txt"], 2: f["dato_txt"]},
-                         "Maestra de SKU (catalogo_sku). Peso bruto POR CAJA. Filas de EJEMPLO: reemplácelas por la maestra real.")
+                         "Maestra de SKU (catalogo_sku). Peso bruto POR CAJA. Filas de EJEMPLO: reemplácelas por la maestra real.",
+                         tipos="tttnnnn")
         # UBICACIONES
         venc = hoy + dt.timedelta(days=180)
         self.tabla_datos("UBICACIONES", "shUbicaciones",
@@ -933,7 +967,7 @@ class Libro:
                           ("CCM3N2A2", "3", "1001003", "72", venc, "SI", 40, "Disponible")],
                          {0: f["dato_txt"], 1: f["dato_txt"], 2: f["dato_txt"], 3: f["dato_txt"], 4: f["dato_fecha"]},
                          "Estibas en bodega (detalle_posiciones). Para despachar se usa la primera estiba «Disponible» del SKU. "
-                         "Estiba completa = SI: lleva las cajas por estiba de la maestra. Filas de EJEMPLO.")
+                         "Estiba completa = SI: lleva las cajas por estiba de la maestra. Filas de EJEMPLO.", tipos="ttttdtnt")
         ws = self.wb.get_worksheet_by_name("UBICACIONES")
         ws.data_validation("F2:F5000", self.lista(["SI", "NO"], True))
         ws.data_validation("H2:H5000", self.lista(["Disponible", "Ocupado", "Defectuoso", "Bloqueado"]))
@@ -958,7 +992,7 @@ class Libro:
                                                                      13: f["dato_txt"]},
                          "Maestra de deudores de SAP (despacho_clientes). Zona: " +
                          ("Denominación; si está vacía o es NUTRIMENTI / COMODIN se usa Población y luego Distrito."
-                          if nac else "Denominación.") + " Filas de EJEMPLO.")
+                          if nac else "Denominación.") + " Filas de EJEMPLO.", tipos="t" * 19)
         # BD PEDIDOS SAP
         enc_sap = [("Número de pedido", 12), ("Fecha documento", 11), ("Clase de documento", 9), ("Documento comercial", 13),
                    ("Creado por", 12), ("Solicitante", 11), ("Nombre del cliente", 30), ("Moneda", 7), ("Material", 12),
@@ -978,7 +1012,7 @@ class Libro:
                          {0: f["dato_txt"], 1: f["dato_fecha"], 3: f["dato_txt"], 5: f["dato_txt"], 8: f["dato_txt"],
                           11: f["dato_num"], 12: f["dato_num"], 14: f["dato_fecha"], 18: f["dato_txt"]},
                          "Pedidos como los exporta SAP (21 columnas, en este orden). Se llena con «Importar Excel SAP» en PEDIDOS "
-                         "o pegando aquí desde la fila 2. Pedidos de EJEMPLO.")
+                         "o pegando aquí desde la fila 2. Pedidos de EJEMPLO.", tipos="tdttttttttnnntdtttttt")
         # Tablas que llena el flujo
         self.tabla_datos("BD CORTE", "shBdCorte",
                          [("Referencia (documento)", 13), ("Parte", 6), ("Creado el (liberación)", 12), ("Fecha documento", 12),
@@ -1131,11 +1165,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--salida", default=os.path.abspath(os.path.join(AQUI, "..")))
     ap.add_argument("--con-pruebas", action="store_true")
+    ap.add_argument("--datos", help="JSON con filas reales por tipo y hoja: {\"Locales\": {\"MAESTRA PRODUCTOS\": [...], "
+                                     "\"UBICACIONES\", \"BD CLIENTES\", \"BD PEDIDOS SAP\", \"VEHÍCULOS\"}, \"Nacionales\": {...}}")
     a = ap.parse_args()
+    import json
+    datos = json.load(open(a.datos, encoding="utf-8")) if a.datos else {}
     os.makedirs(a.salida, exist_ok=True)
     for tipo in ("Nacionales", "Locales"):
         ruta = os.path.join(a.salida, "Despacho_%s.xlsm" % tipo)
-        lib = Libro(tipo, ruta, a.con_pruebas)
+        lib = Libro(tipo, ruta, a.con_pruebas, datos.get(tipo))
         lib.construir()
         os.remove(lib._bin)
         print("OK", ruta, os.path.getsize(ruta), "bytes")

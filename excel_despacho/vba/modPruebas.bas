@@ -454,3 +454,38 @@ Private Function EstadoBanners(ByVal ws As Worksheet) As String
     Next k
     EstadoBanners = Mid(r, 2)
 End Function
+
+' Libro con datos reales (construir_libros.py --datos): abre cada pantalla y cuenta lo cargado
+Public Sub PruebaLibroCargado()
+    Dim pant As Variant, r As String, i As Long, conMuni As Long, sinUb As Long, sinUpc As Long
+    gModoPrueba = True
+    gRespuestaMsg = 0
+    Application.EnableEvents = False
+    On Error Resume Next
+    For Each pant In Array("RenderInicio", "RenderPedidos", "RenderCorte", "RenderFacturacion", "RenderProgramacion", _
+                           "RenderPendientes", "RenderPicking", "RenderFormatoA", "RenderHistorial", "RenderVehiculos")
+        gErrTxt = "": Err.Clear
+        Application.Run pant
+        If Err.Number <> 0 Or gErrTxt <> "" Then r = r & " | " & pant & ": " & Err.Description & gErrTxt
+    Next pant
+    If Not EsNacionales() Then
+        For Each pant In Array("RenderConsolidado", "RenderClientes")
+            gErrTxt = "": Err.Clear
+            Application.Run pant
+            If Err.Number <> 0 Or gErrTxt <> "" Then r = r & " | " & pant & ": " & Err.Description & gErrTxt
+        Next pant
+    End If
+    CargarModelo
+    For i = 1 To nP
+        If P(i).municipio <> "" Then conMuni = conMuni + 1
+    Next i
+    For i = 1 To nL
+        If Not TieneUbicacion(L(i).mat) Then sinUb = sinUb + 1
+        If UpcDe(Clave(L(i).mat)) = 0 Then sinUpc = sinUpc + 1
+    Next i
+    Hoja(H_PARAMETROS).Range("F1").Value = "Pedidos=" & nP & " con municipio=" & conMuni & " lineas=" & nL & _
+        " lineas sin ubicacion=" & sinUb & " sin und/caja=" & sinUpc & " vehiculos filas=" & UltimaFila(Hoja(H_VEHICULOS), 2)
+    Hoja(H_PARAMETROS).Range("F2").Value = "Errores:" & IIf(r = "", " ninguno", r)
+    Application.EnableEvents = True
+    gModoPrueba = False
+End Sub
