@@ -17,6 +17,9 @@
 //
 //   4. El margen de seguridad por tipo de vehículo, que está escrito DOS veces a propósito
 //      (PHP y JavaScript) y por lo tanto se puede desincronizar.
+//
+//   5. El archivo de datos para los libros de Excel con macros: cada libro es de UN tipo, así que
+//      el archivo no puede traer nada del otro (ni siquiera para quien tiene permiso de verlo).
 
 use PHPUnit\Framework\TestCase;
 
@@ -190,5 +193,62 @@ final class DespachoTest extends TestCase {
         // rareza del tope, no algo de lo que dependa nadie: lo que importa es que no sea negativo.
         $this->assertEquals(0, capacidadUtilDespacho(1000, 'Tractomula'));
         $this->assertGreaterThanOrEqual(0, capacidadUtilDespacho(100, 'Turbo'));
+    }
+
+    // ── 5. Datos para los libros de Excel con macros ─────────────────────────────
+
+    // Filas de una hoja del arreglo que arma hojasDespachoParaExcelMacros(), por nombre.
+    private function filasDeHoja(array $hojas, string $nombre): array {
+        foreach ($hojas as $h) {
+            if ($h['nombreHoja'] === $nombre) { return $h['filas']; }
+        }
+        $this->fail("El archivo para Excel no trae la hoja {$nombre}");
+    }
+
+    public function test_datos_para_excel_con_macros_trae_solo_un_tipo(): void {
+        require_once __DIR__ . '/../../modules/despacho/helper_exportar_excel_macros.php';
+        $hojas = hojasDespachoParaExcelMacros($this->pdo, 'Locales');
+
+        // El libro busca las hojas por nombre: si se renombra una acá, el botón del libro falla
+        $this->assertSame(['INFO', 'MAESTRA PRODUCTOS', 'UBICACIONES', 'BD CLIENTES', 'VEHÍCULOS', 'BD PEDIDOS SAP',
+                           'BD CORTE', 'BD PROGRAMACIÓN', 'BD FORMATO A', 'BD FA DETALLE', 'BD FA PRODUCTOS'],
+                          array_column($hojas, 'nombreHoja'));
+        $this->assertContains(['Tipo de despacho', 'Locales'], $this->filasDeHoja($hojas, 'INFO'));
+
+        $referencias = array_column($this->filasDeHoja($hojas, 'BD CORTE'), 0);
+        $this->assertContains($this->datosLocales['referencia'], $referencias);
+        $this->assertNotContains($this->datosNacionales['referencia'], $referencias,
+            'El archivo de Locales no debe traer el corte de Nacionales');
+
+        $deudores = array_column($this->filasDeHoja($hojas, 'BD CLIENTES'), 0);
+        $this->assertContains($this->datosLocales['deudor'], $deudores);
+        $this->assertNotContains($this->datosNacionales['deudor'], $deudores);
+
+        $placas = array_column($this->filasDeHoja($hojas, 'BD PROGRAMACIÓN'), 3);
+        $this->assertContains($this->datosLocales['placa'], $placas);
+        $this->assertNotContains($this->datosNacionales['placa'], $placas);
+    }
+
+    public function test_datos_para_excel_con_macros_respeta_el_tipo_del_usuario(): void {
+        // Un usuario de Nacionales que cambia ?tipo=Locales en la dirección igual baja lo suyo
+        $cliente = $this->sesionDe(TestDataFactory::crearUsuarioDespacho($this->pdo, 'Nacionales'));
+        $respuesta = $cliente->get('/modules/despacho/controller_despacho.php?accion=exportar_para_excel&tipo=Locales');
+
+        $this->assertStringStartsWith('PK', $respuesta->body, 'La descarga tiene que ser un .xlsx');
+        $ruta = tempnam(sys_get_temp_dir(), 'xlsx_test');
+        file_put_contents($ruta, $respuesta->body);
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($ruta) === true);
+        $xml = '';
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            if (strpos($zip->getNameIndex($i), 'xl/worksheets/sheet') === 0) {
+                $xml .= $zip->getFromIndex($i);
+            }
+        }
+        $zip->close();
+        unlink($ruta);
+
+        $this->assertStringContainsString($this->datosNacionales['referencia'], $xml);
+        $this->assertStringNotContainsString($this->datosLocales['referencia'], $xml);
     }
 }

@@ -47,6 +47,7 @@ $permisoPorAccion = [
     'exportar_facturacion' => 'modulo_despacho_facturacion',
     'totales_facturacion'  => 'modulo_despacho_facturacion',
     'exportar_pedidos'     => 'modulo_despacho_pedidos',
+    'exportar_para_excel'  => 'modulo_despacho_pedidos',
     'vaciar_pedidos'       => 'modulo_despacho_pedidos',
     'obtener_formato_a'    => 'modulo_despacho_formato_a',
 ];
@@ -583,6 +584,41 @@ switch ($accion) {
             . count($bandas['pendientes']) . ' pendiente(s))');
 
         generarPedidosXlsxDescargable($bandas['programados'], $bandas['pendientes']);
+        exit();
+
+    // -------------------------------------------------------------
+    // Datos para los libros de Excel con macros (excel_despacho/*.xlsm): un .xlsx con una hoja por
+    // tabla del módulo, que el libro carga con su botón "Importar datos del software".
+    // Cada libro es de UN tipo: quien tiene tipo baja el suyo; quien ve todo (Administrador) elige.
+    // -------------------------------------------------------------
+    case 'exportar_para_excel':
+        require_once __DIR__ . '/helper_exportar_excel_macros.php';
+
+        $tipoExportar = tipoDespachoActual() ?? ($_GET['tipo'] ?? '');
+        if (!in_array($tipoExportar, ['Nacionales', 'Locales'], true)) {
+            header("Location: {$rutaPedidos}?error=tipo_exportar_excel");
+            exit();
+        }
+
+        try {
+            $hojasExcel = hojasDespachoParaExcelMacros($pdo, $tipoExportar);
+        } catch (Exception $e) {
+            error_log('Error al exportar datos para Excel con macros: ' . $e->getMessage());
+            header("Location: {$rutaPedidos}?error=bd");
+            exit();
+        }
+
+        $resumenExcel = [];
+        foreach (array_slice($hojasExcel, 1) as $h) {
+            $resumenExcel[] = $h['nombreHoja'] . ' ' . count($h['filas']);
+        }
+        actualizarDetalleActividad($pdo, $idActividad,
+            "Exportó los datos de Despacho {$tipoExportar} para el Excel con macros (" . implode(', ', $resumenExcel) . ')');
+
+        generarXlsxMultiHojaDescargable(
+            'datos_despacho_' . strtolower($tipoExportar) . '_' . date('Y-m-d_His') . '.xlsx',
+            $hojasExcel
+        );
         exit();
 
     // -------------------------------------------------------------

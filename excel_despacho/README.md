@@ -12,10 +12,27 @@ Dos libros `.xlsm` que replican el módulo **Despacho** de la aplicación (`modu
 1. Abra el libro en Excel para Windows o Mac y pulse **Habilitar contenido** (macros).
    Si Windows bloquea las macros de un archivo descargado: clic derecho al archivo → Propiedades → marcar **Desbloquear**.
 2. En **PARÁMETROS** escriba su nombre, revise los márgenes de seguridad y cambie la contraseña de «Vaciar pedidos» (por defecto `despacho`).
-3. Reemplace los datos de **EJEMPLO** de `MAESTRA PRODUCTOS`, `UBICACIONES`, `BD CLIENTES` y `VEHÍCULOS` por los reales
-   (o use **Reiniciar libro** en INICIO → «Sí» para dejarlo en blanco).
+3. Cargue los datos reales con **«Importar datos del software»** (ver abajo), o reemplace a mano los datos de
+   **EJEMPLO** de `MAESTRA PRODUCTOS`, `UBICACIONES`, `BD CLIENTES` y `VEHÍCULOS`
+   (**Reiniciar libro** en INICIO → «Sí» lo deja en blanco).
 4. Use el menú verde de INICIO. En las pantallas se marca una fila con **doble clic en la columna A** (aparece una X);
    las celdas con borde verde se llenan a mano.
+
+## Cargar los datos reales del software
+
+1. En el software: **Despacho → Pedidos → «Datos para Excel con macros»**. Baja un archivo
+   `datos_despacho_locales_….xlsx` (o `_nacionales_`) con la maestra de productos, las ubicaciones de bodega,
+   los clientes, los vehículos, los pedidos SAP, el corte, la programación y los Formatos A (también los eliminados).
+   Cada usuario baja los de su tipo de despacho; un Administrador ve los dos botones y elige.
+2. En el libro: **INICIO → «Importar datos del software»** y elija ese archivo.
+   - El libro comprueba que el archivo sea de su mismo tipo (Nacionales o Locales) antes de tocar nada.
+   - Reemplaza las hojas de datos y los datos de EJEMPLO; en VEHÍCULOS mantiene las fórmulas de margen y carga útil.
+   - Se puede repetir cuando se quiera: cada importación deja el libro igual a como está el software en ese momento.
+3. Revise en **PARÁMETROS** los márgenes de seguridad por tipo de vehículo (los del software son Turbo 600,
+   Sencillo 600 y 3.000 kg para el resto, que son los que trae el libro).
+
+Lo que se haga después en el libro (programar, crear Formatos A, despachar) queda solo en el libro: no vuelve al
+software.
 
 ## Flujo del día (igual que en la aplicación)
 

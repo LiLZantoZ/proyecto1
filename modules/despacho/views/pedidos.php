@@ -95,6 +95,19 @@ $imagenRuta = rutaImagenPerfil($imagenBD);
                         <i class="fa-solid fa-file-excel"></i> Exportar Excel
                     </a>
                 <?php endif; ?>
+                <?php
+                // Datos para los libros de Excel con macros (excel_despacho/*.xlsm). Va siempre, aunque
+                // no haya pedidos: también lleva la maestra, los clientes, la flota y el Historial.
+                // Quien no tiene tipo (Administrador) elige cuál bajar, porque cada libro es de uno.
+                $tiposExcelMacros = tipoDespachoActual() !== null ? [tipoDespachoActual()] : ['Nacionales', 'Locales'];
+                foreach ($tiposExcelMacros as $tipoExcel): ?>
+                    <a class="btn-crear-producto"
+                       href="<?php echo BASE_URL; ?>/modules/despacho/controller_despacho.php?accion=exportar_para_excel&tipo=<?php echo urlencode($tipoExcel); ?>"
+                       title="Baja un archivo con la maestra, ubicaciones, clientes, vehículos, pedidos, corte, programación y Formatos A, para cargarlo en el Excel con macros con el botón «Importar datos del software»"
+                       style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-file-arrow-down"></i> Datos para Excel con macros<?php echo count($tiposExcelMacros) > 1 ? ' (' . htmlspecialchars($tipoExcel) . ')' : ''; ?>
+                    </a>
+                <?php endforeach; ?>
                 <button type="button" class="btn-crear-producto" onclick="document.getElementById('modal-importar-pedidos').classList.add('active')">
                     <i class="fa-solid fa-file-excel"></i> Importar Excel
                 </button>

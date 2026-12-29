@@ -265,18 +265,90 @@ fallo:
     Hoja(H_PARAMETROS).Range("F2").Value = gRes
 End Sub
 
-Public Sub Depurar()
-    Dim ws As Worksheet, n As Long, d As Variant
-    Set ws = Hoja(H_BD_PEDIDOS)
-    Hoja(H_PARAMETROS).Range("F5").Value = "rows=" & ws.Rows.Count
-    Hoja(H_PARAMETROS).Range("F6").Value = "end=" & ws.Cells(ws.Rows.Count, 4).End(XL_UP).Row
-    Hoja(H_PARAMETROS).Range("F7").Value = "ult=" & UltimaFilaTabla(ws, SP_N)
-    d = LeerTabla(ws, 2, SP_N, n)
-    Hoja(H_PARAMETROS).Range("F8").Value = "n=" & n
-    Hoja(H_PARAMETROS).Range("F9").Value = "clave=" & Clave(d(1, SP_DOC)) & " txt=" & Txt(d(1, SP_DOC))
-    gRes = ""
-    Verificar True, "x"
-    Hoja(H_PARAMETROS).Range("F10").Value = "res=" & gRes
+' Importa el archivo de RUTA_IMPORTAR (el del software, generado en la prueba con SQLite) y revisa
+' que cada hoja quede con sus datos y tipos, y que el flujo siga andando con ellos.
+' RUTA_OTRO_TIPO: un archivo del otro tipo de despacho, que tiene que rechazarse sin tocar nada.
+Public Sub PruebaImportar()
+    Dim paso As String, ws As Worksheet, i As Long, placa As String, n As Long
+    gModoPrueba = True
+    gRespuestaMsg = 0
+    gRes = "": gFallos = 0: gOk = 0
+    On Error GoTo fallo
+    Application.EnableEvents = False
+    placa = IIf(EsNacionales(), "12", "ABC123")
+
+    paso = "Otro tipo"
+    gRutaImportacion = Environ("RUTA_OTRO_TIPO")
+    ImportarDatosSoftware
+    Verificar InStr(gUltimoMensaje, "este libro es de Despacho " & TIPO_DESPACHO) > 0, "Rechaza el archivo del otro tipo: " & Left(gUltimoMensaje, 70)
+    Verificar Txt(Hoja(H_MAESTRA).Cells(2, 1).Value) = "1001001", "Y no toca los datos (sigue la maestra de ejemplo)"
+
+    paso = "Importar"
+    gRutaImportacion = Environ("RUTA_IMPORTAR")
+    ImportarDatosSoftware
+    Verificar InStr(gUltimoMensaje, "Datos del software cargados") > 0, "Importación terminada: " & Replace(Left(gUltimoMensaje, 120), vbLf, " ")
+    Verificar Txt(Hoja(H_MAESTRA).Cells(2, 1).Value) = "2001001" And Txt(Hoja(H_MAESTRA).Cells(4, 1).Value) = "", "Maestra reemplazada (2 SKU, sin los de ejemplo)"
+    Verificar Hoja(H_MAESTRA).Cells(2, MA_PESOCAJA).Value = 12.5, "Peso de caja 12.500 -> 12,5 (" & Hoja(H_MAESTRA).Cells(2, MA_PESOCAJA).Value & ")"
+    Verificar Txt(Hoja(H_MAESTRA).Cells(2, MA_TEXTO).Value) = "AVENA REAL " & ChrW(209) & "AND" & ChrW(218) & " 500G", "Tildes y eñes intactas"
+    Verificar Txt(Hoja(H_BD_PEDIDOS).Cells(2, SP_CONDPAGO).Value) = "0069", "Condición de pago conserva el 0069"
+    Verificar VarType(Hoja(H_BD_PEDIDOS).Cells(2, SP_FECHA).Value) = vbDate, "Fecha del pedido queda como fecha"
+    Verificar Hoja(H_BD_PEDIDOS).Cells(3, SP_PRECIO).Value = 6200.5, "Precio 6200.50 -> 6200,5"
+    Verificar VarType(Hoja(H_UBICACIONES).Cells(2, UB_FVENC).Value) = vbDate, "Vencimiento de la estiba queda como fecha"
+    Verificar Txt(Hoja(H_UBICACIONES).Cells(4, UB_ESTADO).Value) = "Bloqueado", "Estado de la estiba (Bloqueado) viene de productos"
+    Verificar Txt(Hoja(H_BD_FA).Cells(3, FA_ANULADO).Value) = "SI", "Formato A eliminado llega como anulado"
+    Verificar Txt(Hoja(H_BD_FA).Cells(2, FA_HINI).Value) <> "" And HoraTexto(Hoja(H_BD_FA).Cells(2, FA_HINI).Value) = "07:00", "Hora de inicio de cargue 07:00 (" & HoraTexto(Hoja(H_BD_FA).Cells(2, FA_HINI).Value) & ")"
+    Verificar Txt(Hoja(H_BD_PROG).Cells(3, 1).Value) = "", "No trae la programación ya despachada"
+    Set ws = Hoja(H_VEHICULOS)
+    Verificar Txt(ws.Cells(FD_VEH, VE_TIPO()).Value) <> "" And Txt(ws.Cells(FD_VEH + 2, VE_TIPO()).Value) = "", "Vehículos: 2 (sin los de ejemplo)"
+    If Not EsNacionales() Then
+        Verificar Txt(ws.Cells(FD_VEH + 1, VE_PLACA()).Value) = "ABC123", "Placa ABC123 en su columna"
+        Verificar Txt(ws.Cells(FD_VEH, VE_ESTADO()).Value) = "Inactivo", "Vehículo inactivo se respeta"
+    End If
+    Application.Calculate
+    Verificar Num(ws.Cells(FD_VEH + 1, VE_CAP() + 2).Value) > 0, "La fórmula de carga útil sigue viva (" & ws.Cells(FD_VEH + 1, VE_CAP() + 2).Value & ")"
+
+    paso = "Pantallas con los datos importados"
+    RenderInicio
+    Verificar Hoja(H_INICIO).Range("D19").Value = 1, "INICIO: 1 pedido SAP"
+    RenderPedidos
+    Verificar FilaDe(Hoja(H_PEDIDOS), "P|2599025126") > 0, "PEDIDOS muestra el pedido 2599025126"
+    RenderCorte
+    RenderFacturacion
+    Verificar Txt(Hoja(H_FACTURACION).Cells(FD_FACT, 33).Value) = "PASILLO 1", "FACTURACIÓN ubica el SKU en PASILLO 1"
+    RenderProgramacion
     CargarModelo
-    Hoja(H_PARAMETROS).Range("F11").Value = "nV=" & nV & " nMa=" & nMa & " nCl=" & nCl
+    i = CGet(colPed, ClavePed("2599025126", ""))
+    Verificar i > 0, "El pedido está en el modelo"
+    If i > 0 Then Verificar P(i).placa = placa And P(i).consec = 1, "Programado en " & placa & " con consecutivo 1 (" & P(i).placa & "/" & P(i).consec & ")"
+    RenderPendientes
+    Hoja(H_PICKING).Range("C6").Value = placa
+    RenderPicking
+    Verificar UltimaFila(Hoja(H_PICKING), 1) > FD_PICK, "PICKING lista el vehículo " & placa
+    RenderHistorial
+    Verificar FilaDe(Hoja(H_HISTORIAL), "F|8") > 0 And FilaDe(Hoja(H_HISTORIAL), "F|7") > 0, "HISTORIAL muestra los Formatos A 7 y 8"
+    paso = "Crear Formato A sobre lo importado"
+    RenderFormatoA
+    Hoja(H_FORMATO_A).Range(FX_PLACA).Value = placa
+    CrearFormatoA
+    CargarFormatosA
+    Verificar Txt(faArr(nFa, FA_ID)) = "9", "El nuevo Formato A sigue la numeración del software (N.º " & Txt(faArr(nFa, FA_ID)) & ")"
+    RenderPendientes
+    MarcarClave Hoja(H_PENDIENTES), "V|" & NormPlaca(placa)
+    DespacharVehiculo
+    Verificar ContarFilas(H_BD_CORTE, CO_N) = 0, "Despachar saca el pedido importado del Corte"
+
+    Application.EnableEvents = True
+    gModoPrueba = False
+    Hoja(H_PARAMETROS).Range("F1").Value = "PRUEBA: " & gOk & " OK, " & gFallos & " FALLOS"
+    Hoja(H_PARAMETROS).Range("F2").Value = gRes
+    Exit Sub
+fallo:
+    Application.EnableEvents = True
+    gModoPrueba = False
+    Hoja(H_PARAMETROS).Range("F1").Value = "PRUEBA: ERROR en " & paso & ": " & Err.Number & " " & Err.Description
+    Hoja(H_PARAMETROS).Range("F2").Value = gRes
 End Sub
+
+Private Function FilaDe(ByVal ws As Worksheet, ByVal claveFila As String) As Long
+    FilaDe = FilaClave(ws, claveFila)
+End Function

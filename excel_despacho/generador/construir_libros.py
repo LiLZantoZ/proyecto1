@@ -30,7 +30,7 @@ GRIS_TXT = "#6B7280"
 AZUL = "#1565C0"
 
 MODULOS_STD = ["modConfig", "modUtil", "modModelo", "modPedidos", "modCorteFact", "modProgramacion",
-               "modDespacho", "modFormatoA", "modInicio"]
+               "modDespacho", "modFormatoA", "modInicio", "modImportar"]
 
 
 # ------------------------------------------------------------------------------------------------
@@ -81,6 +81,8 @@ class Libro:
         self.f["panel_tit"] = F({"bold": True, "font_color": "#FFFFFF", "bg_color": AZUL, "valign": "vcenter", "indent": 1})
         self.f["nota"] = F({"italic": True, "font_color": GRIS_TXT, "font_size": 9, "text_wrap": True, "valign": "top"})
         self.f["ruta"] = F({"bold": True, "font_color": "#8A5A00", "bg_color": "#FDEBC8", "valign": "vcenter", "indent": 1})
+        self.f["ruta_wrap"] = F({"bold": True, "font_color": "#8A5A00", "bg_color": "#FDEBC8", "valign": "vcenter",
+                                 "indent": 1, "text_wrap": True})
         self.f["dato"] = F({"border": 1, "border_color": "#E3E8EE"})
         self.f["dato_txt"] = F({"border": 1, "border_color": "#E3E8EE", "num_format": "@"})
         self.f["dato_num"] = F({"border": 1, "border_color": "#E3E8EE", "num_format": "#,##0.##"})
@@ -258,8 +260,10 @@ class Libro:
         for cap, macro in menu:
             ws.insert_button("B9", {"macro": macro, "caption": cap, "width": 196, "height": 26, "x_offset": 8, "y_offset": y})
             y += 30
+        ws.insert_button("B9", {"macro": "ImportarDatosSoftware", "caption": "Importar datos del software", "width": 196,
+                                "height": 30, "x_offset": 8, "y_offset": y + 16})
         ws.insert_button("B9", {"macro": "ReiniciarLibro", "caption": "Reiniciar libro", "width": 196, "height": 26,
-                                "x_offset": 8, "y_offset": y + 16})
+                                "x_offset": 8, "y_offset": y + 56})
 
         ws.merge_range("D2:K2", "Bienvenido Despacho: Usuario Despacho", self.f["bienvenida"])
         ws.merge_range("D3:K3", "Bodega Nutrium · Despacho %s · réplica en Excel del módulo de Despacho de la aplicación" % self.tipo,
@@ -273,6 +277,9 @@ class Libro:
                                   "despachar y consultar el Historial.%s" % (
                                       self.tipo, "" if self.nac else " Incluye Consolidado Comercial, Documentos de Ruta y Clientes.")),
                        self.f["nota"])
+        ws.merge_range("D16:K16", "Para cargar los datos reales: en el software, Despacho -> Pedidos -> «Datos para Excel con "
+                       "macros»; aquí, «Importar datos del software» (menú de la izquierda).", self.f["ruta_wrap"])
+        ws.set_row(15, 30)
         ws.merge_range("D14:G15", ("Use el menú verde de la izquierda. En las pantallas marque filas con doble clic en la columna A "
                                    "(aparece una X). Las celdas con borde verde se llenan a mano."), self.f["nota"])
         # Indicadores (los llena VBA)

@@ -53,6 +53,7 @@ function catalogoMensajesSistema() {
             'pedidos_ya_en_corte'       => 'Esos pedidos ya estaban anexados al corte, así que no se agregó nada.',
             'placa_duplicada'           => 'Ya hay un vehículo registrado con esa placa.',
             'capacidad_invalida'        => 'La capacidad del vehículo tiene que ser un número mayor que cero.',
+            'tipo_exportar_excel'       => 'Elige si los datos son de Despacho Nacionales o de Despacho Locales para bajar el archivo del Excel con macros.',
             'formato_a_anulado'         => 'Ese control de despacho ya se eliminó, así que no se puede editar. Queda como está en el Historial de Pedidos.',
             'nada_que_rehacer'          => 'Ese despacho todavía está en el flujo de trabajo, así que no hay nada que rehacer.',
             'error_eliminar'            => 'No se pudo eliminar el registro.',
