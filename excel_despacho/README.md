@@ -53,6 +53,14 @@ software.
 8. **Pendientes** — «Despachar vehículo» exige el Formato A de todos sus pedidos; saca los pedidos del Corte y la Programación.
 9. **Historial** — todos los Formatos A (también eliminados); «Rehacer flujo» los devuelve al Corte y a la Programación.
 
+### Impresión (igual al Excel de despacho de la bodega)
+
+| Documento | Diseño e impresión |
+|---|---|
+| `HOJA FORMATO A` (auditor) | Plantilla fija copiada del FORMATO A: banner, datos del cargue, clientes desde la fila 23, productos con su total por cliente, personal, verificación higiénico-sanitaria y observaciones. Horizontal, carta, 45 %, márgenes laterales 0, encabezado de productos repetido en cada hoja. Si un Formato A no cabe, la hoja inserta filas con el mismo formato. |
+| `FORMATO P` (picking) | Marco verde oscuro, horizontal al 20 %, márgenes laterales 0, encabezado de la tabla repetido. |
+| Documentos de ruta | Rutero, Seguimiento de entregas e Informe de pedidos con su banner y los anchos de columna de las hojas RUTERO, PLANILLAS e INFORME; Prioridades para cargue local como la hoja PRIORIDADES (una página, centrada). |
+
 Cada acción queda en la **BITÁCORA**.
 
 ## Hojas de datos

@@ -454,7 +454,7 @@ Public Sub GenerarFormatoP()
         wsP.Rows(f).RowHeight = 49.95
         f = f + 1
     Next i
-    ConfigurarImpresion wsP, "$B$1:$N$" & f, True
+    ImpresionFormatoP wsP, f
     Congelar False
     Registrar "Picking", "Formato P", sel & " (" & (f - filaIni) & " filas)"
     wsP.Activate
@@ -464,6 +464,43 @@ fin:
     gErrTxt = Err.Description & " (" & Err.Number & ")"
     Congelar False
     Msg "Error al generar el Formato P: " & gErrTxt, vbExclamation
+End Sub
+
+' Impresión igual a la hoja FORMATO P del Excel de despacho: horizontal al 20 %, sin márgenes
+' laterales, centrada, con el encabezado de la tabla (fila 17) repetido en cada hoja y el marco
+' verde oscuro de las columnas B y O
+Private Sub ImpresionFormatoP(ByVal ws As Worksheet, ByVal ult As Long)
+    Dim marco As Long
+    marco = ColorHex("375623")
+    With ws.Range(ws.Cells(18, 2), ws.Cells(ult, 2)).Borders(7)
+        .LineStyle = XL_CONTINUOUS
+        .Weight = XL_MEDIUM
+        .Color = marco
+    End With
+    With ws.Range(ws.Cells(18, 15), ws.Cells(ult, 15)).Borders(10)
+        .LineStyle = XL_CONTINUOUS
+        .Weight = XL_MEDIUM
+        .Color = marco
+    End With
+    With ws.Range(ws.Cells(ult, 2), ws.Cells(ult, 15)).Borders(9)
+        .LineStyle = XL_CONTINUOUS
+        .Weight = XL_MEDIUM
+        .Color = marco
+    End With
+    On Error Resume Next
+    With ws.PageSetup
+        .PrintArea = "$B$2:$O$" & ult
+        .PrintTitleRows = "$17:$17"
+        .Orientation = 2
+        .Zoom = 20
+        .CenterHorizontally = True
+        .LeftMargin = 0
+        .RightMargin = 0
+        .TopMargin = Application.InchesToPoints(0.3937)
+        .BottomMargin = Application.InchesToPoints(0.3937)
+        .HeaderMargin = Application.InchesToPoints(0.315)
+        .FooterMargin = Application.InchesToPoints(0.315)
+    End With
 End Sub
 
 Private Sub FilaFormatoP(ByVal ws As Worksheet, ByVal f As Long, ByVal total As Boolean)
@@ -494,7 +531,7 @@ Private Sub RotuloP(ByVal rng As Range, ByVal tam As Long, ByVal verde As Boolea
         .HorizontalAlignment = XL_CENTER
         .VerticalAlignment = XL_CENTER
         .WrapText = True
-        If verde Then .Interior.Color = ColorHex("B4E5A2")
+        If verde Then .Interior.Color = ColorHex("C6E0B4")
     End With
     BordesNegros rng
 End Sub

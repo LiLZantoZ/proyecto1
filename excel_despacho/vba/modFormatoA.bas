@@ -22,6 +22,9 @@ Public Const FX_FPROG As String = "D11"
 Public Const FX_OBS As String = "G11"
 Public Const FX_EDIT As String = "D12"
 
+' Primera fila de clientes de la HOJA FORMATO A
+Private Const HFA_CLI As Long = 23
+
 Private Function ClaseFa(ByVal f As Long) As String
     ClaseFa = ClaseVehiculo(Txt(faArr(f, FA_TIPO)), Txt(faArr(f, FA_PLACA)), Txt(faArr(f, FA_ZONA)))
 End Function
@@ -355,30 +358,37 @@ Public Sub VerFormatoAHistorial()
 End Sub
 
 ' ---------------------------------------------------------------------------------------------
-'  HOJA FORMATO A (NG-F-LOG-011 v002) — columnas A..L
+'  HOJA FORMATO A (NG-F-LOG-011 v002): plantilla fija copiada del FORMATO A del Excel de despacho
+'  (la arma construir_libros.py). Acá solo se escriben valores y se ocultan las filas que sobran.
+'  Clientes desde la fila 23, encabezado de productos en la 61 (se repite al imprimir), productos
+'  desde la 62 y totales en «TOTAL CAJAS». Si un Formato A no cabe, se insertan filas con el
+'  mismo formato; por eso las secciones se buscan por su rótulo y no por número de fila.
 ' ---------------------------------------------------------------------------------------------
-Private Sub Caja(ByVal ws As Worksheet, ByVal rango As String, ByVal valor As Variant, ByVal rotulo As Boolean, _
-                 Optional ByVal tam As Long = 9, Optional ByVal izquierda As Boolean = False)
-    Dim r As Range
-    Set r = ws.Range(rango)
-    r.Merge
-    r.Cells(1, 1).Value = valor
-    With r
-        .Font.Name = "Arial"
-        .Font.Size = tam
-        .Font.Bold = rotulo
-        .WrapText = True
-        .VerticalAlignment = XL_CENTER
-        If izquierda Then .HorizontalAlignment = XL_LEFT Else .HorizontalAlignment = XL_CENTER
-        If rotulo Then .Interior.Color = ColorHex("E2EFDA")
-    End With
-    BordesNegros r
+Private Function FilaRotulo(ByVal ws As Worksheet, ByVal col As Long, ByVal texto As String, ByVal desde As Long) As Long
+    Dim r As Long
+    For r = desde To desde + 3000
+        If Txt(ws.Cells(r, col).Value) = texto Then
+            FilaRotulo = r
+            Exit Function
+        End If
+    Next r
+End Function
+
+' Deja al menos "necesarias" filas entre filaIni y filaFin (inclusive), copiando el formato de la última
+Private Sub AsegurarFilas(ByVal ws As Worksheet, ByVal filaIni As Long, ByVal filaFin As Long, ByVal necesarias As Long)
+    Dim falta As Long
+    falta = necesarias - (filaFin - filaIni + 1)
+    If falta <= 0 Then Exit Sub
+    ws.Rows(filaFin + 1 & ":" & filaFin + falta).Insert
+    ws.Rows(filaFin).Copy ws.Rows(filaFin + 1 & ":" & filaFin + falta)
+    Application.CutCopyMode = False
 End Sub
 
 Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
-    Dim ws As Worksheet, f As Long, i As Long, j As Long, fila As Long, carroc As String, tP As Double, tC As Double
-    Dim tEnt As String, tSal As String, grupo As String, sE As Double, sS As Double, sU As Double, temp As String
-    Dim preguntas As Variant, actividades As Variant
+    Dim ws As Worksheet, f As Long, i As Long, r As Long, nCli As Long, nProd As Long, nGrupos As Long
+    Dim carroc As String, tP As Double, tC As Double, tEnt As String, tSal As String, temp As String, grupo As String
+    Dim sE As Double, sS As Double, sU As Double, rEnc As Long, rTot As Long, rFinCli As Long, rFinProd As Long
+    Dim rPers As Long, rObs As Long, g As String
     CargarFormatosA
     f = CGet(colFaId, CStr(id))
     If f = 0 Then
@@ -388,202 +398,135 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
     Set ws = Hoja(H_HOJA_FA)
     Congelar True
     On Error GoTo fin
-    ws.Cells.UnMerge
-    ws.Range("A5:L400").Clear
-    ws.Range("C1:L4").Clear
-    ws.Cells.Font.Name = "Arial"
-    ' Encabezado (el logo está fijo en A1:B3)
-    Caja ws, "C1:J2", "PREPARACIÓN DE CARGUE Y DESPACHO DE PRODUCTO TERMINADO", True, 13
-    Caja ws, "C3:J3", "FORMATO A · DESPACHO " & UCase(TIPO_DESPACHO) & "   ·   N.º " & id & IIf(FaAnulado(f), "   ·   ELIMINADO", ""), False, 9
-    Caja ws, "K1:L1", "Código: NG-F-LOG-011", False, 8
-    Caja ws, "K2:L2", "Versión: 002", False, 8
-    Caja ws, "K3:L3", "Página 1 de 1", False, 8
-    ws.Range("C1:J2").Interior.Color = ColorHex("2E7D32")
-    ws.Range("C1:J2").Font.Color = ColorHex("FFFFFF")
-    ' Datos del cargue
-    Caja ws, "A5:B5", "PROCESO", True
-    Caja ws, "C5:D5", Txt(faArr(f, FA_PROCESO)), False
-    Caja ws, "E5:F5", "FECHA DE PROGRAMACION", True
-    Caja ws, "G5:H5", FechaTexto(faArr(f, FA_FPROG)), False
-    Caja ws, "I5:J5", "CODIGO DEL VEHICULO", True
-    Caja ws, "K5:L5", "", False
-    Caja ws, "A6:B6", "FECHA DE CARGUE AA/MM/DD", True
-    If IsEmpty(AFecha(faArr(f, FA_FCARGUE))) Then
-        Caja ws, "C6:D6", "", False
-    Else
-        Caja ws, "C6:D6", Format(AFecha(faArr(f, FA_FCARGUE)), "yy/mm/dd"), False
-    End If
-    Caja ws, "E6:F6", "HORA INICIO DE CARGUE", True
-    Caja ws, "G6:H6", HoraTexto(faArr(f, FA_HINI)), False
-    Caja ws, "I6:J6", "HORA FIN DE CARGUE", True
-    Caja ws, "K6:L6", HoraTexto(faArr(f, FA_HFIN)), False
-    Caja ws, "A7:B7", "HORA DE DESPACHO", True
-    Caja ws, "C7:D7", HoraTexto(faArr(f, FA_HDESP)), False
-    Caja ws, "E7:F7", "CONDUCTOR", True
-    Caja ws, "G7:H7", Txt(faArr(f, FA_CONDUCTOR)), False
-    Caja ws, "I7:J7", "EMPRESA TRANSPORTADORA", True
-    Caja ws, "K7:L7", Txt(faArr(f, FA_EMPRESA)), False
-    Caja ws, "A8:B9", "CLASE DE VEHICULO", True
-    Caja ws, "C8:H9", ClaseFa(f), False, 18
-    ws.Range("C8").Font.Bold = True
-    Caja ws, "I8:J8", "PLACA VEHÍCULO", True
-    Caja ws, "K8:L8", "", False
-    Caja ws, "I9:J9", "TIPO DE VEHÍCULO", True
-    Caja ws, "K9:L9", "", False
-    Caja ws, "A10:B10", "TIPO DE CARGUE", True
-    Caja ws, "C10:D10", Txt(faArr(f, FA_TCARGA)), False
-    Caja ws, "E10:F10", "PRECINTOS", True
-    Caja ws, "G10:H10", Txt(faArr(f, FA_PRECINTOS)), False
-    Caja ws, "I10:J10", "MUELLE DE CARGUE", True
-    Caja ws, "K10:L10", Txt(faArr(f, FA_MUELLE)), False
-    tEnt = Txt(faArr(f, FA_TENT)): tSal = Txt(faArr(f, FA_TSAL))
-    If tEnt <> "" Or tSal <> "" Then temp = tEnt & " / " & tSal
-    Caja ws, "A11:B11", "TEMPERATURA ENTRADA / SALIDA", True
-    Caja ws, "C11:D11", temp, False
-    Caja ws, "E11:F11", "TIPO DE CARROCERIA", True
-    carroc = UCase(Txt(faArr(f, FA_CARROC)))
-    Caja ws, "G11:L11", "ESTACAS (" & IIf(carroc = "ESTACAS", "X", " ") & ")   -   FURGON (" & IIf(carroc = "FURGON" Or carroc = "FURGÓN", "X", " ") & ")", False
-    ws.Rows("5:11").RowHeight = 24
-    ws.Rows("8:9").RowHeight = 26
 
-    ' Pedidos del cargue
-    fila = 13
-    Caja ws, "A" & fila & ":A" & fila, "NÚMERO CLIENTES", True
-    Caja ws, "B" & fila & ":C" & fila, "N° DE FACTURA", True
-    Caja ws, "D" & fila & ":G" & fila, "NOMBRE DEL CLIENTE", True
-    Caja ws, "H" & fila & ":I" & fila, "DESTINO", True
-    Caja ws, "J" & fila & ":K" & fila, "PESO", True
-    Caja ws, "L" & fila & ":L" & fila, "CAJAS", True
-    ws.Rows(fila).RowHeight = 26
-    fila = fila + 1
+    ' Cuántas filas hacen falta
     For i = 1 To nDt
-        If CLng(Num(dtArr(i, DT_ID))) = id Then
-            Caja ws, "A" & fila & ":A" & fila, dtArr(i, DT_CONSEC), False
-            Caja ws, "B" & fila & ":C" & fila, Txt(dtArr(i, DT_REF)) & IIf(Txt(dtArr(i, DT_PARTE)) <> "", "-" & Txt(dtArr(i, DT_PARTE)), ""), False
-            Caja ws, "D" & fila & ":G" & fila, Txt(dtArr(i, DT_CLIENTE)), False, 9, True
-            Caja ws, "H" & fila & ":I" & fila, Txt(dtArr(i, DT_DESTINO)), False, 9, True
-            Caja ws, "J" & fila & ":K" & fila, Format(Num(dtArr(i, DT_PESO)), "#,##0.0"), False
-            Caja ws, "L" & fila & ":L" & fila, Format(Num(dtArr(i, DT_CAJAS)), "#,##0"), False
-            tP = tP + Num(dtArr(i, DT_PESO))
-            tC = tC + Num(dtArr(i, DT_CAJAS))
-            fila = fila + 1
-        End If
+        If CLng(Num(dtArr(i, DT_ID))) = id Then nCli = nCli + 1
     Next i
-    Caja ws, "A" & fila & ":G" & fila, "", False
-    Caja ws, "H" & fila & ":I" & fila, "TOTAL CAJAS", True
-    Caja ws, "J" & fila & ":K" & fila, Format(tC, "#,##0"), False
-    Caja ws, "L" & fila & ":L" & fila, "", False
-    fila = fila + 1
-    Caja ws, "A" & fila & ":G" & fila, "", False
-    Caja ws, "H" & fila & ":I" & fila, "TOTAL PESO", True
-    Caja ws, "J" & fila & ":K" & fila, Format(tP, "#,##0.0"), False
-    Caja ws, "L" & fila & ":L" & fila, "", False
-    fila = fila + 2
-
-    ' Detalle de productos por cliente
-    Caja ws, "A" & fila & ":L" & fila, "DETALLE DE PRODUCTOS POR CLIENTE", True, 10
-    ws.Range("A" & fila).Interior.Color = ColorHex("B4E5A2")
-    fila = fila + 1
-    Caja ws, "A" & fila, "CLIENTE", True, 8
-    Caja ws, "B" & fila, "SKU", True, 8
-    Caja ws, "C" & fila, "EAN", True, 8
-    Caja ws, "D" & fila & ":E" & fila, "TEXTO", True, 8
-    Caja ws, "F" & fila, "LOTE", True, 8
-    Caja ws, "G" & fila, "FECHA DE VENCIMIENTO", True, 8
-    Caja ws, "H" & fila, "UBICACIÓN", True, 8
-    Caja ws, "I" & fila & ":J" & fila, "CAJAS X ESTIBAS", True, 8
-    Caja ws, "K" & fila, "CAJAS SALDOS", True, 8
-    Caja ws, "L" & fila, "UND X FACTURAR", True, 8
-    ws.Rows(fila).RowHeight = 26
-    fila = fila + 1
     grupo = Chr(1)
     For i = 1 To nFp
         If CLng(Num(fpArr(i, FP_ID))) = id Then
-            If grupo <> Chr(1) And grupo <> Txt(fpArr(i, FP_CONSEC)) & "|" & Txt(fpArr(i, FP_REF)) Then
-                fila = TotalClienteFA(ws, fila, grupo, sE, sS, sU)
-                sE = 0: sS = 0: sU = 0
-            End If
-            grupo = Txt(fpArr(i, FP_CONSEC)) & "|" & Txt(fpArr(i, FP_REF))
-            Caja ws, "A" & fila, fpArr(i, FP_CONSEC), False, 8
-            Caja ws, "B" & fila, Txt(fpArr(i, FP_MAT)), False, 8
-            Caja ws, "C" & fila, Txt(fpArr(i, FP_EAN)), False, 8
-            Caja ws, "D" & fila & ":E" & fila, Txt(fpArr(i, FP_TEXTO)), False, 8, True
-            Caja ws, "F" & fila, Txt(fpArr(i, FP_LOTE)), False, 8
-            Caja ws, "G" & fila, FechaTexto(fpArr(i, FP_FVENC)), False, 8
-            Caja ws, "H" & fila, Txt(fpArr(i, FP_UBIC)), False, 8
-            Caja ws, "I" & fila & ":J" & fila, Format(Num(fpArr(i, FP_CEST)), "#,##0"), False, 8
-            Caja ws, "K" & fila, Format(Num(fpArr(i, FP_CSAL)), "#,##0.##"), False, 8
-            Caja ws, "L" & fila, Format(Num(fpArr(i, FP_UNID)), "#,##0"), False, 8
-            sE = sE + Num(fpArr(i, FP_CEST)): sS = sS + Num(fpArr(i, FP_CSAL)): sU = sU + Num(fpArr(i, FP_UNID))
-            fila = fila + 1
+            nProd = nProd + 1
+            g = Txt(fpArr(i, FP_CONSEC)) & "|" & Txt(fpArr(i, FP_REF))
+            If g <> grupo Then nGrupos = nGrupos + 1
+            grupo = g
         End If
     Next i
-    If grupo <> Chr(1) Then fila = TotalClienteFA(ws, fila, grupo, sE, sS, sU)
-    fila = fila + 1
 
-    ' Personal responsable de cargue
-    Caja ws, "A" & fila & ":L" & fila, "PERSONAL RESPONSABLE DE CARGUE", True, 10
-    ws.Range("A" & fila).Interior.Color = ColorHex("B4E5A2")
-    fila = fila + 1
-    Caja ws, "A" & fila & ":C" & fila, "ACTIVIDAD", True, 8
-    Caja ws, "D" & fila & ":F" & fila, "NOMBRE", True, 8
-    Caja ws, "G" & fila & ":H" & fila, "FIRMA", True, 8
-    Caja ws, "I" & fila & ":J" & fila, "CARGO", True, 8
-    Caja ws, "K" & fila & ":L" & fila, "OBSERVACIONES - CAJAS", True, 8
-    fila = fila + 1
-    actividades = Array("HACER PICKING", "CARGUE DE VEHICULO / AUDITOR 1", "AUDITOR 2", "LLENADO DE VEHICULO", "CUBICACION", _
-                        "REGISTRO FOTOGRAFICO", "INSTALACION SISTEMA SUJECION", "VERIFICAR INTRUCCIONES / CONTEO", _
-                        "VERIFICAR CARGUE / ALMACENISTA")
-    For j = 0 To UBound(actividades)
-        Caja ws, "A" & fila & ":C" & fila, actividades(j), False, 8, True
-        Caja ws, "D" & fila & ":F" & fila, IIf(j = 1, Txt(faArr(f, FA_AUDITOR)), ""), False, 8
-        Caja ws, "G" & fila & ":H" & fila, "", False, 8
-        Caja ws, "I" & fila & ":J" & fila, "", False, 8
-        Caja ws, "K" & fila & ":L" & fila, "", False, 8
-        ws.Rows(fila).RowHeight = 20
-        fila = fila + 1
-    Next j
-    fila = fila + 1
+    ' Secciones de la plantilla (crecen si hace falta)
+    rEnc = FilaRotulo(ws, 2, "CLIENTE", HFA_CLI)
+    If rEnc = 0 Then Err.Raise 1004, , "La hoja HOJA FORMATO A no tiene la plantilla: vuelva a generar el libro."
+    rFinCli = rEnc - 2
+    ws.Rows(HFA_CLI & ":" & rFinCli).Hidden = False
+    AsegurarFilas ws, HFA_CLI, rFinCli, nCli
+    rEnc = FilaRotulo(ws, 2, "CLIENTE", HFA_CLI)
+    rFinCli = rEnc - 2
+    rTot = FilaRotulo(ws, 10, "TOTAL CAJAS", rEnc)
+    rFinProd = rTot - 2
+    ws.Rows(rEnc + 1 & ":" & rFinProd).Hidden = False
+    AsegurarFilas ws, rEnc + 1, rFinProd, nProd + nGrupos
+    rTot = FilaRotulo(ws, 10, "TOTAL CAJAS", rEnc)
+    rFinProd = rTot - 2
+    rPers = FilaRotulo(ws, 2, "HACER PICKING", rTot)
+    rObs = FilaRotulo(ws, 2, "OBSERVACIONES", rPers) + 1
 
-    ' Verificación higiénico sanitaria
-    Caja ws, "A" & fila & ":L" & fila, "VERIFICACIÓN HIGIÉNICO SANITARIA DEL VEHÍCULO", True, 10
-    ws.Range("A" & fila).Interior.Color = ColorHex("B4E5A2")
-    fila = fila + 1
-    Caja ws, "A" & fila & ":J" & fila, "ASPECTO A VERIFICAR", True, 8
-    Caja ws, "K" & fila, "SI", True, 8
-    Caja ws, "L" & fila, "NO", True, 8
-    fila = fila + 1
-    preguntas = Array("¿El vehículo se encuentra limpio, sin olores extraños ni residuos de cargas anteriores?", _
-                      "¿El piso, paredes y techo de la carrocería están en buen estado (sin huecos ni filtraciones)?", _
-                      "¿El vehículo está libre de plagas o evidencia de ellas?", _
-                      "¿La carrocería cierra correctamente y permite instalar los precintos?", _
-                      "¿El vehículo transporta únicamente producto apto para alimentos (sin químicos ni tóxicos)?", _
-                      "¿Se cuenta con estibas o separadores limpios y en buen estado?", _
-                      "¿El conductor porta la dotación limpia y adecuada?", _
-                      "¿La temperatura de la carrocería es la adecuada para el producto?")
-    For j = 0 To UBound(preguntas)
-        Caja ws, "A" & fila & ":J" & fila, (j + 1) & ". " & preguntas(j), False, 8, True
-        Caja ws, "K" & fila, "", False, 8
-        Caja ws, "L" & fila, "", False, 8
-        ws.Rows(fila).RowHeight = 20
-        fila = fila + 1
-    Next j
-    Caja ws, "A" & fila & ":J" & fila, "¿El vehículo es APTO para el cargue de producto terminado?", True, 8, True
-    Caja ws, "K" & fila, "", False, 8
-    Caja ws, "L" & fila, "", False, 8
-    fila = fila + 2
-    Caja ws, "A" & fila & ":E" & (fila + 2), "", False
-    Caja ws, "H" & fila & ":L" & (fila + 2), "", False
-    fila = fila + 3
-    Caja ws, "A" & fila & ":E" & fila, "Firma Conductor", True, 8
-    Caja ws, "H" & fila & ":L" & fila, "Firma responsable del cargue", True, 8
-    fila = fila + 2
-    Caja ws, "A" & fila & ":L" & fila, "OBSERVACIONES", True, 9
-    fila = fila + 1
-    Caja ws, "A" & fila & ":L" & (fila + 2), Txt(faArr(f, FA_OBS)), False, 9, True
-    ws.Range("A" & fila).VerticalAlignment = -4160
-    fila = fila + 3
-    ConfigurarImpresion ws, "$A$1:$L$" & fila, False
+    ' Limpiar lo del Formato A anterior
+    ws.Range("B" & HFA_CLI & ":K" & rFinCli).ClearContents
+    With ws.Range("B" & rEnc + 1 & ":K" & rFinProd)
+        .ClearContents
+        .Font.Bold = False
+        .Interior.Pattern = XL_NONE
+    End With
+    ws.Range("G" & rEnc + 1 & ":G" & rFinProd).Font.Bold = True
+    ws.Range("E7:K7").ClearContents
+
+    ' Datos del cargue
+    ws.Range("C9").Value = Txt(faArr(f, FA_PROCESO))
+    ws.Range("G9").Value = FechaTexto(faArr(f, FA_FPROG))
+    If IsEmpty(AFecha(faArr(f, FA_FCARGUE))) Then
+        ws.Range("E13").Value = ""
+    Else
+        ws.Range("E13").Value = Format(AFecha(faArr(f, FA_FCARGUE)), "yy/mm/dd")
+    End If
+    ws.Range("E15").Value = Txt(faArr(f, FA_CONDUCTOR))
+    ws.Range("E17").Value = Txt(faArr(f, FA_PRECINTOS))
+    ws.Range("G13").Value = HoraTexto(faArr(f, FA_HINI))
+    ws.Range("G14").Value = HoraTexto(faArr(f, FA_HFIN))
+    ws.Range("G15").Value = HoraTexto(faArr(f, FA_HDESP))
+    ws.Range("G16").Value = Txt(faArr(f, FA_TCARGA))
+    ws.Range("G17").Value = Txt(faArr(f, FA_EMPRESA))
+    ws.Range("J14").Value = ClaseFa(f)
+    tEnt = Txt(faArr(f, FA_TENT)): tSal = Txt(faArr(f, FA_TSAL))
+    If tEnt <> "" Or tSal <> "" Then temp = tEnt & " / " & tSal
+    ws.Range("E18").Value = temp
+    ws.Range("K18").Value = Txt(faArr(f, FA_MUELLE))
+    carroc = UCase(Txt(faArr(f, FA_CARROC)))
+    ws.Range("E20").Value = " ESTACAS ( " & IIf(carroc = "ESTACAS", "X", " ") & " ) - FURGÓN ( " & _
+        IIf(carroc = "FURGON" Or carroc = "FURGÓN", "X", " ") & " )  -  BOTELLERO ( " & IIf(carroc = "BOTELLERO", "X", " ") & _
+        " )  -  PLANCHÓN ( " & IIf(carroc = "PLANCHON" Or carroc = "PLANCHÓN", "X", " ") & " )"
+    ws.Range("K7").Value = "N.º " & id
+    If FaAnulado(f) Then ws.Range("E7").Value = "FORMATO A ELIMINADO"
+
+    ' Clientes
+    r = HFA_CLI
+    For i = 1 To nDt
+        If CLng(Num(dtArr(i, DT_ID))) = id Then
+            ws.Cells(r, 2).Value = dtArr(i, DT_CONSEC)
+            ws.Cells(r, 5).Value = Txt(dtArr(i, DT_REF)) & IIf(Txt(dtArr(i, DT_PARTE)) <> "", "-" & Txt(dtArr(i, DT_PARTE)), "")
+            ws.Cells(r, 6).Value = Txt(dtArr(i, DT_CLIENTE))
+            ws.Cells(r, 8).Value = Txt(dtArr(i, DT_DESTINO))
+            ws.Cells(r, 10).Value = Round(Num(dtArr(i, DT_PESO)), 1)
+            ws.Cells(r, 11).Value = Num(dtArr(i, DT_CAJAS))
+            tP = tP + Num(dtArr(i, DT_PESO))
+            tC = tC + Num(dtArr(i, DT_CAJAS))
+            r = r + 1
+        End If
+    Next i
+    If r <= rFinCli Then ws.Rows(r & ":" & rFinCli).Hidden = True
+
+    ' Productos por cliente, con su total
+    r = rEnc + 1
+    grupo = Chr(1)
+    For i = 1 To nFp
+        If CLng(Num(fpArr(i, FP_ID))) = id Then
+            g = Txt(fpArr(i, FP_CONSEC)) & "|" & Txt(fpArr(i, FP_REF))
+            If grupo <> Chr(1) And grupo <> g Then
+                TotalClienteFA ws, r, grupo, sE, sS, sU
+                r = r + 1
+                sE = 0: sS = 0: sU = 0
+            End If
+            grupo = g
+            ws.Cells(r, 2).Value = fpArr(i, FP_CONSEC)
+            ws.Cells(r, 3).Value = Txt(fpArr(i, FP_MAT))
+            ws.Cells(r, 4).Value = Txt(fpArr(i, FP_EAN))
+            ws.Cells(r, 5).Value = Txt(fpArr(i, FP_TEXTO))
+            ws.Cells(r, 6).Value = Txt(fpArr(i, FP_LOTE))
+            ws.Cells(r, 7).Value = FechaTexto(fpArr(i, FP_FVENC))
+            ws.Cells(r, 8).Value = Txt(fpArr(i, FP_UBIC))
+            ws.Cells(r, 9).Value = Num(fpArr(i, FP_CEST))
+            ws.Cells(r, 10).Value = Round(Num(fpArr(i, FP_CSAL)), 2)
+            ws.Cells(r, 11).Value = Num(fpArr(i, FP_UNID))
+            sE = sE + Num(fpArr(i, FP_CEST)): sS = sS + Num(fpArr(i, FP_CSAL)): sU = sU + Num(fpArr(i, FP_UNID))
+            r = r + 1
+        End If
+    Next i
+    If grupo <> Chr(1) Then
+        TotalClienteFA ws, r, grupo, sE, sS, sU
+        r = r + 1
+    End If
+    If r <= rFinProd Then ws.Rows(r & ":" & rFinProd).Hidden = True
+    ws.Cells(rTot, 11).Value = tC
+    ws.Cells(rTot + 1, 11).Value = Round(tP, 0)
+
+    ' Personal (el auditor queda en «CARGUE DE VEHICULO/AUDITOR 1») y observaciones
+    ws.Range("E" & rPers & ":E" & rPers + 8).ClearContents
+    ws.Cells(rPers + 1, 5).Value = Txt(faArr(f, FA_AUDITOR))
+    ws.Cells(rObs, 2).Value = Txt(faArr(f, FA_OBS))
+
+    On Error Resume Next
+    ws.PageSetup.PrintArea = "$A$2:$L$" & (rObs + 7)
+    ws.PageSetup.PrintTitleRows = "$" & rEnc & ":$" & rEnc
+    On Error GoTo fin
     Congelar False
     Registrar "Formato A", "Ver / Imprimir", "N.º " & id
     If mostrar Then
@@ -597,15 +540,15 @@ fin:
     Msg "Error al armar la hoja del Formato A: " & gErrTxt, vbExclamation
 End Sub
 
-Private Function TotalClienteFA(ByVal ws As Worksheet, ByVal fila As Long, ByVal grupo As String, _
-                                ByVal e As Double, ByVal s As Double, ByVal u As Double) As Long
-    Caja ws, "A" & fila & ":H" & fila, "Total " & Split(grupo, "|")(0), True, 8, True
-    Caja ws, "I" & fila & ":J" & fila, Format(e, "#,##0"), True, 8
-    Caja ws, "K" & fila, Format(s, "#,##0.##"), True, 8
-    Caja ws, "L" & fila, Format(u, "#,##0"), True, 8
-    ws.Range("A" & fila & ":L" & fila).Interior.Color = ColorHex("A9D08E")
-    TotalClienteFA = fila + 1
-End Function
+Private Sub TotalClienteFA(ByVal ws As Worksheet, ByVal fila As Long, ByVal grupo As String, _
+                           ByVal e As Double, ByVal s As Double, ByVal u As Double)
+    ws.Cells(fila, 2).Value = Trim("TOTAL " & Split(grupo, "|")(0))
+    ws.Cells(fila, 9).Value = e
+    ws.Cells(fila, 10).Value = Round(s, 2)
+    ws.Cells(fila, 11).Value = u
+    ws.Range(ws.Cells(fila, 2), ws.Cells(fila, 11)).Font.Bold = True
+    ws.Range(ws.Cells(fila, 2), ws.Cells(fila, 11)).Interior.Color = ColorHex("C6E0B4")
+End Sub
 
 Public Function HoraTexto(ByVal v As Variant) As String
     If IsEmpty(v) Then Exit Function

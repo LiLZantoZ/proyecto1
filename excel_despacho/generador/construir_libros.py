@@ -50,6 +50,61 @@ def imagen(nombre, ancho_max=None):
     return buf, im.width, im.height
 
 
+def fuente(tam, negrita=True):
+    from PIL import ImageFont
+    for ruta in ["/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if negrita else
+                 "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf", "arialbd.ttf"]:
+        try:
+            return ImageFont.truetype(ruta, tam)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def banner_documento(titulo):
+    """Banner de los documentos de ruta (RUTERO, PLANILLAS, INFORME del Excel de despacho): la franja
+    verde con el título en blanco a la izquierda y el logo en el recuadro blanco de la derecha."""
+    from PIL import ImageDraw
+    ban = Image.open(os.path.join(IMG, "despacho_banner.png")).convert("RGBA")
+    W, H = ban.size                                   # 2217 x 188; franja verde de x=296 a x=1546
+    lienzo = Image.new("RGBA", (W, H), (255, 255, 255, 0))
+    lienzo.alpha_composite(ban)
+    d = ImageDraw.Draw(lienzo)
+    f = fuente(58)
+    caja = d.textbbox((0, 0), titulo, font=f)
+    d.text((296 + 90, (H - (caja[3] - caja[1])) // 2 - caja[1]), titulo, font=f, fill=(255, 255, 255, 255))
+    marca = Image.open(os.path.join(IMG, "nutrium_wordmark.png")).convert("RGBA")
+    alto = 104
+    marca = marca.resize((round(marca.width * alto / marca.height), alto), Image.LANCZOS)
+    lienzo.alpha_composite(marca, (1546 + (2194 - 1546 - marca.width) // 2, (H - alto) // 2))
+    buf = io.BytesIO()
+    lienzo.save(buf, "PNG", optimize=True)
+    buf.seek(0)
+    return buf, W, H
+
+
+# Documentos de ruta con banner: clave, título del banner, anchos de columna (los de su hoja original)
+DOCS_RUTA = [("RUTERO", "RUTERO DE ENTREGA", [14.7, 32.3, 21.7, 42.4, 20.7, 24.6, 19.9, 19.4]),
+             ("SEGUIMIENTO", "SEGUIMIENTO ENTREGAS", [18, 39.4, 29.1, 29.3, 43.7]),
+             ("INFORME", "INFORME DE PEDIDOS", [13.4, 18.7, 42, 15.4, 15.7, 18.7, 18.1, 15.7])]
+
+
+def ocultar_banners(ruta):
+    """Pone a cada banner el nombre BANNER_<clave>, con el que VBA lo muestra o lo aparta."""
+    import zipfile
+    tmp = ruta + ".tmp"
+    with zipfile.ZipFile(ruta) as zi, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+        for it in zi.infolist():
+            datos = zi.read(it.filename)
+            if it.filename.startswith("xl/drawings/drawing") and b"BANNER_" in datos:
+                import re
+                # El nombre de la imagen = BANNER_<clave>, para que VBA la encuentre en Excel y LibreOffice
+                datos = re.sub(rb'name="Picture \d+" descr="(BANNER_\w+)"', rb'name="\1" descr="\1"', datos)
+            zo.writestr(it, datos)
+    os.replace(tmp, ruta)
+
+
 # ------------------------------------------------------------------------------------------------
 class Libro:
     def __init__(self, tipo, ruta, con_pruebas=False):
@@ -225,6 +280,8 @@ class Libro:
         self.listas()
         self.vba()
         self.wb.close()
+        if not self.nac:
+            ocultar_banners(self.wb.filename)
 
     # ---- INICIO (tablero con la barra lateral) -----------------------------------------------
     def inicio(self):
@@ -444,7 +501,7 @@ class Libro:
     def formato_p(self):
         ws = self.hoja("FORMATO P", "shFormatoP", eventos=False, color="#A9D08E")
         anchos = [1.5546875, 3.33203125, 26.6640625, 158.109375, 26.6640625, 22, 53.44140625, 135.33203125, 47.33203125,
-                  45.33203125, 46.109375, 30.5546875, 34.88671875, 31.109375]
+                  45.33203125, 46.109375, 30.5546875, 34.88671875, 31.109375, 3.0]
         for i, a in enumerate(anchos):
             ws.set_column(i, i, a)
         ws.set_default_row(25.05)
@@ -460,7 +517,7 @@ class Libro:
         cod, w, h = imagen("despacho_codigo_version.png")
         ws.insert_image("C5", "codigo.png", {"image_data": cod, "x_offset": 160, "y_offset": 20})
         F = self.wb.add_format
-        rot = lambda t, wrap=False: F({"bold": True, "font_size": t, "bg_color": "#B4E5A2", "align": "center", "valign": "vcenter",
+        rot = lambda t, wrap=False: F({"bold": True, "font_size": t, "bg_color": "#C6E0B4", "align": "center", "valign": "vcenter",
                                        "border": 1, "text_wrap": wrap})
         val = lambda t, b=True: F({"bold": b, "font_size": t, "align": "center", "valign": "vcenter", "border": 1, "text_wrap": True})
         for r in range(8, 16):
@@ -474,7 +531,7 @@ class Libro:
             ws.merge_range(r, 2, r, 6, etq, rot(30))
             ws.write(r, 7, "", val(30, False))
             if i < 2:
-                ws.write(r, 8, ["HORA DE INICIO", "HORA FINAL"][i], F({"bold": True, "font_size": 30, "bg_color": "#B4E5A2",
+                ws.write(r, 8, ["HORA DE INICIO", "HORA FINAL"][i], F({"bold": True, "font_size": 30, "bg_color": "#C6E0B4",
                                                                        "valign": "vcenter", "border": 1}))
             else:
                 ws.write(r, 8, "", F({"border": 1}))
@@ -488,9 +545,23 @@ class Libro:
             ws.write(16, 2 + i, t, rot(20 if i == 0 else 22, True))
         ws.write("D18", "Genere el formato desde PICKING (elija el vehículo y pulse «Generar Formato P»).",
                  F({"italic": True, "font_size": 20, "font_color": GRIS_TXT}))
+        # Marco verde oscuro (columnas B y O, fila 2) como el original; VBA lo cierra abajo
+        MARCO = "#375623"
+        for r in range(1, 60):
+            ws.write_blank(r, 1, None, F({"left": 2, "left_color": MARCO, "top": 2 if r == 1 else 0, "top_color": MARCO}))
+            ws.write_blank(r, 14, None, F({"right": 2, "right_color": MARCO, "top": 2 if r == 1 else 0, "top_color": MARCO}))
+        for c in range(2, 14):
+            ws.write_blank(1, c, None, F({"top": 2, "top_color": MARCO}))
+        # Impresión igual al original: horizontal, 20 %, sin márgenes laterales, encabezado repetido
         ws.set_landscape()
-        ws.fit_to_pages(1, 0)
-        ws.print_area("B1:N60")
+        ws.set_paper(1)
+        ws.set_print_scale(20)
+        ws.set_margins(left=0, right=0, top=0.3937, bottom=0.3937)
+        ws.set_header("", {"margin": 0.315})
+        ws.set_footer("", {"margin": 0.315})
+        ws.center_horizontally()
+        ws.print_area("B2:O60")
+        ws.repeat_rows(16)
 
     # ---- FORMATO A -----------------------------------------------------------------------------
     def formato_a(self):
@@ -526,21 +597,194 @@ class Libro:
         ws.write("D12", "", self.f["etq_izq"])
         self.filtro(ws, 12, "J12", "Buscar:", "K12", "")
 
-    # ---- HOJA FORMATO A (impresión, la arma VBA) -----------------------------------------------
+    # ---- HOJA FORMATO A (impresión) ----------------------------------------------------------
+    # Copia de la hoja «FORMATO A» del Excel de despacho del usuario (CONSOLIDADOS PLANILLA LOCALES):
+    # mismas columnas, filas, colores y configuración de impresión. Es una plantilla fija: VBA
+    # (ConstruirHojaFA) escribe los valores y oculta las filas de clientes y productos que sobran,
+    # igual que la hoja original. Filas: clientes 23-59, encabezado de productos 61, productos 62-327,
+    # totales 329-330, personal 332-342, verificación 344-351, observaciones 353-360.
     def hoja_formato_a(self):
         ws = self.hoja("HOJA FORMATO A", "shHojaFA", eventos=False, color="#A9D08E")
         ws.hide_gridlines(2)
-        for c, a in enumerate([11, 10, 12, 12, 11, 11, 11, 12, 11, 11, 11, 11]):
-            ws.set_column(c, c, a)
-        ws.set_row(0, 22)
-        ws.set_row(1, 22)
-        ws.set_row(2, 18)
-        logo, w, h = imagen("logonutrium.png")
-        ws.insert_image("A1", "logo.png", {"image_data": logo, "x_scale": 0.28, "y_scale": 0.28, "x_offset": 30, "y_offset": 2})
-        ws.write("C5", "Elija un Formato A en la hoja FORMATO A y pulse «Ver / Imprimir».", self.f["subtitulo"])
-        ws.set_paper(9)
-        ws.fit_to_pages(1, 0)
-        ws.set_margins(0.3, 0.3, 0.4, 0.4)
+        ws.set_zoom(56)
+        F = self.wb.add_format
+        VC, VERDE_P, GRIS, MARCO = "#C6E0B4", "#A9D08E", "#E7E6E6", "#375623"
+        for i, a in enumerate([3.0, 15.7, 15.7, 24.7, 68.7, 33.7, 28.6, 27.4, 22.7, 31.9, 20.6, 3.0]):
+            ws.set_column(i, i, a)
+        ws.set_default_row(18)
+
+        def fm(**k):
+            d = {"font_name": "Arial", "valign": "vcenter", "border": 1}
+            d.update(k)
+            return F(d)
+        rot = lambda sz=12, al="center", wrap=False: fm(bold=True, font_size=sz, bg_color=VC, align=al, text_wrap=wrap)
+        val = lambda sz=14, b=False, al="center", wrap=False, nf=None: fm(bold=b, font_size=sz, align=al, text_wrap=wrap,
+                                                                         **({"num_format": nf} if nf else {}))
+        alto = {0: 8.25, 2: 14.45, 3: 14.45, 4: 14.45, 8: 17.45, 9: 17.45, 10: 17.45, 21: 38.25, 59: 27.75, 60: 30,
+                327: 33.75, 328: 33.75, 329: 21.6, 331: 33, 345: 150, 349: 41.25, 360: 18.75}
+        for r in range(12, 21):
+            alto[r] = 27
+        for r in list(range(22, 59)) + list(range(61, 327)) + list(range(332, 345)) + list(range(346, 349)) + list(range(350, 360)):
+            alto.setdefault(r, 30)
+        for r, h in alto.items():
+            ws.set_row(r, h)
+        ws.set_row(330, 9, None, {"hidden": True})
+
+        # Encabezado: banner, logo, título y código/versión (mismas medidas que el original)
+        ban, w, h = imagen("despacho_banner.png")
+        ws.insert_image("A2", "banner.png", {"image_data": ban, "y_offset": 14, "x_scale": 2047 / w, "y_scale": 107 / h})
+        logo, w, h = imagen("nutrium_wordmark.png")
+        ws.insert_image("B3", "logo.png", {"image_data": logo, "x_offset": 7, "y_offset": 16, "x_scale": 232 / w, "y_scale": 52 / h})
+        cod, w, h = imagen("despacho_codigo_version.png")
+        ws.insert_image("I3", "codigo.png", {"image_data": cod, "x_offset": 152, "y_offset": 13, "x_scale": 222 / w, "y_scale": 50 / h})
+        ws.insert_textbox("D3", "PREPARACIÓN DE CARGUE Y DESPACHO DE PRODUCTO TERMINADO",
+                          {"width": 1288, "height": 62, "x_offset": 65, "fill": {"none": True}, "line": {"none": True},
+                           "font": {"name": "Arial", "size": 20, "bold": True, "color": "#FFFFFF"},
+                           "align": {"vertical": "middle", "horizontal": "center"}, "object_position": 3})
+
+        # Fila 7, libre en el original: aviso de Formato A eliminado y número del formato
+        ws.write_blank("E7", None, F({"font_name": "Arial", "font_size": 16, "bold": True, "font_color": "#C00000"}))
+        ws.write_blank("K7", None, F({"font_name": "Arial", "font_size": 11, "font_color": "#7F7F7F", "align": "right"}))
+
+        # Datos del cargue
+        ws.merge_range("B9:B11", "PROCESO", rot(12, wrap=True))
+        ws.merge_range("C9:D11", "AUDITOR", val(20, True))
+        ws.merge_range("F9:F11", "FECHA DE PROGRAMACION", rot(12, wrap=True))
+        ws.merge_range("G9:G11", "", val(20, True))
+        ws.merge_range("J9:J11", "CODIGO DEL VEHICULO", rot(14, wrap=True))
+        ws.merge_range("K9:K11", "", val(14))
+        izq = ["FECHA DE CARGUE AA/MM/DD", "PLACA VEHÍCULO ", "CONDUCTOR", "TIPO DE VEHÍCULO ", "PRECINTOS INSTALADOS (SI / NO)"]
+        der = ["HORA INICIO DE CARGUE", "HORA FIN DE CARGUE", "HORA DE DESPACHO ", "TIPO DE CARGUE (LOCAL /NACIONAL)",
+               "EMPRESA TRANSPORTADORA"]
+        for i in range(5):
+            r = 12 + i
+            ws.merge_range(r, 1, r, 3, izq[i], rot(12, "left"))
+            ws.write(r, 4, "", val(14, al="left"))
+            ws.write(r, 5, der[i], rot(11 if i == 3 else 12, "left"))
+            ws.merge_range(r, 6, r, 8, "", val(12, True))
+        ws.merge_range("J13:K13", "CLASE DE VEHICULO", rot(12, wrap=True))
+        ws.merge_range("J14:K17", "", val(14, True, wrap=True))
+        ws.merge_range("B18:D19", "TEMPERATURA ENTRADA/SALIDA VEHÍCULO REFRIGERADO (PULPAS)", rot(12, "left", True))
+        ws.merge_range("E18:I19", "", val(14))
+        ws.merge_range("J18:J19", "MUELLE DE CARGUE", rot(12))
+        ws.merge_range("K18:K19", "", val(14, True))
+        ws.merge_range("B20:D20", "TIPO DE CARROCERIA (Marcar con una X)        ", rot(11, wrap=True))
+        ws.merge_range("E20:K20", " ESTACAS (  ) - FURGÓN (  )  -  BOTELLERO (  )  -  PLANCHÓN (  )", val(16, True))
+
+        # Clientes del cargue (37 filas; VBA oculta las que sobran)
+        ws.merge_range("B22:D22", "NÚMERO CLIENTES", rot())
+        ws.write("E22", "N° DE FACTURA", rot())
+        ws.merge_range("F22:G22", "NOMBRE DEL CLIENTE", rot())
+        ws.merge_range("H22:I22", "DESTINO", rot())
+        ws.write("J22", "PESO", rot())
+        ws.write("K22", "CAJAS", rot())
+        fact = F({"font_name": "Arial", "font_size": 11, "align": "center", "valign": "vcenter", "border": 2,
+                  "border_color": "#70AD47", "num_format": "@"})
+        for r in range(22, 59):
+            ws.merge_range(r, 1, r, 3, "", val(12, True))
+            ws.write(r, 4, "", fact)
+            ws.merge_range(r, 5, r, 6, "", val(12, True, wrap=True))
+            ws.merge_range(r, 7, r, 8, "", val(12, True, wrap=True))
+            ws.write(r, 9, "", val(12, True))
+            ws.write(r, 10, "", val(12, True))
+
+        # Productos (266 filas; el encabezado se repite en cada hoja impresa)
+        for c, (t, sz) in enumerate([("CLIENTE", 12), ("SKU", 12), ("EAN ", 12), ("TEXTO", 12), ("LOTE", 12),
+                                     ("FECHA DE VENCIMIENTO", 12), ("UBICACIÓN", 12), ("CAJAS X ESTIBAS", 12),
+                                     ("CAJAS SALDOS", 12), ("UND X FACTURAR", 11)]):
+            ws.write(60, 1 + c, t, rot(sz))
+        for r in range(61, 327):
+            for c in range(10):
+                if c in (1, 2):
+                    ws.write(r, 1 + c, "", val(14, nf="@"))
+                elif c == 3:
+                    ws.write(r, 1 + c, "", val(14, wrap=True))
+                elif c == 5:
+                    ws.write(r, 1 + c, "", val(14, True))
+                else:
+                    ws.write(r, 1 + c, "", val(14))
+        verde = F({"bg_color": VERDE_P})
+        ws.conditional_format("C62:E327", {"type": "blanks", "format": verde})
+        ws.conditional_format("G62:K327", {"type": "formula", "criteria": "=$E62=\"\"", "format": verde})
+        ws.conditional_format("B62:B327", {"type": "text", "criteria": "containing", "value": "TOTAL",
+                                           "format": F({"bold": True, "bg_color": VC})})
+        ws.write("J329", "TOTAL CAJAS", rot(11))
+        ws.write("K329", "", val(14, True, nf="0"))
+        ws.write("J330", "TOTAL PESO", rot(11))
+        ws.write("K330", "", val(14, True, nf="0"))
+
+        # Personal responsable de cargue
+        ws.merge_range("B332:K332", "PERSONAL RESPONSABLE DE CARGUE", rot())
+        ws.merge_range("B333:D333", "ACTIVIDAD", rot())
+        ws.write("E333", "NOMBRE", rot())
+        ws.write("F333", "FIRMA", rot())
+        ws.write("G333", "CARGO", rot())
+        ws.merge_range("H333:K333", "OBSERVACIONES/ CAJAS", rot())
+        for i, t in enumerate(["HACER PICKING", "CARGUE DE VEHICULO/AUDITOR 1", "CARGUE DE VEHICULO/AUDITOR 2",
+                               "LLENADO DE VEHICULO", "CUBICACION", "REGISTRO FOTOGRAFICO", "INSTALACION SISTEMA SUJECION",
+                               "VERIFICAR INTRUCCIONES/ CONTEO", "VERIFICAR CARGUE/ ALMACENISTA"]):
+            r = 333 + i
+            ws.merge_range(r, 1, r, 3, t, rot(12, "left"))
+            ws.write(r, 4, "", val(14, al="left"))
+            ws.write(r, 5, "", val(14))
+            ws.write(r, 6, "", val(14))
+            ws.merge_range(r, 7, r, 10, "", val(14))
+
+        # Verificación higiénico sanitaria
+        ws.merge_range("B344:K344", "VERIFICACIÓN HIGIÉNICO SANITARIA DE VEHÍCULOS DE PRODUCTO TERMINADO (SI/NO)", rot())
+        preg = F({"font_name": "Arial", "font_size": 14, "bg_color": GRIS, "align": "center", "valign": "vcenter",
+                  "text_wrap": True, "border": 1})
+        sino = F({"font_name": "Arial", "font_size": 12, "font_color": "#8497B0", "align": "center", "valign": "vcenter",
+                  "border": 1})
+        vacio = val(12, wrap=True)
+        preguntas = [
+            ("B", "C", "¿El vehículo cuenta con certificado de sanidad emitido por la secretaria de salud correspondiente?"),
+            ("D", "D", "¿Es adecuada la presentación Higiénica del conductor?"),
+            ("E", "E", "¿El piso, carrocería, compuertas, carpa o cortinas (botelleros) presenta algún tipo de avería?"),
+            ("F", "F", "¿El vehículo cuenta con leyenda visible de transporte de alimentos?"),
+            ("G", "G", "¿Se encuentra el vehículo en perfecto orden y aseo?"),
+            ("H", "H", "¿Presenta plagas, olores extraño o fuertes que puedan contaminar la carga?"),
+            ("I", "I", "¿Se identifican residuos orgánicos o químicos que puedan contaminar la carga?"),
+            ("J", "K", "¿El vehículo cuenta con sistema de sujeción o amarres suficientes para asegurar la carga?")]
+        for c1, c2, t in preguntas:
+            for fila, txt, fmt in [(346, t, preg), (347, "Si / No", sino), (348, "", vacio)]:
+                if c1 == c2:
+                    ws.write(f"{c1}{fila}", txt, fmt)
+                else:
+                    ws.merge_range(f"{c1}{fila}:{c2}{fila}", txt, fmt)
+        cond = F({"font_name": "Arial", "font_size": 16, "bg_color": GRIS, "align": "left", "valign": "vcenter",
+                  "text_wrap": True, "border": 1})
+        ws.merge_range("B350:F350", "Las condiciones higiénico sanitarias del vehículo son aptas y se puede proceder con el "
+                       "cargue del producto? (SI / NO)", cond)
+        ws.merge_range("B351:F351", "Firma responsable de verificación de condiciones higiénico sanitarias", cond)
+        ws.merge_range("G350:H350", "", val(12, wrap=True))
+        ws.merge_range("G351:H351", "", val(12, wrap=True))
+        ws.merge_range("J350:K350", "Firma Conductor", val(18, True))
+        ws.merge_range("J351:K351", "", val(14))
+        ws.merge_range("B353:K353", "OBSERVACIONES", rot(14))
+        ws.merge_range("B354:K360", "", val(12, wrap=True))
+
+        # Marco verde oscuro de la hoja (columnas A y L, filas 2 y 361), como el original
+        for r in range(1, 361):
+            arriba, abajo = r == 1, r == 360
+            ws.write_blank(r, 0, None, F({"left": 2, "left_color": MARCO, "top": 2 if arriba else 0, "top_color": MARCO,
+                                          "bottom": 2 if abajo else 0, "bottom_color": MARCO}))
+            ws.write_blank(r, 11, None, F({"right": 2, "right_color": MARCO, "top": 2 if arriba else 0, "top_color": MARCO,
+                                           "bottom": 2 if abajo else 0, "bottom_color": MARCO}))
+        for c in range(1, 11):
+            ws.write_blank(1, c, None, F({"top": 2, "top_color": MARCO}))
+            ws.write_blank(360, c, None, F({"bottom": 2, "bottom_color": MARCO}))
+
+        # Impresión igual al original: horizontal, 45 %, sin márgenes laterales, centrado
+        ws.set_landscape()
+        ws.set_paper(1)
+        ws.set_print_scale(45)
+        ws.set_margins(left=0, right=0, top=0.3937, bottom=0.3937)
+        ws.set_header("", {"margin": 0.315})
+        ws.set_footer("", {"margin": 0.315})
+        ws.center_horizontally()
+        ws.print_area("A2:L361")
+        ws.repeat_rows(60)
 
     # ---- HISTORIAL -----------------------------------------------------------------------------
     def historial(self):
@@ -573,6 +817,16 @@ class Libro:
                     self.lista(["RUTERO DE ENTREGA", "SEGUIMIENTO ENTREGAS", "INFORME DE DESPACHO", "PRIORIDADES PARA CARGUE",
                                 "TRAZABILIDAD DE DESPACHO"], True))
         self.filtro(ws, 6, "H6", "Buscar:", "I6", "")
+        # Banners de RUTERO / SEGUIMIENTO / INFORME en A8, flotantes (VBA los ubica en cada documento);
+        # al armar cada documento VBA ajusta los anchos de columna y deja visible solo el suyo
+        for clave, titulo, anchos in DOCS_RUTA:
+            ban, w, h = banner_documento(titulo)
+            px = sum(int(a * 7 + 5) for a in anchos)
+            esc = px * 0.97 / w                               # un poco más angosto: nunca se sale del área de impresión
+            # el del rutero en A8; los otros apartados en AD8, fuera del área de impresión, hasta que se usen
+            ws.insert_image(7, 0 if clave == "RUTERO" else 29, "banner_%s.png" % clave.lower(), {"image_data": ban, "x_scale": esc, "y_scale": esc,
+                            "y_offset": 3, "object_position": 3, "description": "BANNER_" + clave})
+        ws.set_row(7, 96)
 
     def clientes(self):
         cols = [("Sel", 5), ("Código", 12), ("NIT/Cédula", 14), ("Nombre", 38), ("Dirección", 26), ("Municipio", 16),

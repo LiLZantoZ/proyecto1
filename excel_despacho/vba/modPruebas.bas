@@ -182,7 +182,8 @@ Public Sub PruebaFlujo()
     Verificar nFa = 2 And nDt = 5, "Formato A: 2 registros y 5 pedidos congelados (" & nFa & "/" & nDt & ")"
     Verificar nFp = 6, "Formato A: productos congelados = 6 (" & nFp & ")"
     ConstruirHojaFA 1, False
-    Verificar InStr(Txt(Hoja(H_HOJA_FA).Range("C8").Value), IIf(EsNacionales(), "TURBO 12 CALI", "EJM001")) > 0, "HOJA FORMATO A clase de vehículo: " & Txt(Hoja(H_HOJA_FA).Range("C8").Value)
+    Verificar InStr(Txt(Hoja(H_HOJA_FA).Range("J14").Value), IIf(EsNacionales(), "TURBO 12 CALI", "EJM001")) > 0, "HOJA FORMATO A clase de vehículo: " & Txt(Hoja(H_HOJA_FA).Range("J14").Value)
+    RevisarHojaFA 1, "plantilla"
     ' Editar observaciones
     RenderFormatoA
     MarcarClave ws, "F|2"
@@ -234,11 +235,13 @@ Public Sub PruebaFlujo()
         paso = "Documentos de ruta"
         Hoja(H_DOC_RUTA).Range("C6").Value = placa2
         Application.Run "RuteroEntrega"
-        Verificar Txt(Hoja(H_DOC_RUTA).Range("A8").Value) = "RUTERO DE ENTREGA", "Rutero de entrega"
+        Verificar Txt(Hoja(H_DOC_RUTA).Range("A12").Value) = "Secuencia" And Txt(Hoja(H_DOC_RUTA).Range("D13").Value) <> "", "Rutero de entrega: " & Txt(Hoja(H_DOC_RUTA).Range("D13").Value)
         Application.Run "PlanillaEntregas"
+        Verificar EstadoBanners(Hoja(H_DOC_RUTA)) = "BANNER_RUTERO=0 BANNER_SEGUIMIENTO=1 BANNER_INFORME=0", "Seguimiento: solo su banner (" & EstadoBanners(Hoja(H_DOC_RUTA)) & ")"
         Application.Run "InformeDespacho"
         Application.Run "PrioridadesCargue"
-        Verificar Txt(Hoja(H_DOC_RUTA).Range("A8").Value) = "PRIORIDADES PARA CARGUE", "Prioridades para cargue"
+        Verificar EstadoBanners(Hoja(H_DOC_RUTA)) = "BANNER_RUTERO=0 BANNER_SEGUIMIENTO=0 BANNER_INFORME=0", "Prioridades: sin banner (" & EstadoBanners(Hoja(H_DOC_RUTA)) & ")"
+        Verificar Txt(Hoja(H_DOC_RUTA).Range("A10").Value) = "PRIORIDADES PARA CARGUE LOCAL" And Txt(Hoja(H_DOC_RUTA).Range("B14").Value) <> "", "Prioridades para cargue: " & Txt(Hoja(H_DOC_RUTA).Range("B14").Value)
         Application.Run "TrazabilidadDespacho"
         paso = "Clientes"
         Application.Run "RenderClientes"
@@ -375,3 +378,79 @@ fallo:
     gModoPrueba = False
     Hoja(H_PARAMETROS).Range("F1").Value = "ERROR " & Err.Number & " " & Err.Description
 End Sub
+
+' Revisa la HOJA FORMATO A del Formato A "id": clientes, productos con su total y totales
+Private Sub RevisarHojaFA(ByVal id As Long, ByVal caso As String)
+    Dim ws As Worksheet, i As Long, nC As Long, nP As Long, cajas As Double, rEnc As Long, rTot As Long, r As Long
+    Dim vC As Long, vP As Long, grupos As String
+    Set ws = Hoja(H_HOJA_FA)
+    For i = 1 To nDt
+        If CLng(Num(dtArr(i, DT_ID))) = id Then
+            nC = nC + 1
+            cajas = cajas + Num(dtArr(i, DT_CAJAS))
+        End If
+    Next i
+    For i = 1 To nFp
+        If CLng(Num(fpArr(i, FP_ID))) = id Then
+            nP = nP + 1
+            If InStr(grupos, "|" & Txt(fpArr(i, FP_CONSEC)) & "/" & Txt(fpArr(i, FP_REF)) & "|") = 0 Then grupos = grupos & "|" & Txt(fpArr(i, FP_CONSEC)) & "/" & Txt(fpArr(i, FP_REF)) & "|"
+        End If
+    Next i
+    For r = 23 To 400
+        If Txt(ws.Cells(r, 2).Value) = "CLIENTE" Then
+            rEnc = r
+            Exit For
+        End If
+    Next r
+    For r = rEnc To rEnc + 600
+        If Txt(ws.Cells(r, 10).Value) = "TOTAL CAJAS" Then
+            rTot = r
+            Exit For
+        End If
+    Next r
+    For r = 23 To rEnc - 2
+        If Not ws.Rows(r).Hidden And Txt(ws.Cells(r, 5).Value) <> "" Then vC = vC + 1
+    Next r
+    For r = rEnc + 1 To rTot - 2
+        If Not ws.Rows(r).Hidden And (Txt(ws.Cells(r, 2).Value) <> "" Or Txt(ws.Cells(r, 3).Value) <> "") Then vP = vP + 1
+    Next r
+    Verificar Txt(ws.Range("C9").Value) <> "" And rEnc > 0 And rTot > 0, "HOJA FA (" & caso & "): proceso " & Txt(ws.Range("C9").Value) & ", productos en fila " & rEnc & ", totales en " & rTot
+    Verificar vC = nC, "HOJA FA (" & caso & "): " & nC & " clientes visibles (" & vC & ")"
+    Verificar vP = nP + (Len(grupos) - Len(Replace(grupos, "||", "|")) + 1) And ws.Rows(rEnc + vP + 1).Hidden = (rEnc + vP + 1 <= rTot - 2), _
+              "HOJA FA (" & caso & "): " & nP & " productos + totales por cliente (" & vP & " filas visibles)"
+    Verificar Num(ws.Cells(rTot, 11).Value) = cajas, "HOJA FA (" & caso & "): total cajas " & cajas & " (" & ws.Cells(rTot, 11).Value & ")"
+    Verificar InStr(ws.PageSetup.PrintArea, "$L$") > 0, "HOJA FA (" & caso & "): área de impresión " & ws.PageSetup.PrintArea
+End Sub
+
+' Corre el flujo y después prueba un Formato A que no cabe: se achica la plantilla y tiene que crecer sola
+Public Sub PruebaHojaFACrece()
+    Dim antes As Long
+    PruebaFlujo
+    antes = gFallos
+    gModoPrueba = True
+    Application.EnableEvents = False
+    CargarFormatosA
+    Hoja(H_HOJA_FA).Rows("64:327").Delete
+    Hoja(H_HOJA_FA).Rows("24:59").Delete
+    ConstruirHojaFA 1, False
+    RevisarHojaFA 1, "plantilla achicada"
+    Application.EnableEvents = True
+    gModoPrueba = False
+    Hoja(H_PARAMETROS).Range("F1").Value = "PRUEBA: " & gOk & " OK, " & gFallos & " FALLOS"
+End Sub
+
+' Banners de DOCUMENTOS DE RUTA: "BANNER_x=1" si está en el área del documento (A8); los demás van apartados en AD
+Private Function EstadoBanners(ByVal ws As Worksheet) As String
+    Dim shp As Object, k As Variant, r As String
+    On Error Resume Next
+    For Each k In Array("RUTERO", "SEGUIMIENTO", "INFORME")
+        Set shp = Nothing
+        Set shp = ws.Shapes("BANNER_" & k)
+        If shp Is Nothing Then
+            r = r & " BANNER_" & k & "=?"
+        Else
+            r = r & " BANNER_" & k & "=" & IIf(shp.Left < ws.Cells(8, 10).Left, 1, 0)
+        End If
+    Next k
+    EstadoBanners = Mid(r, 2)
+End Function

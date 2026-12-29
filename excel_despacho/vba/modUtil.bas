@@ -19,6 +19,7 @@ Public Const XL_RIGHT As Long = -4152
 Public Const XL_CONTINUOUS As Long = 1
 Public Const XL_THIN As Long = 2
 Public Const XL_MEDIUM As Long = -4138
+Public Const XL_THICK As Long = 4
 Public Const XL_NONE As Long = -4142
 Public Const MAX_FILAS As Long = 60000
 
