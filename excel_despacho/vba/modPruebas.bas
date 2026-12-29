@@ -352,3 +352,26 @@ End Sub
 Private Function FilaDe(ByVal ws As Worksheet, ByVal claveFila As String) As Long
     FilaDe = FilaClave(ws, claveFila)
 End Function
+
+' Importa el archivo de RUTA_IMPORTAR (cualquiera, por ejemplo uno armado con pedidos reales) y deja
+' en PARÁMETROS!F1 el mensaje final y en F2 los conteos de INICIO, para revisar a ojo.
+Public Sub PruebaImportarArchivo()
+    gModoPrueba = True
+    gRespuestaMsg = 0
+    On Error GoTo fallo
+    Application.EnableEvents = False
+    gRutaImportacion = Environ("RUTA_IMPORTAR")
+    ImportarDatosSoftware
+    Hoja(H_PARAMETROS).Range("F1").Value = Replace(gUltimoMensaje, vbLf, " | ")
+    RenderInicio
+    RenderPedidos
+    Hoja(H_PARAMETROS).Range("F2").Value = "Pedidos SAP=" & Hoja(H_INICIO).Range("D19").Value & _
+        " Filas en PEDIDOS=" & UltimaFila(Hoja(H_PEDIDOS), 2)
+    Application.EnableEvents = True
+    gModoPrueba = False
+    Exit Sub
+fallo:
+    Application.EnableEvents = True
+    gModoPrueba = False
+    Hoja(H_PARAMETROS).Range("F1").Value = "ERROR " & Err.Number & " " & Err.Description
+End Sub

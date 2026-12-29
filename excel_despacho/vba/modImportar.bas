@@ -138,8 +138,10 @@ End Function
 
 ' Lee la tabla de una hoja del archivo: el encabezado es la primera fila (de las 5 primeras) que
 ' tiene texto en A y en B; los datos van debajo. Devuelve la cantidad de filas en n.
+' El final se toma del rango usado, descartando las filas vacías de abajo: End(xlUp) no sirve acá
+' porque el software escribe las celdas vacías como texto vacío y LibreOffice las cuenta distinto.
 Private Function LeerOrigen(ByVal ws As Worksheet, ByVal nCols As Long, ByRef n As Long) As Variant
-    Dim fEnc As Long, f As Long, ult As Long, c As Long, d As Variant
+    Dim fEnc As Long, f As Long, ult As Long, c As Long, d As Variant, lleno As Boolean
     n = 0
     For f = 1 To 5
         If Txt(ws.Cells(f, 1).Value) <> "" And Txt(ws.Cells(f, 2).Value) <> "" Then
@@ -148,17 +150,25 @@ Private Function LeerOrigen(ByVal ws As Worksheet, ByVal nCols As Long, ByRef n 
         End If
     Next f
     If fEnc = 0 Then Exit Function
-    ult = fEnc
-    For c = 1 To nCols
-        f = ws.Cells(ws.Rows.Count, c).End(XL_UP).Row
-        If f > ult Then ult = f
-    Next c
+    ult = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
     If ult <= fEnc Then Exit Function
-    d = ws.Range(ws.Cells(fEnc + 1, 1), ws.Cells(ult, nCols)).Value
+    d = ws.Range(ws.Cells(fEnc + 1, 1), ws.Cells(ult + 1, nCols)).Value   ' +1: siempre una matriz de 2 filas o más
+    For f = UBound(d, 1) To 1 Step -1
+        lleno = False
+        For c = 1 To nCols
+            If Txt(d(f, c)) <> "" Then
+                lleno = True
+                Exit For
+            End If
+        Next c
+        If lleno Then
+            n = f
+            Exit For
+        End If
+    Next f
     ' El software escribe "No hay datos para exportar." cuando la tabla está vacía
-    If ult = fEnc + 1 And Txt(d(1, 1)) = SIN_DATOS Then Exit Function
-    n = ult - fEnc
-    LeerOrigen = d
+    If n = 1 And Txt(d(1, 1)) = SIN_DATOS Then n = 0
+    If n > 0 Then LeerOrigen = d
 End Function
 
 ' Convierte un valor del archivo según su tipo de columna
