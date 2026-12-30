@@ -466,9 +466,8 @@ fin:
     Msg "Error al generar el Formato P: " & gErrTxt, vbExclamation
 End Sub
 
-' Impresión igual a la hoja FORMATO P del Excel de despacho: horizontal al 20 %, sin márgenes
-' laterales, centrada, con el encabezado de la tabla (fila 17) repetido en cada hoja y el marco
-' verde oscuro de las columnas B y O
+' Impresión de la hoja FORMATO P: horizontal, ajustada al ancho de la hoja (carta), centrada, con el
+' encabezado de la tabla (fila 17) repetido en cada hoja y el marco verde oscuro de las columnas B y O
 Private Sub ImpresionFormatoP(ByVal ws As Worksheet, ByVal ult As Long)
     Dim marco As Long
     marco = ColorHex("375623")
@@ -492,10 +491,12 @@ Private Sub ImpresionFormatoP(ByVal ws As Worksheet, ByVal ult As Long)
         .PrintArea = "$B$2:$O$" & ult
         .PrintTitleRows = "$17:$17"
         .Orientation = 2
-        .Zoom = 20
+        .Zoom = False
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
         .CenterHorizontally = True
-        .LeftMargin = 0
-        .RightMargin = 0
+        .LeftMargin = Application.InchesToPoints(0.25)
+        .RightMargin = Application.InchesToPoints(0.25)
         .TopMargin = Application.InchesToPoints(0.3937)
         .BottomMargin = Application.InchesToPoints(0.3937)
         .HeaderMargin = Application.InchesToPoints(0.315)
@@ -519,7 +520,7 @@ Private Sub FilaFormatoP(ByVal ws As Worksheet, ByVal f As Long, ByVal total As 
         ws.Range(ws.Cells(f, 3), ws.Cells(f, 14)).Interior.Color = ColorHex("A9D08E")
         ws.Range(ws.Cells(f, 3), ws.Cells(f, 14)).Font.Bold = True
     End If
-    ws.Range(ws.Cells(f, 12), ws.Cells(f, 13)).NumberFormat = "#,##0.##"
+    ws.Range(ws.Cells(f, 12), ws.Cells(f, 13)).NumberFormat = "General"
     ws.Cells(f, 14).NumberFormat = "#,##0"
 End Sub
 

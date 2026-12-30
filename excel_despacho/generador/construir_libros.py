@@ -582,11 +582,11 @@ class Libro:
             ws.write_blank(r, 14, None, F({"right": 2, "right_color": MARCO, "top": 2 if r == 1 else 0, "top_color": MARCO}))
         for c in range(2, 14):
             ws.write_blank(1, c, None, F({"top": 2, "top_color": MARCO}))
-        # Impresión igual al original: horizontal, 20 %, sin márgenes laterales, encabezado repetido
+        # Impresión: horizontal, carta, ajustada al ancho de la hoja, encabezado repetido
         ws.set_landscape()
         ws.set_paper(1)
-        ws.set_print_scale(20)
-        ws.set_margins(left=0, right=0, top=0.3937, bottom=0.3937)
+        ws.fit_to_pages(1, 0)
+        ws.set_margins(left=0.25, right=0.25, top=0.3937, bottom=0.3937)
         ws.set_header("", {"margin": 0.315})
         ws.set_footer("", {"margin": 0.315})
         ws.center_horizontally()

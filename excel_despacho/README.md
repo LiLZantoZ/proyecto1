@@ -65,7 +65,7 @@ datos de clientes: no se suben al repositorio.
 | Documento | Diseño e impresión |
 |---|---|
 | `HOJA FORMATO A` (auditor) | Plantilla fija copiada del FORMATO A: banner, datos del cargue, clientes desde la fila 23, productos con su total por cliente, personal, verificación higiénico-sanitaria y observaciones. Horizontal, carta, 45 %, márgenes laterales 0, encabezado de productos repetido en cada hoja. Si un Formato A no cabe, la hoja inserta filas con el mismo formato. |
-| `FORMATO P` (picking) | Marco verde oscuro, horizontal al 20 %, márgenes laterales 0, encabezado de la tabla repetido. |
+| `FORMATO P` (picking) | Marco verde oscuro, horizontal en carta ajustado al ancho de la hoja, encabezado de la tabla repetido. |
 | Documentos de ruta | Rutero, Seguimiento de entregas e Informe de pedidos con su banner y los anchos de columna de las hojas RUTERO, PLANILLAS e INFORME; Prioridades para cargue local como la hoja PRIORIDADES (una página, centrada). |
 
 Cada acción queda en la **BITÁCORA**.
