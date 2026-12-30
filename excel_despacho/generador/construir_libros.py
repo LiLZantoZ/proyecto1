@@ -530,9 +530,16 @@ class Libro:
     # ---- FORMATO P (hoja para imprimir) --------------------------------------------------------
     def formato_p(self):
         ws = self.hoja("FORMATO P", "shFormatoP", eventos=False, color="#A9D08E")
-        anchos = [1.5546875, 3.33203125, 26.6640625, 110.68,     # PLACA: 30 % más angosta que el original (158,1)
-                  26.6640625, 22, 53.44140625, 135.33203125, 47.33203125,
-                  45.33203125, 46.109375, 30.5546875, 34.88671875, 31.109375, 3.0]
+        original = [1.5546875, 3.33203125, 26.6640625, 158.109375, 26.6640625, 22, 53.44140625, 135.33203125, 47.33203125,
+                    45.33203125, 46.109375, 30.5546875, 34.88671875, 31.109375, 3.0]
+        anchos = list(original)
+        anchos[3] = 110.68                  # PLACA: 30 % más angosta que el original (158,1)
+        if self.nac:
+            # Nacionales: la columna G es el nombre del CLIENTE (en Locales, el EAN). Se le pasa espacio de PLACA y
+            # TEXTO para que el nombre quepa sin montarse; el ancho total no cambia
+            anchos[3] -= 50                 # PLACA  110,7 -> 60,7
+            anchos[7] -= 35                 # TEXTO  135,3 -> 100,3
+            anchos[6] += 85                 # CLIENTE 53,4 -> 138,4
         for i, a in enumerate(anchos):
             ws.set_column(i, i, a)
         ws.set_default_row(25.05)
@@ -545,11 +552,12 @@ class Libro:
         # ancho del banner = el del original (4715 px) menos lo que se angostó la columna PLACA; el logo
         # (anclado en la columna I, que se corre todo eso) se compensa para seguir centrado en el recuadro
         # blanco del banner (centro a 1870/2217 del ancho)
-        corrido = round((158.109375 - anchos[3]) * 7)
+        corrido = round((sum(original) - sum(anchos)) * 7)
+        corrido_i = round((sum(original[:8]) - sum(anchos[:8])) * 7)     # lo que se corre la columna I
         ws.insert_image("C3", "banner.png", {"image_data": ban, "x_offset": 32, "y_offset": 64,
                                              "x_scale": (4715 - corrido) / w, "y_scale": 256 / h})
         marca, w, h = imagen("nutrium_wordmark.png")
-        ws.insert_image("I4", "wordmark.png", {"image_data": marca, "x_offset": 408 + corrido - round(corrido * 1870 / 2217), "y_offset": 59, "x_scale": 122 / h, "y_scale": 122 / h})
+        ws.insert_image("I4", "wordmark.png", {"image_data": marca, "x_offset": 408 + corrido_i - round(corrido * 1870 / 2217), "y_offset": 59, "x_scale": 122 / h, "y_scale": 122 / h})
         cod, w, h = imagen("despacho_codigo_version.png")
         ws.insert_image("C5", "codigo.png", {"image_data": cod, "x_offset": 160, "y_offset": 20})
         F = self.wb.add_format

@@ -506,7 +506,18 @@ Private Sub ImpresionFormatoP(ByVal ws As Worksheet, ByVal ult As Long)
 End Sub
 
 Private Sub FilaFormatoP(ByVal ws As Worksheet, ByVal f As Long, ByVal total As Boolean)
-    ws.Rows(f).RowHeight = 79.85
+    Dim alto As Double, lin As Long
+    ' Alto de la fila: 79,85 como el original; en Nacionales crece si el nombre del CLIENTE (G, letra 30, unos
+    ' 30 caracteres por renglón) o el TEXTO (H, letra 20, unos 34) necesitan más renglones, para que salgan completos
+    alto = 79.85
+    If Not total And EsNacionales() Then
+        lin = Int((Len(Txt(ws.Cells(f, 7).Value)) - 1) / 30) + 1
+        If lin * 36 + 8 > alto Then alto = lin * 36 + 8
+        lin = Int((Len(Txt(ws.Cells(f, 8).Value)) - 1) / 34) + 1
+        If lin * 24 + 8 > alto Then alto = lin * 24 + 8
+        If alto > 409 Then alto = 409
+    End If
+    ws.Rows(f).RowHeight = alto
     With ws.Range(ws.Cells(f, 3), ws.Cells(f, 14))
         .Font.Name = "Arial"
         .HorizontalAlignment = XL_CENTER
