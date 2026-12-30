@@ -398,6 +398,7 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
     Set ws = Hoja(H_HOJA_FA)
     Congelar True
     On Error GoTo fin
+    SinSaltosDePagina ws
 
     ' Cuántas filas hacen falta
     For i = 1 To nDt
@@ -526,6 +527,8 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
     ws.Cells(rObs, 2).Value = Txt(faArr(f, FA_OBS))
 
     ' Impresión: carta horizontal, ajustada al ancho de la hoja y centrada, márgenes pequeños
+    If Not ImpresionYaAplicada(ws, "A|" & rObs & "|" & rEnc) Then
+    PausarImpresora True
     On Error Resume Next
     With ws.PageSetup
         .PaperSize = XL_PAPEL_CARTA
@@ -543,6 +546,9 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
         .HeaderMargin = Application.InchesToPoints(0.315)
         .FooterMargin = Application.InchesToPoints(0.315)
     End With
+    PausarImpresora False
+    Err.Clear
+    End If
     On Error GoTo fin
     Congelar False
     Registrar "Formato A", "Ver / Imprimir", "N.º " & id

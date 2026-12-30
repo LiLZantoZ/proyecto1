@@ -73,6 +73,7 @@ Public Sub IrBitacora()
 End Sub
 
 Public Sub ActualizarPantalla()
+    InvalidarMaestras
     AlActivar ActiveSheet.Name
 End Sub
 
@@ -142,6 +143,7 @@ End Sub
 
 Public Sub AlCambiar(ByVal ws As Worksheet, ByVal Target As Range)
     Dim c As String
+    If ws.Name = H_MAESTRA Or ws.Name = H_BD_CLIENTES Or ws.Name = H_UBICACIONES Then InvalidarMaestras
     If gOcupado Then Exit Sub
     If Target.Cells.Count > 50 Then Exit Sub
     c = Replace(Target.Cells(1, 1).Address, "$", "")
@@ -363,6 +365,7 @@ Public Sub ReiniciarLibro()
             "Sí = borrar todo   ·   No = solo movimientos   ·   Cancelar = no borrar nada", vbYesNoCancel + vbExclamation, "Reiniciar libro")
     If r = vbCancel Then Exit Sub
     Congelar True
+    InvalidarMaestras
     VaciarTabla H_BD_PEDIDOS, SP_N
     VaciarTabla H_BD_CORTE, CO_N
     VaciarTabla H_BD_PROG, PR_N

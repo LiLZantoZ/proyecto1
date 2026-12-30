@@ -363,6 +363,7 @@ Public Sub GenerarFormatoP()
     End If
     Congelar True
     On Error GoTo fin
+    SinSaltosDePagina wsP
     With wsP.Range(wsP.Cells(18, 1), wsP.Cells(1000, 16))
         .UnMerge
         .Clear
@@ -486,6 +487,8 @@ Private Sub ImpresionFormatoP(ByVal ws As Worksheet, ByVal ult As Long)
         .Weight = XL_MEDIUM
         .Color = marco
     End With
+    If ImpresionYaAplicada(ws, "P|" & ult) Then Exit Sub
+    PausarImpresora True
     On Error Resume Next
     With ws.PageSetup
         .PaperSize = XL_PAPEL_CARTA
@@ -503,6 +506,8 @@ Private Sub ImpresionFormatoP(ByVal ws As Worksheet, ByVal ult As Long)
         .HeaderMargin = Application.InchesToPoints(0.315)
         .FooterMargin = Application.InchesToPoints(0.315)
     End With
+    PausarImpresora False
+    Err.Clear
 End Sub
 
 Private Sub FilaFormatoP(ByVal ws As Worksheet, ByVal f As Long, ByVal total As Boolean)
@@ -650,9 +655,7 @@ Public Sub RenderComercializados()
     Pastilla ws, 5, "Unidades", FmtNum(gU), "disponible"
     Aviso ws, "Productos de las ubicaciones con nombre (ZMEZANINE, ZMEZANINE 2…) de los pedidos del corte, " & _
               "por placa y en orden de cargue.   ·   C6 = placa, F6 = ubicación; (Todos) / (Todas) = sin filtro."
-    ConfigurarImpresion ws, "$A$6:$J$" & f, True
-    On Error Resume Next
-    ws.PageSetup.PrintTitleRows = "$8:$8"
+    ConfigurarImpresion ws, "$A$6:$J$" & f, True, "$8:$8"
 fin:
     If Err.Number <> 0 Then gErrTxt = Err.Description & " (" & Err.Number & ")" Else gErrTxt = ""
     Congelar False

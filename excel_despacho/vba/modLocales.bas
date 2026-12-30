@@ -401,6 +401,8 @@ End Sub
 
 Private Sub ImpresionDocRuta(ByVal ws As Worksheet, ByVal area As String, ByVal sinMargen As Boolean, ByVal margenLado As Double, _
                              ByVal margenAlto As Double, ByVal unaPagina As Boolean, ByVal centrarV As Boolean)
+    If ImpresionYaAplicada(ws, "R|" & area & "|" & sinMargen & "|" & margenLado & "|" & margenAlto & "|" & unaPagina & "|" & centrarV) Then Exit Sub
+    PausarImpresora True
     On Error Resume Next
     With ws.PageSetup
         .PaperSize = XL_PAPEL_CARTA
@@ -424,6 +426,8 @@ Private Sub ImpresionDocRuta(ByVal ws As Worksheet, ByVal area As String, ByVal 
             .FooterMargin = Application.InchesToPoints(IIf(margenLado = 0.7, 0.3, 0.315))
         End If
     End With
+    PausarImpresora False
+    Err.Clear
 End Sub
 
 ' PRIORIDADES PARA CARGUE LOCAL, igual a la hoja PRIORIDADES del Excel de despacho (columnas C:H allá, A:F acá)
@@ -601,6 +605,7 @@ End Sub
 ' ---------------------------------------------------------------------------------------------
 Public Sub RenderClientes()
     Dim ws As Worksheet, i As Long, n As Long, buscar As String, datos() As Variant, zonas As String, nom As String
+    Dim claves() As Variant
     Set ws = Hoja(H_CLIENTES)
     Congelar True
     On Error GoTo fin
@@ -632,9 +637,11 @@ Public Sub RenderClientes()
         ws.Range(ws.Cells(FD_CLI, 2), ws.Cells(FD_CLI + n - 1, 3)).NumberFormat = "@"
         EscribirBloque ws, FD_CLI, 1, datos, n, 9
         EstiloDatos ws.Range(ws.Cells(FD_CLI, 1), ws.Cells(FD_CLI + n - 1, 9))
+        ReDim claves(1 To n, 1 To 1)
         For i = 1 To n
-            ws.Cells(FD_CLI + i - 1, COL_CLAVE).Value = "C|" & datos(i, 2)
+            claves(i, 1) = "C|" & datos(i, 2)
         Next i
+        ws.Range(ws.Cells(FD_CLI, COL_CLAVE), ws.Cells(FD_CLI + n - 1, COL_CLAVE)).Value = claves
         ws.Range(ws.Cells(FD_CLI, 1), ws.Cells(FD_CLI + n - 1, 1)).HorizontalAlignment = XL_CENTER
         ws.Range(ws.Cells(FD_CLI, 8), ws.Cells(FD_CLI + n - 1, 8)).Interior.Color = ColorHex("E8F5E9")
     Else
@@ -736,6 +743,7 @@ Public Sub GuardarCliente()
     wb.Cells(fila, CL_POB).Value = Txt(ws.Range("F8").Value)
     wb.Cells(fila, CL_DIST).Value = Txt(ws.Range("I8").Value)
     wb.Cells(fila, CL_ZTRANSP).Value = Txt(ws.Range("C9").Value)
+    InvalidarMaestras
     Registrar "Clientes", IIf(c > 0, "Editar", "Agregar"), cod & " · " & Txt(ws.Range("C7").Value)
     LimpiarFormularioCliente
     Aviso ws, "Cliente " & cod & " guardado.", "ok"
@@ -760,6 +768,7 @@ Public Sub EliminarCliente()
         End If
     Next i
     BorrarFilasMarcadas Hoja(H_BD_CLIENTES), 2, CL_N, marcar
+    InvalidarMaestras
     Registrar "Clientes", "Eliminar", Replace(cods, vbLf, ", ")
     RenderClientes
 End Sub

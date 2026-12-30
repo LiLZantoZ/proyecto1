@@ -635,3 +635,109 @@ Private Function ContarTotalesCom(ByVal ws As Worksheet) As Long
         If Left(Txt(ws.Cells(f, 1).Value), 6) = "Total " Then ContarTotalesCom = ContarTotalesCom + 1
     Next f
 End Function
+
+' Deja el libro listo para medir macros sueltas desde fuera (sin mensajes ni eventos)
+Public Sub PrepararTiempos()
+    gModoPrueba = True
+    gRespuestaMsg = 0
+    Application.EnableEvents = False
+    CargarModelo
+    If nP > 0 Then Hoja(H_PICKING).Range("C6").Value = P(1).placa
+End Sub
+
+' Mide cuánto tarda cada pantalla (segundos) con los datos del libro. Resultado en la traza y en PARÁMETROS!F1.
+Public Sub PruebaTiempos()
+    Dim pasos As Variant, i As Long, t As Double, s As String, tot As Double
+    gModoPrueba = True
+    gRespuestaMsg = 0
+    On Error Resume Next
+    Application.EnableEvents = False
+    t = Timer
+    CargarModelo
+    s = "CargarModelo=" & Format(Timer - t, "0.00")
+    Traza "TIEMPO CargarModelo " & Format(Timer - t, "0.00") & " s (pedidos " & nP & ", líneas " & nL & ")"
+    If nP > 0 Then
+        Hoja(H_PICKING).Range("C6").Value = P(1).placa
+        Hoja(H_COMERCIALIZADOS).Range("C6").Value = "(Todos)"
+    End If
+    pasos = Array("RenderInicio", "RenderPedidos", "RenderCorte", "RenderFacturacion", "RenderProgramacion", "RenderPendientes", _
+                  "RenderPicking", "GenerarFormatoP", "RenderFormatoA", "RenderHistorial", "RenderComercializados", _
+                  "RenderVehiculos", "RenderConsolidado", "RuteroEntrega", "PlanillaEntregas", "InformeDespacho", _
+                  "PrioridadesCargue", "TrazabilidadDespacho", "RenderClientes")
+    For i = 0 To UBound(pasos)
+        Err.Clear
+        t = Timer
+        Application.Run pasos(i)
+        t = Timer - t
+        tot = tot + t
+        Traza "TIEMPO " & pasos(i) & " " & Format(t, "0.00") & " s" & IIf(Err.Number <> 0, " (error " & Err.Description & ")", "")
+        s = s & " " & pasos(i) & "=" & Format(t, "0.00")
+    Next i
+    Traza "TIEMPO total " & Format(tot, "0.00") & " s"
+    Hoja(H_PARAMETROS).Range("F1").Value = "TIEMPOS total=" & Format(tot, "0.00") & " " & s
+    gModoPrueba = False
+    Application.EnableEvents = True
+End Sub
+
+' La maestra en memoria se vuelve a leer al editar BD CLIENTES, con «Actualizar» y al agregar o quitar filas
+Public Sub PruebaCacheMaestras()
+    Dim ws As Worksheet, c As Long, antes As Variant, ult As Long
+    gModoPrueba = True
+    gRespuestaMsg = 0
+    gRes = "": gFallos = 0: gOk = 0
+    On Error GoTo fallo
+    Application.EnableEvents = False
+    InvalidarMaestras
+    CargarModelo
+    Verificar nP > 0, "Hay pedidos en el corte (" & nP & ")"
+    c = FilaCliente(P(1).codCli)
+    Verificar c > 0, "Cliente " & P(1).codCli & " en la maestra (fila " & c + 1 & ")"
+    Set ws = Hoja(H_BD_CLIENTES)
+    antes = ws.Cells(c + 1, CL_N2).Value
+    ws.Cells(c + 1, CL_N2).Value = "CLIENTE CAMBIADO 1"
+    AlCambiar ws, ws.Cells(c + 1, CL_N2)
+    CargarModelo
+    Verificar P(1).cliente = "CLIENTE CAMBIADO 1", "Al editar BD CLIENTES se relee la maestra: " & P(1).cliente
+    ws.Cells(c + 1, CL_N2).Value = "CLIENTE CAMBIADO 2"
+    ActualizarPantalla
+    CargarModelo
+    Verificar P(1).cliente = "CLIENTE CAMBIADO 2", "«Actualizar» relee la maestra: " & P(1).cliente
+    ws.Cells(c + 1, CL_N2).Value = antes
+    InvalidarMaestras
+    Set ws = Hoja(H_MAESTRA)
+    ult = UltimaFilaTabla(ws, MA_N) + 1
+    ws.Cells(ult, MA_SKU).Value = "999999991"
+    ws.Cells(ult, MA_UPC).Value = 12
+    CargarModelo
+    Verificar CGet(colMat, "999999991") > 0, "Un producto agregado al final de la maestra se ve sin «Actualizar»"
+    ws.Rows(ult).Delete
+    CargarModelo
+    Verificar CGet(colMat, "999999991") = 0, "Al borrar esa fila deja de verse"
+    t0Tiempos
+    GoTo fin
+fallo:
+    Verificar False, "Error " & Err.Number & ": " & Err.Description
+fin:
+    Hoja(H_PARAMETROS).Range("F1").Value = "PRUEBA: " & gOk & " OK, " & gFallos & " FALLOS"
+    Hoja(H_PARAMETROS).Range("F2").Value = gRes
+    gModoPrueba = False
+    Application.EnableEvents = True
+End Sub
+
+' Con la maestra en memoria, cargar el modelo otra vez debe costar mucho menos que la primera
+Private Sub t0Tiempos()
+    Dim t As Double, t1 As Double, t2 As Double, i As Long
+    InvalidarMaestras
+    t = Timer
+    For i = 1 To 3
+        InvalidarMaestras
+        CargarModelo
+    Next i
+    t1 = Timer - t
+    t = Timer
+    For i = 1 To 3
+        CargarModelo
+    Next i
+    t2 = Timer - t
+    Verificar t2 <= t1, "Modelo x3 sin caché " & Format(t1, "0.00") & " s, con caché " & Format(t2, "0.00") & " s"
+End Sub

@@ -75,6 +75,17 @@ datos de clientes: no se suben al repositorio.
 
 Cada acción queda en la **BITÁCORA**.
 
+### Velocidad
+
+- Las maestras grandes (`MAESTRA PRODUCTOS`, `BD CLIENTES`, `UBICACIONES`) quedan en memoria y solo se vuelven a leer
+  cuando se editan a mano, se importan, se guarda o elimina un cliente, cambian de cantidad de filas o se pulsa
+  «Actualizar». Si se cambian por otro medio (otra macro, por ejemplo), «Actualizar» las vuelve a leer.
+- La configuración de impresión se manda a la impresora de una sola vez (`PrintCommunication`, Excel 2010 o posterior)
+  y no se repite si no cambió en la sesión; los saltos de página se ocultan antes de rehacer una hoja.
+- Si sigue lento al generar el Formato P, el Formato A o los documentos de ruta, revise que la impresora
+  predeterminada esté conectada: Excel la consulta para la configuración de página. Use la vista **Normal**:
+  la vista *Diseño de página* hace lento cualquier cambio de la hoja.
+
 ## Hojas de datos
 
 `BD PEDIDOS SAP`, `BD CORTE`, `BD PROGRAMACIÓN`, `BD FORMATO A`, `BD FA DETALLE`, `BD FA PRODUCTOS`, `MAESTRA PRODUCTOS`,

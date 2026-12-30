@@ -11,6 +11,7 @@ Public gRespuestaMsg As Long        ' respuesta simulada a MsgBox con preguntas 
 Public gErrTxt As String         ' texto del último error capturado
 Public gHoraFinPintado As Double    ' Timer al terminar el último pintado
 Public gOcupado As Boolean          ' evita que los eventos de hoja se disparen mientras se pinta
+Private colImpresion As Collection  ' configuración de impresión ya aplicada a cada hoja en esta sesión
 
 Public Const XL_UP As Long = -4162
 Public Const XL_CENTER As Long = -4108
@@ -90,6 +91,7 @@ End Function
 ' Borra el contenido y formato desde una fila hacia abajo (sin tocar botones ni imágenes)
 Public Sub LimpiarDesde(ByVal ws As Worksheet, ByVal fila As Long, Optional ByVal ultimaCol As Long = 60)
     Dim ult As Long
+    SinSaltosDePagina ws
     ult = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
     If ult < fila Then ult = fila
     On Error Resume Next
@@ -551,9 +553,19 @@ Public Function CTiene(ByVal col As Collection, ByVal k As String) As Boolean
 End Function
 
 Public Sub CPut(ByVal col As Collection, ByVal k As String, ByVal valor As Long)
+    ' Primero se intenta agregar (lo normal: clave nueva, sin error); solo si ya existe se reemplaza
     On Error Resume Next
-    col.Remove "k" & k
-    On Error GoTo 0
+    col.Add valor, "k" & k
+    If Err.Number <> 0 Then
+        Err.Clear
+        col.Remove "k" & k
+        col.Add valor, "k" & k
+    End If
+End Sub
+
+' Agrega la clave solo si no existe (se queda el primer valor)
+Public Sub CAgregar(ByVal col As Collection, ByVal k As String, ByVal valor As Long)
+    On Error Resume Next
     col.Add valor, "k" & k
 End Sub
 
@@ -668,11 +680,15 @@ fallo:
     Msg "No se pudo crear el PDF: " & Err.Description, vbExclamation
 End Sub
 
-Public Sub ConfigurarImpresion(ByVal ws As Worksheet, ByVal area As String, Optional ByVal horizontal As Boolean = True)
+Public Sub ConfigurarImpresion(ByVal ws As Worksheet, ByVal area As String, Optional ByVal horizontal As Boolean = True, _
+                               Optional ByVal titulos As String = "")
+    If ImpresionYaAplicada(ws, "C|" & area & "|" & horizontal & "|" & titulos) Then Exit Sub
+    PausarImpresora True
     On Error Resume Next
     With ws.PageSetup
         .PaperSize = XL_PAPEL_CARTA
         .PrintArea = area
+        If titulos <> "" Then .PrintTitleRows = titulos
         If horizontal Then .Orientation = 2 Else .Orientation = 1
         .Zoom = False
         .FitToPagesWide = 1
@@ -683,4 +699,41 @@ Public Sub ConfigurarImpresion(ByVal ws As Worksheet, ByVal area As String, Opti
         .TopMargin = Application.InchesToPoints(0.4)
         .BottomMargin = Application.InchesToPoints(0.4)
     End With
+    PausarImpresora False
+    Err.Clear
+End Sub
+
+' Excel habla con la impresora en CADA propiedad de PageSetup que se cambia (es lo que más demora al
+' armar el Formato P, el Formato A y los documentos de ruta). Con la comunicación en pausa los cambios
+' se mandan todos juntos al reanudarla. Excel 2010 o posterior; en otros programas no hace nada.
+Public Sub PausarImpresora(ByVal pausar As Boolean)
+    Dim app As Object
+    On Error Resume Next
+    Set app = Application
+    app.PrintCommunication = Not pausar
+    Err.Clear
+End Sub
+
+' True si esa misma configuración de impresión ya se le puso a la hoja en esta sesión (no hace falta repetirla);
+' si no, la anota como aplicada.
+Public Function ImpresionYaAplicada(ByVal ws As Worksheet, ByVal cfg As String) As Boolean
+    Dim actual As String
+    If colImpresion Is Nothing Then Set colImpresion = New Collection
+    On Error Resume Next
+    actual = colImpresion("k" & ws.Name)
+    If actual = cfg Then
+        ImpresionYaAplicada = True
+    Else
+        colImpresion.Remove "k" & ws.Name
+        colImpresion.Add cfg, "k" & ws.Name
+    End If
+    Err.Clear
+End Function
+
+' Con los saltos de página visibles (quedan así después de imprimir o de la vista previa) Excel vuelve a
+' calcular las páginas con cada cambio de la hoja, y eso hace muy lento rehacerla.
+Public Sub SinSaltosDePagina(ByVal ws As Worksheet)
+    On Error Resume Next
+    If ws.DisplayPageBreaks Then ws.DisplayPageBreaks = False
+    Err.Clear
 End Sub

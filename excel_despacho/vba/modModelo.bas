@@ -86,21 +86,44 @@ Public fpArr As Variant, nFp As Long
 Public colFaVig As Collection     ' "ref|parte" -> id del Formato A vigente
 ' Márgenes
 Public mgTipo() As String, mgKg() As Double, nMg As Long, mgDef As Double
+' Caché de las maestras (productos, clientes, ubicaciones): se leen de nuevo solo si cambiaron
+Private gMaeOk As Boolean, gMaeFirma As String
 
 Public Function ClavePed(ByVal ref As String, ByVal parte As String) As String
     ClavePed = Clave(ref) & "|" & UCase(Trim(parte))
 End Function
 
 ' ---------------------------------------------------------------------------------------------
+' Hace que la próxima carga vuelva a leer las maestras (se llama al editarlas o importarlas, y con «Actualizar»)
+Public Sub InvalidarMaestras()
+    gMaeOk = False
+End Sub
+
+' Filas usadas de las tres maestras: si alguien agrega o borra filas sin que salte el evento, se nota aquí
+Private Function FirmaMaestras() As String
+    FirmaMaestras = UltimaFilaTabla(Hoja(H_MAESTRA), MA_N) & "|" & UltimaFilaTabla(Hoja(H_BD_CLIENTES), CL_N) & "|" & _
+                    UltimaFilaTabla(Hoja(H_UBICACIONES), UB_N)
+End Function
+
 Public Sub CargarMaestras()
-    Dim i As Long, k As String, g As Long
+    Dim i As Long, k As String, g As Long, firma As String
+    ' Las maestras son las tablas grandes (miles de clientes): si no cambiaron desde la última vez, no se releen
+    firma = FirmaMaestras()
+    If gMaeOk And firma = gMaeFirma Then
+        If Not (colMat Is Nothing) And Not (colCli Is Nothing) And Not (colSku Is Nothing) Then
+            CargarMargenes
+            CargarVehiculos
+            Exit Sub
+        End If
+    End If
+    gMaeOk = False
     ' Productos
     mArr = LeerTabla(Hoja(H_MAESTRA), 2, MA_N, nMa)
     Set colMat = New Collection
     For i = 1 To nMa
         k = Clave(mArr(i, MA_SKU))
         If k <> "" Then
-            If Not CTiene(colMat, k) Then CPut colMat, k, i
+            CAgregar colMat, k, i
         End If
     Next i
     ' Clientes
@@ -109,7 +132,7 @@ Public Sub CargarMaestras()
     For i = 1 To nCl
         k = Clave(cArr(i, CL_DEUDOR))
         If k <> "" Then
-            If Not CTiene(colCli, k) Then CPut colCli, k, i
+            CAgregar colCli, k, i
         End If
     Next i
     ' Ubicaciones por SKU
@@ -133,6 +156,8 @@ Public Sub CargarMaestras()
             gUnid(g) = gUnid(g) + CajasEstiba(i) * UpcDe(k)
         End If
     Next i
+    gMaeFirma = firma
+    gMaeOk = True
     CargarMargenes
     CargarVehiculos
 End Sub

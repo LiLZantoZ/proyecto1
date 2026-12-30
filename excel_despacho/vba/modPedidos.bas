@@ -279,8 +279,9 @@ Private Function PintarPedido(ByVal ws As Worksheet, ByVal f As Long, ByVal d As
     nd = sLineas(d)
     ReDim det(1 To nd, 1 To 7)
     j = 0
+    k = Clave(sDoc(d))
     For i = sPrimera(d) To nSp
-        If Clave(spArr(i, SP_DOC)) = Clave(sDoc(d)) Then
+        If Clave(spArr(i, SP_DOC)) = k Then
             j = j + 1
             If j > nd Then Exit For
             det(j, 1) = Txt(spArr(i, SP_MAT))
@@ -291,6 +292,7 @@ Private Function PintarPedido(ByVal ws As Worksheet, ByVal f As Long, ByVal d As
             det(j, 5) = Num(spArr(i, SP_PRECIO))
             det(j, 6) = Num(spArr(i, SP_TOTAL))
             det(j, 7) = UnidadesDisponibles(Txt(spArr(i, SP_MAT)))
+            If j = nd Then Exit For          ' ya están todas las líneas del pedido
         End If
     Next i
     If j > 0 Then

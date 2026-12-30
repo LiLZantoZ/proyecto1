@@ -252,6 +252,7 @@ End Function
 Private Sub CopiarTabla(ByVal wb As Workbook, ByVal origen As String, ByVal destino As String, ByVal tipos As String)
     Dim wsO As Worksheet, ws As Worksheet, d As Variant, n As Long, nCols As Long, ult As Long
     Dim i As Long, c As Long, sal() As Variant
+    InvalidarMaestras
     nCols = Len(tipos)
     Set wsO = wb.Worksheets(origen)
     Set ws = Hoja(destino)
