@@ -403,6 +403,7 @@ Private Sub ImpresionDocRuta(ByVal ws As Worksheet, ByVal area As String, ByVal 
                              ByVal margenAlto As Double, ByVal unaPagina As Boolean, ByVal centrarV As Boolean)
     On Error Resume Next
     With ws.PageSetup
+        .PaperSize = XL_PAPEL_CARTA
         .PrintArea = area
         .PrintTitleRows = ""
         .Orientation = 2

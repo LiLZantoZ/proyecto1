@@ -488,6 +488,7 @@ Private Sub ImpresionFormatoP(ByVal ws As Worksheet, ByVal ult As Long)
     End With
     On Error Resume Next
     With ws.PageSetup
+        .PaperSize = XL_PAPEL_CARTA
         .PrintArea = "$B$2:$O$" & ult
         .PrintTitleRows = "$17:$17"
         .Orientation = 2

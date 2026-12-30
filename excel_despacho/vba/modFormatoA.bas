@@ -525,9 +525,24 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
     ws.Cells(rPers + 1, 5).Value = Txt(faArr(f, FA_AUDITOR))
     ws.Cells(rObs, 2).Value = Txt(faArr(f, FA_OBS))
 
+    ' Impresión: carta horizontal, ajustada al ancho de la hoja y centrada, márgenes pequeños
     On Error Resume Next
-    ws.PageSetup.PrintArea = "$A$2:$L$" & (rObs + 7)
-    ws.PageSetup.PrintTitleRows = "$" & rEnc & ":$" & rEnc
+    With ws.PageSetup
+        .PaperSize = XL_PAPEL_CARTA
+        .PrintArea = "$A$2:$L$" & (rObs + 7)
+        .PrintTitleRows = "$" & rEnc & ":$" & rEnc
+        .Orientation = 2
+        .Zoom = False
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
+        .CenterHorizontally = True
+        .LeftMargin = Application.InchesToPoints(0.25)
+        .RightMargin = Application.InchesToPoints(0.25)
+        .TopMargin = Application.InchesToPoints(0.3937)
+        .BottomMargin = Application.InchesToPoints(0.3937)
+        .HeaderMargin = Application.InchesToPoints(0.315)
+        .FooterMargin = Application.InchesToPoints(0.315)
+    End With
     On Error GoTo fin
     Congelar False
     Registrar "Formato A", "Ver / Imprimir", "N.º " & id

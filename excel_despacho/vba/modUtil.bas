@@ -20,6 +20,7 @@ Public Const XL_CONTINUOUS As Long = 1
 Public Const XL_THIN As Long = 2
 Public Const XL_MEDIUM As Long = -4138
 Public Const XL_THICK As Long = 4
+Public Const XL_PAPEL_CARTA As Long = 1      ' xlPaperLetter: siempre carta, aunque la impresora esté en A4
 Public Const XL_NONE As Long = -4142
 Public Const MAX_FILAS As Long = 60000
 
@@ -670,6 +671,7 @@ End Sub
 Public Sub ConfigurarImpresion(ByVal ws As Worksheet, ByVal area As String, Optional ByVal horizontal As Boolean = True)
     On Error Resume Next
     With ws.PageSetup
+        .PaperSize = XL_PAPEL_CARTA
         .PrintArea = area
         If horizontal Then .Orientation = 2 Else .Orientation = 1
         .Zoom = False

@@ -811,11 +811,11 @@ class Libro:
             ws.write_blank(1, c, None, F({"top": 2, "top_color": MARCO}))
             ws.write_blank(360, c, None, F({"bottom": 2, "bottom_color": MARCO}))
 
-        # Impresión igual al original: horizontal, 45 %, sin márgenes laterales, centrado
+        # Impresión: carta horizontal, ajustada al ancho de la hoja, centrada, márgenes pequeños
         ws.set_landscape()
         ws.set_paper(1)
-        ws.set_print_scale(45)
-        ws.set_margins(left=0, right=0, top=0.3937, bottom=0.3937)
+        ws.fit_to_pages(1, 0)
+        ws.set_margins(left=0.25, right=0.25, top=0.3937, bottom=0.3937)
         ws.set_header("", {"margin": 0.315})
         ws.set_footer("", {"margin": 0.315})
         ws.center_horizontally()
