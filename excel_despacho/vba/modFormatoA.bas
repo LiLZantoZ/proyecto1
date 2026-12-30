@@ -388,7 +388,7 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
     Dim ws As Worksheet, f As Long, i As Long, r As Long, nCli As Long, nProd As Long, nGrupos As Long
     Dim carroc As String, tP As Double, tC As Double, tEnt As String, tSal As String, temp As String, grupo As String
     Dim sE As Double, sS As Double, sU As Double, rEnc As Long, rTot As Long, rFinCli As Long, rFinProd As Long
-    Dim rPers As Long, rObs As Long, g As String
+    Dim rPers As Long, rObs As Long, g As String, orden As Variant, k As Long
     CargarFormatosA
     f = CGet(colFaId, CStr(id))
     If f = 0 Then
@@ -467,9 +467,9 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
     ws.Range("K7").Value = "N.º " & id
     If FaAnulado(f) Then ws.Range("E7").Value = "FORMATO A ELIMINADO"
 
-    ' Clientes
+    ' Clientes, del consecutivo mayor al menor (6, 5, 4 … 1), como se cargan en el vehículo
     r = HFA_CLI
-    For i = 1 To nDt
+    For i = nDt To 1 Step -1
         If CLng(Num(dtArr(i, DT_ID))) = id Then
             ws.Cells(r, 2).Value = dtArr(i, DT_CONSEC)
             ws.Cells(r, 5).Value = Txt(dtArr(i, DT_REF)) & IIf(Txt(dtArr(i, DT_PARTE)) <> "", "-" & Txt(dtArr(i, DT_PARTE)), "")
@@ -484,11 +484,13 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
     Next i
     If r <= rFinCli Then ws.Rows(r & ":" & rFinCli).Hidden = True
 
-    ' Productos por cliente, con su total
+    ' Productos por cliente, con su total; los clientes en el mismo orden de arriba (mayor a menor)
+    orden = OrdenProductosFA(id, nProd)
     r = rEnc + 1
     grupo = Chr(1)
-    For i = 1 To nFp
-        If CLng(Num(fpArr(i, FP_ID))) = id Then
+    For k = 1 To nProd
+        i = orden(k)
+        If True Then
             g = Txt(fpArr(i, FP_CONSEC)) & "|" & Txt(fpArr(i, FP_REF))
             If grupo <> Chr(1) And grupo <> g Then
                 TotalClienteFA ws, r, grupo, sE, sS, sU
@@ -509,7 +511,7 @@ Public Sub ConstruirHojaFA(ByVal id As Long, ByVal mostrar As Boolean)
             sE = sE + Num(fpArr(i, FP_CEST)): sS = sS + Num(fpArr(i, FP_CSAL)): sU = sU + Num(fpArr(i, FP_UNID))
             r = r + 1
         End If
-    Next i
+    Next k
     If grupo <> Chr(1) Then
         TotalClienteFA ws, r, grupo, sE, sS, sU
         r = r + 1
@@ -539,6 +541,36 @@ fin:
     Congelar False
     Msg "Error al armar la hoja del Formato A: " & gErrTxt, vbExclamation
 End Sub
+
+' Índices de fpArr del Formato A "id": grupos de cliente (consecutivo + pedido) al revés de como se
+' congelaron (se guardan de menor a mayor), con los productos de cada grupo en su orden
+Private Function OrdenProductosFA(ByVal id As Long, ByRef n As Long) As Variant
+    Dim ix() As Long, res() As Long, i As Long, a As Long, b As Long, m As Long, j As Long
+    n = 0
+    ReDim ix(1 To nFp + 1)
+    ReDim res(1 To nFp + 1)
+    For i = 1 To nFp
+        If CLng(Num(fpArr(i, FP_ID))) = id Then
+            n = n + 1
+            ix(n) = i
+        End If
+    Next i
+    b = n
+    Do While b >= 1
+        a = b
+        Do While a > 1
+            If Txt(fpArr(ix(a - 1), FP_CONSEC)) & "|" & Txt(fpArr(ix(a - 1), FP_REF)) <> _
+               Txt(fpArr(ix(b), FP_CONSEC)) & "|" & Txt(fpArr(ix(b), FP_REF)) Then Exit Do
+            a = a - 1
+        Loop
+        For j = a To b
+            m = m + 1
+            res(m) = ix(j)
+        Next j
+        b = a - 1
+    Loop
+    OrdenProductosFA = res
+End Function
 
 Private Sub TotalClienteFA(ByVal ws As Worksheet, ByVal fila As Long, ByVal grupo As String, _
                            ByVal e As Double, ByVal s As Double, ByVal u As Double)

@@ -184,6 +184,10 @@ Public Sub PruebaFlujo()
     ConstruirHojaFA 1, False
     Verificar InStr(Txt(Hoja(H_HOJA_FA).Range("J14").Value), IIf(EsNacionales(), "TURBO 12 CALI", "EJM001")) > 0, "HOJA FORMATO A clase de vehículo: " & Txt(Hoja(H_HOJA_FA).Range("J14").Value)
     RevisarHojaFA 1, "plantilla"
+    ConstruirHojaFA 2, False
+    RevisarHojaFA 2, "varios clientes"
+    Verificar ConsecDescendente(Hoja(H_HOJA_FA)), "HOJA FA: clientes y productos del consecutivo mayor al menor (" & _
+              Hoja(H_HOJA_FA).Range("B23").Value & "," & Hoja(H_HOJA_FA).Range("B24").Value & "," & Hoja(H_HOJA_FA).Range("B62").Value & ")"
     ' Editar observaciones
     RenderFormatoA
     MarcarClave ws, "F|2"
@@ -489,3 +493,30 @@ Public Sub PruebaLibroCargado()
     Application.EnableEvents = True
     gModoPrueba = False
 End Sub
+
+' Clientes (desde la fila 23) y bloques de productos (desde el encabezado CLIENTE) de mayor a menor consecutivo
+Private Function ConsecDescendente(ByVal ws As Worksheet) As Boolean
+    Dim r As Long, ant As Double, rEnc As Long, n As Long
+    ant = 1E+30
+    For r = 23 To 400
+        If Txt(ws.Cells(r, 2).Value) = "CLIENTE" Then
+            rEnc = r
+            Exit For
+        End If
+        If Not ws.Rows(r).Hidden And IsNumeric(ws.Cells(r, 2).Value) And Txt(ws.Cells(r, 2).Value) <> "" Then
+            If CDbl(ws.Cells(r, 2).Value) > ant Then Exit Function
+            ant = CDbl(ws.Cells(r, 2).Value)
+            n = n + 1
+        End If
+    Next r
+    If n < 2 Or rEnc = 0 Then Exit Function
+    ant = 1E+30
+    For r = rEnc + 1 To rEnc + 600
+        If Txt(ws.Cells(r, 10).Value) = "TOTAL CAJAS" Then Exit For
+        If Not ws.Rows(r).Hidden And IsNumeric(ws.Cells(r, 2).Value) And Txt(ws.Cells(r, 2).Value) <> "" Then
+            If CDbl(ws.Cells(r, 2).Value) > ant Then Exit Function
+            ant = CDbl(ws.Cells(r, 2).Value)
+        End If
+    Next r
+    ConsecDescendente = True
+End Function
