@@ -56,7 +56,9 @@ software.
 ### Libros con datos reales
 
 `python3 generador/construir_libros.py --datos datos.json` escribe filas reales en lugar de las de EJEMPLO
-en `MAESTRA PRODUCTOS`, `UBICACIONES`, `BD CLIENTES`, `BD PEDIDOS SAP` y `VEHÍCULOS`. El JSON trae, por tipo
+en `MAESTRA PRODUCTOS`, `UBICACIONES`, `BD CLIENTES`, `BD PEDIDOS SAP`, `BD CORTE`, `BD PROGRAMACIÓN` y
+`VEHÍCULOS`. En `UBICACIONES`, un pasillo con nombre (por ejemplo `ZMEZANINE` para los comercializados) se muestra tal cual
+en los formatos; un pasillo numérico, como `PASILLO 10`. El JSON trae, por tipo
 (`Locales` / `Nacionales`), una lista de filas por hoja con las mismas columnas de la hoja. Esos libros llevan
 datos de clientes: no se suben al repositorio.
 

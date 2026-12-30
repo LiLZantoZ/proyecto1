@@ -169,7 +169,13 @@ Public Function UbicacionTexto(ByVal sku As String) As String
     Dim u As Long
     u = UbicacionElegida(sku)
     If u = 0 Then Exit Function
-    If Txt(uArr(u, UB_PASILLO)) <> "" Then UbicacionTexto = "PASILLO " & Txt(uArr(u, UB_PASILLO))
+    ' Pasillo numérico -> "PASILLO 10"; zona con nombre (comercializados en ZMEZANINE / ZMEZANINE 2) -> tal cual
+    If Txt(uArr(u, UB_PASILLO)) = "" Then
+    ElseIf IsNumeric(Txt(uArr(u, UB_PASILLO))) Then
+        UbicacionTexto = "PASILLO " & Txt(uArr(u, UB_PASILLO))
+    Else
+        UbicacionTexto = UCase(Txt(uArr(u, UB_PASILLO)))
+    End If
 End Function
 
 Public Function PosicionTexto(ByVal sku As String) As String

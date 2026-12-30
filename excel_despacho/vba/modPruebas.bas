@@ -520,3 +520,82 @@ Private Function ConsecDescendente(ByVal ws As Worksheet) As Boolean
     Next r
     ConsecDescendente = True
 End Function
+
+' Con los datos reales del 30/12/2026 (Locales): corte y programación cargados, comercializados en
+' ZMEZANINE, picking, Formato A, rutero y prioridades de un vehículo real (TOE231)
+Public Sub PruebaDiaReal()
+    Dim ws As Worksheet, i As Long, f As Long, nMez As Long, nProg As Long, paso As String, placa As String
+    Dim mezP As Boolean, malP As Boolean, mezA As Boolean
+    gModoPrueba = True
+    gRespuestaMsg = 0
+    gRes = "": gFallos = 0: gOk = 0
+    On Error GoTo fallo
+    Application.EnableEvents = False
+    placa = "TOE231"
+
+    paso = "Modelo"
+    CargarModelo
+    For i = 1 To nP
+        If P(i).placa <> "" And P(i).consec > 0 Then nProg = nProg + 1
+    Next i
+    For i = 1 To nL
+        If Left(UbicacionTexto(L(i).mat), 4) = "ZMEZ" Then nMez = nMez + 1
+    Next i
+    Verificar nP = 35 And nL = 249, "Corte real: " & nP & " pedidos, " & nL & " líneas"
+    Verificar nProg = 35, "Pedidos con vehículo y consecutivo: " & nProg
+    Verificar nMez = 16, "Líneas de comercializados en ZMEZANINE: " & nMez
+
+    paso = "Pantallas"
+    RenderPedidos
+    RenderCorte
+    RenderProgramacion
+    RenderPendientes
+
+    paso = "Picking"
+    RenderPicking
+    Hoja(H_PICKING).Range("C6").Value = placa
+    RenderPicking
+    GenerarFormatoP
+    Set ws = Hoja(H_FORMATO_P)
+    For f = 18 To 900
+        If Left(Txt(ws.Cells(f, 11).Value), 4) = "ZMEZ" Then mezP = True
+        If InStr(Txt(ws.Cells(f, 11).Value), "PASILLO ZMEZ") > 0 Then malP = True
+    Next f
+    Verificar mezP And Not malP, "FORMATO P de " & placa & " muestra la ubicación ZMEZANINE de los comercializados"
+
+    paso = "Formato A"
+    RenderFormatoA
+    Set ws = Hoja(H_FORMATO_A)
+    ws.Range(FX_PLACA).Value = placa
+    ws.Range(FX_COND).Value = "CONDUCTOR PRUEBA"
+    ws.Range(FX_CARROC).Value = "FURGON"
+    CrearFormatoA
+    CargarFormatosA
+    Verificar nFa = 1 And nDt = 8, "Formato A de " & placa & ": " & nDt & " clientes congelados"
+    ConstruirHojaFA 1, False
+    RevisarHojaFA 1, "real " & placa
+    Verificar ConsecDescendente(Hoja(H_HOJA_FA)), "HOJA FA real: clientes del 8 al 1 (" & Hoja(H_HOJA_FA).Range("B23").Value & "...)"
+    Set ws = Hoja(H_HOJA_FA)
+    For f = 30 To 700
+        If Left(Txt(ws.Cells(f, 8).Value), 4) = "ZMEZ" Then mezA = True
+    Next f
+    Verificar mezA, "HOJA FORMATO A muestra ZMEZANINE en la ubicación de los comercializados"
+
+    paso = "Documentos de ruta"
+    Hoja(H_DOC_RUTA).Range("C6").Value = placa
+    Application.Run "RuteroEntrega"
+    Verificar Txt(Hoja(H_DOC_RUTA).Range("D13").Value) <> "", "Rutero de " & placa & ": " & Txt(Hoja(H_DOC_RUTA).Range("D13").Value)
+    Application.Run "PrioridadesCargue"
+    Verificar Txt(Hoja(H_DOC_RUTA).Range("B14").Value) <> "", "Prioridades: " & Txt(Hoja(H_DOC_RUTA).Range("B14").Value)
+
+    Application.EnableEvents = True
+    gModoPrueba = False
+    Hoja(H_PARAMETROS).Range("F1").Value = "PRUEBA: " & gOk & " OK, " & gFallos & " FALLOS"
+    Hoja(H_PARAMETROS).Range("F2").Value = gRes
+    Exit Sub
+fallo:
+    Application.EnableEvents = True
+    gModoPrueba = False
+    Hoja(H_PARAMETROS).Range("F1").Value = "PRUEBA: ERROR en " & paso & ": " & Err.Number & " " & Err.Description
+    Hoja(H_PARAMETROS).Range("F2").Value = gRes
+End Sub

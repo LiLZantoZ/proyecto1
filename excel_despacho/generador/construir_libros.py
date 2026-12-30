@@ -1026,13 +1026,15 @@ class Libro:
                           ("Texto breve", 34), ("Cantidad", 9), ("Lote / medio de pago", 10), ("Fecha de carga", 15)],
                          formatos={0: f["dato_txt"], 2: f["dato_fecha"], 3: f["dato_fecha"], 4: f["dato_txt"], 8: f["dato_txt"],
                                    12: f["dato_fh"]},
-                         nota="Corte del día (despacho_corte). Lo llena «Anexar seleccionados a Corte». Parte A, B, C… = pedido dividido.")
+                         nota="Corte del día (despacho_corte). Lo llena «Anexar seleccionados a Corte». Parte A, B, C… = pedido dividido.",
+                         tipos="ttddttntttnnd")
         self.tabla_datos("BD PROGRAMACIÓN", "shBdProg",
                          [("Referencia", 13), ("Parte", 6), ("Tipo vehículo", 13), ("Placa / N.º", 11), ("Cantidad vehículos", 10),
                           ("Consecutivo", 10), ("Zona destino", 14), ("Día proyectado", 22), ("Cita", 12), ("Observación", 28),
                           ("Fecha registro", 15)],
                          formatos={0: f["dato_txt"], 3: f["dato_txt"], 7: f["dato_txt"], 10: f["dato_fh"]},
-                         nota="Programación (despacho_programacion): vehículo y consecutivo de cada pedido/parte.")
+                         nota="Programación (despacho_programacion): vehículo y consecutivo de cada pedido/parte.",
+                         tipos="ttttnnttttd")
         self.tabla_datos("BD FORMATO A", "shBdFa",
                          [("ID", 6), ("Placa", 11), ("Tipo vehículo", 12), ("Zona destino", 13), ("Conductor", 18),
                           ("Empresa transportadora", 18), ("Proceso", 10), ("Auditor", 16), ("Fecha programación", 12),
@@ -1172,7 +1174,7 @@ def main():
     ap.add_argument("--salida", default=os.path.abspath(os.path.join(AQUI, "..")))
     ap.add_argument("--con-pruebas", action="store_true")
     ap.add_argument("--datos", help="JSON con filas reales por tipo y hoja: {\"Locales\": {\"MAESTRA PRODUCTOS\": [...], "
-                                     "\"UBICACIONES\", \"BD CLIENTES\", \"BD PEDIDOS SAP\", \"VEHÍCULOS\"}, \"Nacionales\": {...}}")
+                                     "\"UBICACIONES\", \"BD CLIENTES\", \"BD PEDIDOS SAP\", \"BD CORTE\", \"BD PROGRAMACIÓN\", \"VEHÍCULOS\"}, \"Nacionales\": {...}}")
     a = ap.parse_args()
     import json
     datos = json.load(open(a.datos, encoding="utf-8")) if a.datos else {}
