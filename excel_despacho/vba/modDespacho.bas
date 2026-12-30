@@ -552,3 +552,132 @@ End Sub
 Public Sub FormatoPPdf()
     ExportarPDF Hoja(H_FORMATO_P), "Formato P"
 End Sub
+
+' ---------------------------------------------------------------------------------------------
+'  COMERCIALIZADOS: productos de las ubicaciones con nombre (ZMEZANINE, ZMEZANINE 2…) de los pedidos
+'  del corte, por placa y en orden de cargue (consecutivo de mayor a menor), con total por placa y
+'  total general, como la hoja «Comercializados» del Excel de despacho.
+'   A Placa | B Secuencia | C Cliente | D Pedido | E Material | F Denominación | G Ubicación | H Cajas
+'   I Und x caja | J Unidades.   Filtros: C6 placa, F6 ubicación.
+' ---------------------------------------------------------------------------------------------
+Public Function EsComercializado(ByVal sku As String) As Boolean
+    Dim u As String
+    u = UbicacionTexto(sku)
+    EsComercializado = (u <> "" And Left(u, 8) <> "PASILLO ")
+End Function
+
+Public Sub RenderComercializados()
+    Dim ws As Worksheet, idx As Variant, i As Long, j As Long, k As Long, f As Long, ip As Long, n As Long
+    Dim selP As String, selU As String, ub As String, grupo As String, ant As String, nVeh As Long, skus As String
+    Dim tC As Double, tU As Double, gC As Double, gU As Double, v() As Variant
+    Set ws = Hoja(H_COMERCIALIZADOS)
+    Congelar True
+    On Error GoTo fin
+    CargarModelo
+    ActualizarListas
+    LimpiarDesde ws, FD_COM
+    LimpiarPastillas ws
+    selP = NormPlaca(ws.Range("C6").Value)
+    If UCase(Txt(ws.Range("C6").Value)) = "(TODOS)" Then selP = ""
+    selU = UCase(Trim(Txt(ws.Range("F6").Value)))
+    If selU = "(TODAS)" Then selU = ""
+    ws.Range("A7").Value = "COMERCIALIZADOS POR PLACA   ·   " & Format(Date, "dd/mm/yyyy")
+    ws.Range("A7").Font.Bold = True
+    ws.Range("A7").Font.Size = 12
+    idx = OrdenPorVehiculo(True, True)
+    f = FD_COM
+    ant = Chr(1)
+    For j = 1 To nP
+        ip = idx(j)
+        If selP = "" Or NormPlaca(P(ip).placa) = selP Then
+            For k = 1 To nL
+                If L(k).ped = ip Then
+                    ub = UbicacionTexto(L(k).mat)
+                    If EsComercializado(L(k).mat) And (selU = "" Or ub = selU) Then
+                        If P(ip).placa = "" Then grupo = "SIN VEHÍCULO" Else grupo = ClaseDePedido(ip)
+                        If grupo <> ant Then
+                            If ant <> Chr(1) Then
+                                TotalComercializados ws, f, "Total " & ant, tC, tU
+                                f = f + 1
+                            End If
+                            ant = grupo
+                            tC = 0: tU = 0
+                            nVeh = nVeh + 1
+                        End If
+                        ReDim v(1 To 1, 1 To 10)
+                        v(1, 1) = grupo
+                        If P(ip).consec > 0 Then v(1, 2) = P(ip).consec
+                        v(1, 3) = P(ip).cliente
+                        v(1, 4) = P(ip).ref & IIf(P(ip).parte <> "", " " & P(ip).parte, "")
+                        v(1, 5) = L(k).mat
+                        v(1, 6) = L(k).texto
+                        v(1, 7) = ub
+                        If L(k).sinMaestra Then v(1, 8) = "Sin maestra" Else v(1, 8) = Round(L(k).cajas, 2)
+                        If L(k).upc > 0 Then v(1, 9) = L(k).upc
+                        v(1, 10) = L(k).cant
+                        ws.Range(ws.Cells(f, 4), ws.Cells(f, 5)).NumberFormat = "@"
+                        ws.Range(ws.Cells(f, 1), ws.Cells(f, 10)).Value = v
+                        EstiloDatos ws.Range(ws.Cells(f, 1), ws.Cells(f, 10))
+                        ws.Range(ws.Cells(f, 1), ws.Cells(f, 2)).HorizontalAlignment = XL_CENTER
+                        ws.Range(ws.Cells(f, 7), ws.Cells(f, 10)).HorizontalAlignment = XL_CENTER
+                        ws.Cells(f, 8).NumberFormat = "#,##0.##"
+                        ws.Range(ws.Cells(f, 9), ws.Cells(f, 10)).NumberFormat = "#,##0"
+                        tC = tC + L(k).cajas: tU = tU + L(k).cant
+                        gC = gC + L(k).cajas: gU = gU + L(k).cant
+                        AgregarUnico skus, Clave(L(k).mat)
+                        n = n + 1
+                        f = f + 1
+                    End If
+                End If
+            Next k
+        End If
+    Next j
+    If n > 0 Then
+        TotalComercializados ws, f, "Total " & ant, tC, tU
+        f = f + 1
+        TotalComercializados ws, f, "TOTAL GENERAL", gC, gU
+        ws.Range(ws.Cells(f, 1), ws.Cells(f, 10)).Interior.Color = ColorHex("A9D08E")
+    Else
+        ws.Cells(FD_COM, 1).Value = "No hay productos comercializados (ubicaciones como ZMEZANINE) en el corte" & _
+                                    IIf(selP <> "", " para " & selP, "") & IIf(selU <> "", " en " & selU, "") & "."
+        ws.Cells(FD_COM, 1).Font.Italic = True
+        f = FD_COM
+    End If
+    Pastilla ws, 1, "Vehículos", FmtNum(CDbl(nVeh))
+    Pastilla ws, 2, "Líneas", FmtNum(CDbl(n)), "libre"
+    Pastilla ws, 3, "SKU", FmtNum(CDbl(ContarLista(skus)))
+    Pastilla ws, 4, "Cajas", FmtNum(gC, 1), "disponible"
+    Pastilla ws, 5, "Unidades", FmtNum(gU), "disponible"
+    Aviso ws, "Productos de las ubicaciones con nombre (ZMEZANINE, ZMEZANINE 2…) de los pedidos del corte, " & _
+              "por placa y en orden de cargue.   ·   C6 = placa, F6 = ubicación; (Todos) / (Todas) = sin filtro."
+    ConfigurarImpresion ws, "$A$6:$J$" & f, True
+    On Error Resume Next
+    ws.PageSetup.PrintTitleRows = "$8:$8"
+fin:
+    If Err.Number <> 0 Then gErrTxt = Err.Description & " (" & Err.Number & ")" Else gErrTxt = ""
+    Congelar False
+    If gErrTxt <> "" Then Msg "Error al mostrar Comercializados: " & gErrTxt, vbExclamation
+End Sub
+
+Private Sub TotalComercializados(ByVal ws As Worksheet, ByVal f As Long, ByVal texto As String, _
+                                 ByVal cajas As Double, ByVal unidades As Double)
+    ws.Cells(f, 1).Value = texto
+    ws.Cells(f, 8).Value = Round(cajas, 2)
+    ws.Cells(f, 10).Value = unidades
+    ws.Cells(f, 8).NumberFormat = "#,##0.##"
+    ws.Cells(f, 10).NumberFormat = "#,##0"
+    EstiloTotal ws.Range(ws.Cells(f, 1), ws.Cells(f, 10))
+    ws.Range(ws.Cells(f, 7), ws.Cells(f, 10)).HorizontalAlignment = XL_CENTER
+End Sub
+
+Public Sub ComercializadosPdf()
+    ExportarPDF Hoja(H_COMERCIALIZADOS), "Comercializados"
+End Sub
+
+Public Sub ExportarComercializados()
+    Dim ws As Worksheet, ult As Long
+    Set ws = Hoja(H_COMERCIALIZADOS)
+    ult = UltimaFila(ws, 1)
+    If ult < FD_COM Then Exit Sub
+    ExportarRangoALibro ws.Range(ws.Cells(FD_COM - 1, 1), ws.Cells(ult, 10)), "Comercializados"
+End Sub

@@ -38,6 +38,9 @@ End Sub
 Public Sub IrHistorial()
     IrAHoja H_HISTORIAL
 End Sub
+Public Sub IrComercializados()
+    IrAHoja H_COMERCIALIZADOS
+End Sub
 Public Sub IrConsolidado()
     IrAHoja H_CONSOLIDADO
 End Sub
@@ -88,6 +91,7 @@ Public Sub AlActivar(ByVal nombre As String)
         Case H_PICKING: RenderPicking
         Case H_FORMATO_A: RenderFormatoA
         Case H_HISTORIAL: RenderHistorial
+        Case H_COMERCIALIZADOS: RenderComercializados
         Case H_CONSOLIDADO: RenderConsolidado
         Case H_DOC_RUTA: RenderDocRuta
         Case H_CLIENTES: RenderClientes
@@ -170,6 +174,8 @@ Public Sub AlCambiar(ByVal ws As Worksheet, ByVal Target As Range)
             If c = "K12" Then RenderFormatoA
         Case H_HISTORIAL
             If c = "C6" Then RenderHistorial
+        Case H_COMERCIALIZADOS
+            If c = "C6" Or c = "F6" Then RenderComercializados
         Case H_CONSOLIDADO
             If c = "C6" Then RenderConsolidado
         Case H_DOC_RUTA

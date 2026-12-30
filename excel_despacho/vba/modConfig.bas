@@ -21,6 +21,7 @@ Public Const H_HISTORIAL As String = "HISTORIAL"
 Public Const H_CONSOLIDADO As String = "CONSOLIDADO"
 Public Const H_DOC_RUTA As String = "DOCUMENTOS DE RUTA"
 Public Const H_CLIENTES As String = "CLIENTES"
+Public Const H_COMERCIALIZADOS As String = "COMERCIALIZADOS"
 Public Const H_VEHICULOS As String = "VEHÍCULOS"
 ' ---- Datos --------------------------------------------------------------------------------------
 Public Const H_MAESTRA As String = "MAESTRA PRODUCTOS"
@@ -52,6 +53,7 @@ Public Const FD_PICK As Long = 9
 Public Const FD_FA As Long = 15
 Public Const FD_HIST As Long = 9
 Public Const FD_CONS As Long = 9
+Public Const FD_COM As Long = 9
 Public Const FD_RUTA As Long = 9
 Public Const FD_CLI As Long = 12
 Public Const FD_VEH As Long = 9

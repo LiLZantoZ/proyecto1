@@ -46,6 +46,9 @@ software.
    (carga útil = capacidad − margen de seguridad). «Dividir pedido» parte un pedido que no cabe en envíos A, B, C…
    *Armando una ruta*: escriba 1, 2, 3… en la columna N.º y pulse «Aplicar ruta».
 5. **Picking** — listado por vehículo en orden de cargue y **Formato P** (hoja para imprimir / PDF).
+   **Comercializados** — los productos de ubicaciones con nombre (ZMEZANINE, ZMEZANINE 2…) de los pedidos del corte, por
+   placa y en orden de cargue, con cajas, unidades por caja, unidades y totales por placa; filtros de placa (C6) y
+   ubicación (F6), carta horizontal ajustada al ancho, PDF y Exportar Excel.
 6. **Formato A** — se crea por placa programada y congela pedidos y productos; «Ver / Imprimir» arma la hoja NG-F-LOG-011
    (`HOJA FORMATO A`). Editar cambia solo fecha de programación y observaciones; Eliminar es lógico.
 7. *(Locales)* **Consolidado Comercial** y **Documentos de Ruta**: Rutero, Planilla de entregas, Informe de despacho,

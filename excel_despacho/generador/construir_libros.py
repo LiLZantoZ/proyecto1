@@ -297,6 +297,7 @@ class Libro:
         self.pendientes()
         self.picking()
         self.formato_p()
+        self.comercializados()
         self.formato_a()
         self.hoja_formato_a()
         self.historial()
@@ -334,7 +335,7 @@ class Libro:
         ws.insert_image("B4", "logo.png", {"image_data": logo, "x_scale": 0.42, "y_scale": 0.42, "x_offset": 62, "y_offset": 4})
         menu = [("Pedidos", "IrPedidos"), ("Corte", "IrCorte"), ("Facturación", "IrFacturacion"),
                 ("Programación", "IrProgramacion"), ("Pedidos Pendientes", "IrPendientes"), ("Picking", "IrPicking"),
-                ("Formato A", "IrFormatoA")]
+                ("Comercializados", "IrComercializados"), ("Formato A", "IrFormatoA")]
         if not self.nac:
             menu += [("Consolidado Comercial", "IrConsolidado"), ("Documentos de Ruta", "IrDocRuta")]
         menu += [("Historial de Pedidos", "IrHistorial")]
@@ -839,6 +840,25 @@ class Libro:
         ws = self.pantalla("HISTORIAL", "shHistorial", "HISTORIAL DE PEDIDOS", "Todos los despachos (Formatos A), también los "
                            "eliminados.", cols, 8, bot)
         self.filtro(ws, 6, "A6:B6", "Buscar:", "C6:D6")
+
+    # ---- COMERCIALIZADOS (los dos tipos) ---------------------------------------------------------
+    def comercializados(self):
+        cols = [("Placa", 16), ("Secuencia", 10), ("Cliente", 42), ("Pedido", 13), ("Material", 10), ("Denominación", 47),
+                ("Ubicación", 15), ("Cajas", 10), ("Und x caja", 10), ("Unidades", 11)]
+        bot = [("Actualizar", "ActualizarPantalla", 80), ("PDF", "ComercializadosPdf", 50),
+               ("Exportar Excel", "ExportarComercializados", 100), ("Picking", "IrPicking", 65), ("Inicio", "IrInicio", 60)]
+        ws = self.pantalla("COMERCIALIZADOS", "shComercializados", "COMERCIALIZADOS",
+                           "Productos de ZMEZANINE / ZMEZANINE 2 (y demás ubicaciones con nombre) de los pedidos del corte, "
+                           "por placa y en orden de cargue.", cols, 8, bot)
+        self.filtro(ws, 6, "B6", "Placa:", "C6", "(Todos)", self.lista("=LISTA_PLACAS_PROG_T", mensaje="Placas programadas"))
+        self.filtro(ws, 6, "E6", "Ubicación:", "F6", "(Todas)", self.lista(["(Todas)", "ZMEZANINE", "ZMEZANINE 2"],
+                                                                               mensaje="Vacío o (Todas) = todas"))
+        ws.set_row(6, 22)
+        ws.write("A9", "Pulse «Actualizar» para ver los comercializados del corte.", self.f["ejemplo"])
+        ws.set_landscape()
+        ws.set_paper(1)
+        ws.fit_to_pages(1, 0)
+        ws.repeat_rows(7)
 
     # ---- Locales: CONSOLIDADO, DOCUMENTOS DE RUTA, CLIENTES ------------------------------------
     def consolidado(self):

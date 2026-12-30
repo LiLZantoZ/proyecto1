@@ -167,6 +167,8 @@ Public Sub PruebaFlujo()
     Verificar UltimaFila(Hoja(H_PICKING), 1) > FD_PICK + 3, "PICKING lista las líneas del vehículo " & placa2
     GenerarFormatoP
     Verificar Txt(Hoja(H_FORMATO_P).Range("M9").Value) <> "" And Txt(Hoja(H_FORMATO_P).Range("F18").Value) <> "", "FORMATO P generado (" & Txt(Hoja(H_FORMATO_P).Range("D18").Value) & ")"
+    RenderComercializados
+    Verificar InStr(Txt(Hoja(H_COMERCIALIZADOS).Cells(FD_COM, 1).Value), "No hay productos comercializados") = 1, "COMERCIALIZADOS: los ejemplos están en pasillos numerados, no hay comercializados"
 
     paso = "Formato A"
     Traza "PASO Formato A"
@@ -467,7 +469,7 @@ Public Sub PruebaLibroCargado()
     Application.EnableEvents = False
     On Error Resume Next
     For Each pant In Array("RenderInicio", "RenderPedidos", "RenderCorte", "RenderFacturacion", "RenderProgramacion", _
-                           "RenderPendientes", "RenderPicking", "RenderFormatoA", "RenderHistorial", "RenderVehiculos")
+                           "RenderPendientes", "RenderPicking", "RenderFormatoA", "RenderHistorial", "RenderVehiculos", "RenderComercializados")
         gErrTxt = "": Err.Clear
         Application.Run pant
         If Err.Number <> 0 Or gErrTxt <> "" Then r = r & " | " & pant & ": " & Err.Description & gErrTxt
@@ -563,6 +565,24 @@ Public Sub PruebaDiaReal()
     Next f
     Verificar mezP And Not malP, "FORMATO P de " & placa & " muestra la ubicación ZMEZANINE de los comercializados"
 
+    paso = "Comercializados"
+    Set ws = Hoja(H_COMERCIALIZADOS)
+    RenderComercializados
+    Verificar FilasComercializados(ws) = 16, "COMERCIALIZADOS: " & FilasComercializados(ws) & " líneas en " & ContarTotalesCom(ws) & " placas"
+    Verificar ContarTotalesCom(ws) = 3, "COMERCIALIZADOS agrupa por placa (TOE231, WMP883, MULA CASTILLO)"
+    Verificar Txt(ws.Cells(FD_COM, 1).Value) = Txt(ws.Cells(FD_COM, 1).Value) And Num(ws.Cells(FD_COM, 2).Value) >= Num(ws.Cells(FD_COM + 1, 2).Value), _
+              "COMERCIALIZADOS en orden de cargue (secuencia " & ws.Cells(FD_COM, 2).Value & ", " & ws.Cells(FD_COM + 1, 2).Value & "…)"
+    ws.Range("C6").Value = placa
+    RenderComercializados
+    Verificar FilasComercializados(ws) = 7, "COMERCIALIZADOS de " & placa & ": " & FilasComercializados(ws) & " líneas"
+    ws.Range("C6").Value = "(Todos)"
+    ws.Range("F6").Value = "ZMEZANINE"
+    RenderComercializados
+    Verificar FilasComercializados(ws) = 4, "COMERCIALIZADOS solo ZMEZANINE: " & FilasComercializados(ws) & " líneas (compotas y lomos de atún)"
+    ws.Range("F6").Value = "(Todas)"
+    RenderComercializados
+    Verificar Txt(ws.PageSetup.PrintArea) <> "", "COMERCIALIZADOS: área de impresión " & ws.PageSetup.PrintArea
+
     paso = "Formato A"
     RenderFormatoA
     Set ws = Hoja(H_FORMATO_A)
@@ -599,3 +619,19 @@ fallo:
     Hoja(H_PARAMETROS).Range("F1").Value = "PRUEBA: ERROR en " & paso & ": " & Err.Number & " " & Err.Description
     Hoja(H_PARAMETROS).Range("F2").Value = gRes
 End Sub
+
+' Líneas de producto de COMERCIALIZADOS (sin las de total)
+Private Function FilasComercializados(ByVal ws As Worksheet) As Long
+    Dim f As Long
+    For f = FD_COM To UltimaFila(ws, 1)
+        If Txt(ws.Cells(f, 5).Value) <> "" Then FilasComercializados = FilasComercializados + 1
+    Next f
+End Function
+
+' Filas «Total <placa>» de COMERCIALIZADOS
+Private Function ContarTotalesCom(ByVal ws As Worksheet) As Long
+    Dim f As Long
+    For f = FD_COM To UltimaFila(ws, 1)
+        If Left(Txt(ws.Cells(f, 1).Value), 6) = "Total " Then ContarTotalesCom = ContarTotalesCom + 1
+    Next f
+End Function
